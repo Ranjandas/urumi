@@ -492,13 +492,24 @@ func validateHooks(issues *[]Issue, packDir, profName string, targets map[string
 }
 
 func validateAntiSpoilerConfig(issues *[]Issue, profName string, cfg map[string]any) {
-	for k, v := range cfg {
-		if s, ok := v.(string); ok {
-			if containsSpoilerDir(s) {
-				addIssue(issues, fmt.Sprintf("infrastructure.profiles.%s.config.%s", profName, k), "infrastructure config must not reference graders/ or solutions/")
+	var check func(field string, value any)
+	check = func(field string, value any) {
+		switch v := value.(type) {
+		case string:
+			if containsSpoilerDir(v) {
+				addIssue(issues, field, "infrastructure config must not reference graders/ or solutions/")
+			}
+		case []any:
+			for i, item := range v {
+				check(fmt.Sprintf("%s[%d]", field, i), item)
+			}
+		case map[string]any:
+			for _, key := range sortedMapKeys(v) {
+				check(field+"."+key, v[key])
 			}
 		}
 	}
+	check(fmt.Sprintf("infrastructure.profiles.%s.config", profName), cfg)
 }
 
 func containsSpoilerDir(s string) bool {

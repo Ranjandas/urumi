@@ -16,9 +16,15 @@ wait_for() {
   done
 }
 
-wait_for "the cluster's settings" test -s /cluster/kubeconfig.yaml
-sed 's|https://127.0.0.1:6443|https://cluster:6443|' /cluster/kubeconfig.yaml > /root/.kube/config
-chmod 600 /root/.kube/config
+if [ -d /cluster ]; then
+  # Docker: the cluster is in another container.
+  wait_for "the cluster's settings" test -s /cluster/kubeconfig.yaml
+  sed 's|https://127.0.0.1:6443|https://cluster:6443|' /cluster/kubeconfig.yaml > ~/.kube/config
+  chmod 600 ~/.kube/config
+else
+  # minikube: the driver has already set up kubectl.
+  printf '%s\n' 'alias k=kubectl' "PS1='\\u@workstation:\\w\\$ '" >> ~/.bashrc
+fi
 
 wait_for "the node" sh -c 'kubectl get nodes --no-headers | grep -qw Ready'
 wait_for "the DNS service" kubectl -n kube-system get deployment coredns

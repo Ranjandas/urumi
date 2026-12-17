@@ -64,6 +64,36 @@ infrastructure:
             where: target
             target: workstation
             timeout: "5m"
+    minikube:
+      driver: minikube
+      config:
+        kubernetesVersion: v1.37.0
+        memoryMB: 3072
+        diskSize: 10g
+        copy:
+          /opt/hooks: ./hooks
+      outputs: ["cluster_name", "node_host", "node_port", "node_user", "node_ssh_key"]
+      topologyFile: ./INFRA-minikube.md
+      targets:
+        - id: workstation
+          label: "Workstation"
+          default: true
+          transport:
+            type: ssh
+            shell: ["/bin/bash"]
+            workdir: /workspace
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: /workspace
+      hooks:
+        post_start:
+          - name: "Wait for the Kubernetes cluster and add the shop"
+            run: "/opt/hooks/post-start.sh"
+            where: target
+            target: workstation
+            timeout: "5m"
 
 domains:
   - id: workloads

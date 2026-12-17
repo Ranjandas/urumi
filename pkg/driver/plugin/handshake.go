@@ -1,6 +1,9 @@
 package plugin
 
 import (
+	"os"
+	"time"
+
 	"context"
 
 	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
@@ -42,6 +45,7 @@ func (p *GRPCPlugin) GRPCClient(_ context.Context, _ *plugin.GRPCBroker, c *grpc
 
 // Serve starts an external Urumi driver plugin gRPC server and blocks until shutdown.
 func Serve(impl pkgdriver.Driver) {
+	go exitAfterParent(os.Getppid())
 	plugin.Serve(&plugin.ServeConfig{
 		HandshakeConfig: Handshake,
 		Plugins: map[string]plugin.Plugin{
@@ -49,4 +53,14 @@ func Serve(impl pkgdriver.Driver) {
 		},
 		GRPCServer: plugin.DefaultGRPCServer,
 	})
+}
+
+// exitAfterParent ends the plugin when Urumi is gone without closing it, for example after a crash.
+// Calls in progress are cancelled with the connection, and get time to stop what they started.
+func exitAfterParent(parent int) {
+	for os.Getppid() == parent {
+		time.Sleep(time.Second)
+	}
+	time.Sleep(10 * time.Second)
+	os.Exit(1)
 }

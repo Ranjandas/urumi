@@ -43,6 +43,20 @@ builds:
     ldflags:
       - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
 
+  - id: urumi-driver-minikube
+    main: ./cmd/urumi-driver-minikube
+    binary: urumi-driver-minikube
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
+
 archives:
   - id: urumi
     ids:
@@ -70,6 +84,18 @@ archives:
       - goos: windows
         formats:
           - zip
+    files:
+      - README.md
+      - LICENSE*
+      - src: web/public/third-party-notices.txt
+        dst: THIRD_PARTY_NOTICES.txt
+
+  - id: urumi-driver-minikube
+    ids:
+      - urumi-driver-minikube
+    name_template: "urumi-driver-minikube_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
     files:
       - README.md
       - LICENSE*

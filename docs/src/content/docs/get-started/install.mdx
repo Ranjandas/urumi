@@ -44,6 +44,7 @@ Put options after `sh -s --`:
 | `--version <version>` | Install this version, such as `1.0.0`. |
 | `--prefix <folder>` | Put the program in this folder. You can also set `URUMI_INSTALL_DIR`. |
 | `--with-kind` | Also install the [kind plugin](#add-the-kind-plugin), next to `urumi`. |
+| `--with-minikube` | Also install the [minikube plugin](#add-the-minikube-plugin), next to `urumi`. |
 
 For example:
 
@@ -130,8 +131,9 @@ Each exam builds its lab with a **driver**. The exam's page in the app tells you
 | `docker-compose` | Containers | Docker with Compose v2, so that `docker compose version` works |
 | `terraform` | Resources created with Terraform or OpenTofu | `tofu` or `terraform`, plus whatever the exam's resources need |
 | `kind` | A Kubernetes cluster in Docker | Docker, `kind`, and the `urumi-driver-kind` plugin below |
+| `minikube` | A Kubernetes cluster in a virtual machine | `minikube`, a virtual machine tool, and the `urumi-driver-minikube` plugin below |
 
-The `terraform` and `kind` drivers are in preview: they may have gaps, and may change.
+The `terraform`, `kind` and `minikube` drivers are in preview: they may have gaps, and may change.
 
 Urumi calls the `docker` command. Docker Desktop and Docker Engine work. Podman has not been tested.
 
@@ -147,6 +149,21 @@ urumi version
 ```
 
 `kind` is now listed under **Drivers**.
+
+### Add the minikube plugin
+
+The `minikube` driver gives each attempt its own virtual machine. It works on macOS and Linux. You need two other programs:
+
+| System | Install |
+| --- | --- |
+| macOS 14 or later | `brew install minikube vfkit` |
+| Linux | [minikube](https://minikube.sigs.k8s.io/docs/start/) and [libvirt with KVM](https://minikube.sigs.k8s.io/docs/drivers/kvm2/) |
+
+On macOS, QEMU also works if you have it instead of `vfkit`.
+
+Add the plugin like the kind one: run the install script with `--with-minikube`, or download the `urumi-driver-minikube` archive and put the program in `~/.urumi/plugins/`.
+
+The first lab downloads about 800 MB. Urumi keeps these files and its clusters in `~/.urumi/.minikube`, so it never sees or changes your own minikube clusters. To get the disk space back, delete that folder when no lab is running.
 
 ## Where Urumi keeps its files
 

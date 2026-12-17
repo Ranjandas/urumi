@@ -212,11 +212,11 @@ func SSHExec(ctx context.Context, target driver.TargetEndpoint, req driver.ExecR
 
 // SSHPtySession implements driver.PTYSession over an SSH channel.
 type SSHPtySession struct {
-	mu     sync.Mutex
-	client *ssh.Client
-	sess   *ssh.Session
-	stdin  io.WriteCloser
-	stdout io.Reader
+	closeOnce sync.Once
+	client    *ssh.Client
+	sess      *ssh.Session
+	stdin     io.WriteCloser
+	stdout    io.Reader
 }
 
 // SSHOpenPTY opens an interactive shell PTY over SSH.
@@ -304,11 +304,6 @@ func (s *SSHPtySession) Write(p []byte) (int, error) {
 }
 
 func (s *SSHPtySession) Resize(rows, cols uint16) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.sess == nil {
-		return errors.New("ssh pty closed")
-	}
 	return s.sess.WindowChange(int(rows), int(cols))
 }
 
@@ -316,23 +311,16 @@ func (s *SSHPtySession) Wait() error {
 	return s.sess.Wait()
 }
 
+// Close ends the terminal. Other calls may be running or come later, so the fields stay set: the
+// connection makes those calls fail.
 func (s *SSHPtySession) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stdin != nil {
+	var err error
+	s.closeOnce.Do(func() {
 		_ = s.stdin.Close()
-		s.stdin = nil
-	}
-	if s.sess != nil {
 		_ = s.sess.Close()
-		s.sess = nil
-	}
-	if s.client != nil {
-		err := s.client.Close()
-		s.client = nil
-		return err
-	}
-	return nil
+		err = s.client.Close()
+	})
+	return err
 }
 
 // SFTPFS implements root-jailed TargetFS over SFTP.

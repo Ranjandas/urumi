@@ -208,6 +208,15 @@ func TestSSHAndSFTPTransports(t *testing.T) {
 	}
 	out, _ := io.ReadAll(ptySess)
 	_ = ptySess.Close()
+	// Others may still use a terminal that has just been closed.
+	_ = ptySess.Wait()
+	if _, err := io.WriteString(ptySess, "late\n"); err == nil {
+		t.Error("writing to a closed terminal must fail")
+	}
+	if err := ptySess.Resize(10, 10); err == nil {
+		t.Error("resizing a closed terminal must fail")
+	}
+	_ = ptySess.Close()
 	if !strings.Contains(string(out), "echo:quit") || !resized.Load() {
 		t.Fatalf("expected echo:quit and window-change, out=%q resized=%v", string(out), resized.Load())
 	}

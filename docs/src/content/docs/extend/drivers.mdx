@@ -13,7 +13,7 @@ This page is for exam authors choosing how to build a lab, and for developers wh
 | `docker-compose` | `docker compose up -d`, one project per attempt | `docker compose exec` into the service | `docker compose down -v --remove-orphans` |
 | `terraform` | `tofu` or `terraform` `init` and `apply`, in a copy of your folder | SSH and SFTP, or the person's computer | `destroy`, retried until nothing is left |
 
-`exec` and `docker-compose` are supported. `terraform`, SSH targets, `kind` and other plugins are in preview: they may have gaps, and may change.
+`exec` and `docker-compose` are supported. `terraform`, SSH targets, `kind`, `minikube` and other plugins are in preview: they may have gaps, and may change.
 
 [Build the lab](/urumi/write-exams/lab/) shows how to configure each one.
 
@@ -52,6 +52,59 @@ infrastructure:
 Set `config.image` to choose the Kubernetes node image.
 
 A `local-pty` target is a shell on the person's computer with `KUBECONFIG` set to the attempt's cluster. A `docker-exec` target opens a shell inside the control plane container, or inside the node named by `transport.service`.
+
+## The minikube plugin
+
+`minikube` gives each attempt a Kubernetes cluster with one node in a virtual machine of its own. Use it when tasks are about the machine too, such as `systemd` services, the kubelet or storage. It is a separate program: see [Add the minikube plugin](/urumi/get-started/install/#add-the-minikube-plugin).
+
+```yaml
+infrastructure:
+  defaultProfile: minikube
+  profiles:
+    minikube:
+      driver: minikube
+      config:
+        kubernetesVersion: v1.37.0
+        memoryMB: 3072
+        copy:
+          /opt/hooks: ./hooks
+      outputs: ["cluster_name"]
+      targets:
+        - id: node
+          label: "Cluster node"
+          default: true
+          transport:
+            type: ssh
+            shell: ["/bin/bash"]
+            workdir: /workspace
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: /workspace
+```
+
+| Setting | What it does |
+| --- | --- |
+| `kubernetesVersion` | The Kubernetes version, such as `v1.37.0`. Set it, so that a new minikube doesn't change your lab. |
+| `cpus` | Processors for the machine. The default is 2. |
+| `memoryMB` | Memory for the machine. The default is 4096, and the minimum 2048. |
+| `diskSize` | The largest size of the machine's disk. The default is `20g`. |
+| `copy` | Folders to put on the machine: the full path there, and the folder in the pack. |
+| `vmDriver` | `vfkit`, `qemu` or `kvm2`. Leave it out, and Urumi picks the one that suits the computer. |
+
+| Output | Value |
+| --- | --- |
+| `cluster_name` | The cluster's name for this attempt. |
+| `kubeconfig` | The path of the attempt's kubeconfig file on the person's computer. |
+| `node_host`, `node_port`, `node_user`, `node_ssh_key` | How to reach the machine with SSH, for `solutions/solve-all.sh`. |
+
+- Every target uses the `ssh` transport and opens on the machine, not on the person's computer.
+- The lab is ready when Kubernetes answers. If your exam needs more, such as DNS, wait for it in a `post_start` hook.
+- The user is `docker`, which can use `sudo`. `kubectl` is set up for it.
+- The system is a small one made for minikube. It has `bash`, `vi`, `curl` and `systemctl`, but no package manager. `/home` and `/workspace` are in memory, so a restart of the machine empties them.
+
+The Kubernetes exam that comes with Urumi, [`kubernetes-ops-mini`](https://github.com/Ranjandas/urumi/tree/main/packs/kubernetes-ops-mini), has a Docker and a minikube profile with the same questions.
 
 ## Add your own
 

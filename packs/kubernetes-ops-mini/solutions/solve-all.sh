@@ -1,9 +1,16 @@
 #!/usr/bin/env sh
 set -eu
 
-PROJECT="${URUMI_OUTPUT_COMPOSE_PROJECT:?URUMI_OUTPUT_COMPOSE_PROJECT is required}"
+on_workstation() {
+  if [ -n "${URUMI_OUTPUT_NODE_HOST:-}" ]; then
+    ssh -i "$URUMI_OUTPUT_NODE_SSH_KEY" -p "$URUMI_OUTPUT_NODE_PORT" -o IdentitiesOnly=yes -o LogLevel=ERROR \
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$URUMI_OUTPUT_NODE_USER@$URUMI_OUTPUT_NODE_HOST" "$@"
+  else
+    docker compose -p "${URUMI_OUTPUT_COMPOSE_PROJECT:?no lab was given}" -f infra/docker-compose.yaml exec -T workstation "$@"
+  fi
+}
 
-docker compose -p "${PROJECT}" -f infra/docker-compose.yaml exec -T workstation bash -eu <<'EOF'
+on_workstation bash -eu <<'EOF'
 kubectl config set-context --current --namespace=shop
 image=nginx:1.31.11-alpine
 

@@ -33,6 +33,7 @@ jobs:
         run: |
           go build -o ./bin/urumi ./cmd/urumi
           go build -o ./bin/urumi-driver-kind ./cmd/urumi-driver-kind
+          go build -o ./bin/urumi-driver-minikube ./cmd/urumi-driver-minikube
       - name: Validate smoke & dogfooding exam packs
         run: |
           ./bin/urumi pack validate ./packs/smoke-local
@@ -60,6 +61,36 @@ jobs:
         run: ./bin/urumi pack test ./packs/linux-ops-mini --trust
       - name: Test the Kubernetes exam end-to-end
         run: ./bin/urumi pack test ./packs/kubernetes-ops-mini --trust
+
+  minikube:
+    name: Minikube Lab (virtual machine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Let this user run virtual machines
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvirt-daemon-system libvirt-clients qemu-system-x86 qemu-utils dnsmasq-base
+          sudo usermod -aG libvirt "$USER"
+      - name: Install minikube
+        run: |
+          curl -fsSLo minikube https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64
+          echo "b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4  minikube" | sha256sum -c
+          sudo install -m 0755 minikube /usr/local/bin/minikube
+      - name: Take the Kubernetes exam in a virtual machine
+        run: |
+          go build -o ./bin/urumi ./cmd/urumi
+          go build -o ./bin/urumi-driver-minikube ./cmd/urumi-driver-minikube
+          export PATH="$PWD/bin:$PATH"
+          sg libvirt -c "urumi pack test ./packs/kubernetes-ops-mini --trust --profile minikube"
 
   vulnerabilities:
     name: Known Vulnerabilities

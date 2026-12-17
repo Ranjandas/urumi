@@ -5,7 +5,7 @@ BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 PKG_VER := github.com/Ranjandas/urumi/pkg/version
 LDFLAGS := -s -w -X $(PKG_VER).Version=$(VERSION) -X $(PKG_VER).Commit=$(COMMIT) -X $(PKG_VER).BuildDate=$(BUILD_DATE)
 
-PLUGIN_KIND := ./bin/urumi-driver-kind
+PLUGINS := kind minikube
 
 .PHONY: build build-full build-plugins proto test vet web-typecheck web-build clean
 
@@ -15,7 +15,7 @@ build:
 
 build-plugins:
 	@mkdir -p ./bin
-	go build -ldflags "$(LDFLAGS)" -o $(PLUGIN_KIND) ./cmd/urumi-driver-kind
+	for p in $(PLUGINS); do go build -ldflags "$(LDFLAGS)" -o ./bin/urumi-driver-$$p ./cmd/urumi-driver-$$p || exit 1; done
 
 proto:
 	@mkdir -p pkg/driver/plugin/driverv1
