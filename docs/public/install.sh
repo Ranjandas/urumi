@@ -20,6 +20,7 @@ Options:
   --prefix <folder>    Put the program in this folder (default: ~/.local/bin).
                        You can also set URUMI_INSTALL_DIR.
   --with-kind          Also install the driver plugin for kind (Kubernetes) labs
+  --with-minikube      Also install the driver plugin for minikube (virtual machine) labs
   -h, --help           Show this help
 USAGE
 }
@@ -118,7 +119,7 @@ cleanup() {
 main() {
   VERSION=""
   DIR=${URUMI_INSTALL_DIR:-}
-  WITH_KIND=0
+  PLUGINS=""
   TMP=""
   STAGED=""
 
@@ -131,7 +132,7 @@ main() {
         ;;
       --version=*) VERSION=${1#*=}; shift ;;
       --prefix=*) DIR=${1#*=}; shift ;;
-      --with-kind) WITH_KIND=1; shift ;;
+      --with-kind | --with-minikube) PLUGINS="$PLUGINS ${1#--with-}"; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; fail "unknown option: $1" ;;
     esac
@@ -194,20 +195,26 @@ To upgrade it, run: brew upgrade urumi"
     fail "could not download the checksums for version $VERSION. Check that it exists: $REPO/releases"
   # Verify everything before changing anything.
   fetch_program urumi
-  [ "$WITH_KIND" = 0 ] || fetch_program urumi-driver-kind
+  for plugin in $PLUGINS; do fetch_program "urumi-driver-$plugin"; done
   place urumi
-  [ "$WITH_KIND" = 0 ] || place urumi-driver-kind
+  for plugin in $PLUGINS; do place "urumi-driver-$plugin"; done
 
   say ""
   "$DIR/urumi" version || fail "installed $DIR/urumi, but it does not run on this computer"
   say ""
 
-  if [ "$WITH_KIND" = 0 ] && [ -e "$DIR/urumi-driver-kind" ]; then
-    warn "the kind plugin in $DIR was not changed. Add --with-kind to upgrade it too."
-  fi
-  if [ "$WITH_KIND" = 1 ] && [ -e "${HOME:-}/.urumi/plugins/urumi-driver-kind" ]; then
-    warn "there is another kind plugin in ~/.urumi/plugins. Delete it so that only the new one is used."
-  fi
+  for plugin in kind minikube; do
+    case " $PLUGINS " in
+      *" $plugin "*)
+        [ ! -e "${HOME:-}/.urumi/plugins/urumi-driver-$plugin" ] ||
+          warn "there is another $plugin plugin in ~/.urumi/plugins. Delete it so that only the new one is used."
+        ;;
+      *)
+        [ ! -e "$DIR/urumi-driver-$plugin" ] ||
+          warn "the $plugin plugin in $DIR was not changed. Add --with-$plugin to upgrade it too."
+        ;;
+    esac
+  done
   case ":$PATH:" in
     *":$DIR:"*)
       found=$(command -v urumi 2>/dev/null || true)

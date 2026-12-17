@@ -603,3 +603,14 @@ func TestValidatePortProtocol(t *testing.T) {
 		t.Fatalf("expected protocol: udp to be rejected by validation, rep=%+v", repUDP)
 	}
 }
+
+func TestValidateRejectsAnswersInNestedConfig(t *testing.T) {
+	var issues []Issue
+	validateAntiSpoilerConfig(&issues, "vm", map[string]any{
+		"copy":  map[string]any{"/opt/hooks": "./hooks", "/opt/answers": "./solutions"},
+		"files": []any{"./graders/q1.sh"},
+	})
+	if len(issues) != 2 || issues[0].Path != "infrastructure.profiles.vm.config.copy./opt/answers" || issues[1].Path != "infrastructure.profiles.vm.config.files[0]" {
+		t.Fatalf("got %+v", issues)
+	}
+}

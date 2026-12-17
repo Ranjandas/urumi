@@ -80,16 +80,16 @@ fake_curl
 install || die "default install"
 "$HOME/.local/bin/urumi" version | grep -q "$V" || die "wrong version installed"
 grep -q "not on your PATH" "$T/out" || die "expected a PATH warning"
-[ ! -e "$HOME/.local/bin/urumi-driver-kind" ] || die "installed the kind plugin unasked"
+[ -z "$(ls "$HOME/.local/bin" | grep driver)" ] || die "installed a plugin unasked"
 echo "ok: default install"
 
 PATH="$HOME/.local/bin:$PATH"
-install --version "v$V" --with-kind || die "run again"
+install --version "v$V" --with-kind --with-minikube || die "run again"
 grep -q -- "Urumi $V -> $V" "$T/out" || die "expected old -> new versions"
 if grep -q "Warning" "$T/out"; then die "unexpected warning"; fi
-urumi version | grep -q "kind" || die "kind plugin not found"
+urumi version | grep "kind" | grep -q "minikube" || die "plugins not found"
 [ -z "$(find "$HOME/.local/bin" -name '.*.new.*')" ] || die "left temporary files"
-echo "ok: run again with --with-kind"
+echo "ok: run again with both plugins"
 PATH="$BIN"
 
 URUMI_INSTALL_DIR="$T/a dir" install || die "folder with a space"

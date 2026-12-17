@@ -204,9 +204,12 @@ func printManualLabs(out io.Writer, manual []engine.StrandedLab) {
 	}
 	fmt.Fprintf(out, "Leaving %d item(s) that look like labs, but that this installation has no record of. If you recognise them, remove them with:\n", len(manual))
 	for _, lab := range manual {
-		if lab.Driver == "kind" {
+		switch lab.Driver {
+		case "kind":
 			fmt.Fprintf(out, "  kind delete cluster --name urumi-%s\n", lab.SessionID)
-		} else {
+		case "minikube":
+			fmt.Fprintf(out, "  MINIKUBE_HOME=~/.urumi/.minikube minikube delete --profile urumi-%s\n", lab.SessionID)
+		default:
 			fmt.Fprintf(out, "  docker compose -p urumi-%s down -v\n", lab.SessionID)
 		}
 	}

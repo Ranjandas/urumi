@@ -66,7 +66,7 @@ Next, [take your first practice exam](https://ranjandas.github.io/urumi/get-star
 | | Supported | Preview |
 | --- | --- | --- |
 | System | macOS, Linux, and Linux inside WSL | The Windows build |
-| Driver | `exec`, `docker-compose` | `terraform`, SSH targets, `kind` and other plugins |
+| Driver | `exec`, `docker-compose` | `terraform`, SSH targets, `kind`, `minikube` and other plugins |
 
 CI takes sample exams from start to finish with the supported drivers on Linux, and tests the core on macOS. Preview parts may have gaps, and may change.
 
@@ -82,7 +82,7 @@ An [urumi](https://en.wikipedia.org/wiki/Urumi) is the flexible sword of Kalarip
 
 | Folder | What it holds |
 | --- | --- |
-| `cmd/`, `internal/`, `pkg/` | The Go program, and the `kind` driver plugin |
+| `cmd/`, `internal/`, `pkg/` | The Go program, and the `kind` and `minikube` driver plugins |
 | `web/` | The web interface |
 | `docs/` | The documentation site. [`docs/examples`](docs/examples) holds the packs the guide uses, and [`docs/design`](docs/design) the architecture notes. |
 | `packs/` | Sample exam packs |

@@ -42,7 +42,7 @@ infrastructure:
 | --- | --- | --- |
 | `local-pty` | `exec`, `terraform` | `shell` (default `/bin/sh`), `workdir` |
 | `docker-exec` | `docker-compose` | `service` (default: the target's `id`), `shell`, `workdir`, `port`, `path` |
-| `ssh` | `terraform` | `host`, `user` (default `root`), `port` (default 22), `shell`, `workdir` |
+| `ssh` | `terraform`, `minikube` | `host`, `user` (default `root`), `port` (default 22), `shell`, `workdir` |
 | `http-proxy` | `docker-compose` | `service`, `port`, `path`. For a web interface with no terminal. |
 
 ### What people can do on a target
