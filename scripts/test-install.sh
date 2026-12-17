@@ -80,7 +80,7 @@ fake_curl
 install || die "default install"
 "$HOME/.local/bin/urumi" version | grep -q "$V" || die "wrong version installed"
 grep -q "not on your PATH" "$T/out" || die "expected a PATH warning"
-[ -z "$(ls "$HOME/.local/bin" | grep driver)" ] || die "installed a plugin unasked"
+[ -z "$(find "$HOME/.local/bin" -name 'urumi-driver-*')" ] || die "installed a plugin unasked"
 echo "ok: default install"
 
 PATH="$HOME/.local/bin:$PATH"
