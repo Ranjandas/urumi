@@ -4,6 +4,10 @@ packages:
   - "docs"
 
 overrides:
+  # svgo, used by the docs build, still asks for 7.x, which has three advisories (GHSA-2xp8-p559-r942,
+  # GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4). 8.x only changes how the package loads. Remove this
+  # once svgo depends on 8.1.0 or later.
+  css-what: "8.1.0"
   rollup: "4.70.2"
 
 allowBuilds:
