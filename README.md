@@ -29,6 +29,9 @@ Urumi builds a lab, starts the clock and checks what you did. You work in a real
 
 ## Try it
 
+> [!NOTE]
+> 1.0.0 is not released yet, so the two install commands below don't work until then. To try Urumi now, [build it from source](#what-is-in-this-repository).
+
 Install it with Homebrew:
 
 ```sh
