@@ -1,0 +1,216 @@
+package server
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Ranjandas/urumi/pkg/driver"
+)
+
+// maxEditorFile is the largest file that the editor opens and saves.
+const maxEditorFile = 5 << 20
+
+func writeFileTooLarge(w http.ResponseWriter) {
+	writeError(w, http.StatusRequestEntityTooLarge, "The file is too large for the editor (the limit is 5 MB). Use the terminal instead.")
+}
+
+func (s *Server) openTargetFS(w http.ResponseWriter, r *http.Request) (driver.TargetFS, bool) {
+	sessionID := r.PathValue("id")
+	targetID := r.PathValue("target")
+
+	drv, target, err := s.resolveSessionTarget(r.Context(), sessionID, targetID, labFileStates)
+	if err != nil {
+		writeTargetResolveError(w, err)
+		return nil, false
+	}
+	tfs, err := drv.FileSystem(r.Context(), target)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("target filesystem unavailable: %v", err))
+		return nil, false
+	}
+	return tfs, true
+}
+
+func (s *Server) handleFSList(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	reqPath := r.URL.Query().Get("path")
+	if reqPath == "" {
+		reqPath = "."
+	}
+	entries, err := tfs.List(r.Context(), reqPath)
+	if err != nil {
+		writeFSError(w, err)
+		return
+	}
+	if entries == nil {
+		entries = []driver.FileEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    reqPath,
+		"entries": entries,
+	})
+}
+
+func (s *Server) handleFSRead(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	reqPath := r.URL.Query().Get("path")
+	if reqPath == "" {
+		writeError(w, http.StatusBadRequest, "path query parameter is required")
+		return
+	}
+	raw := r.URL.Query().Get("raw") == "1"
+	if !raw {
+		info, err := tfs.Stat(r.Context(), reqPath)
+		if err != nil {
+			writeFSError(w, err)
+			return
+		}
+		if info.Size > maxEditorFile {
+			writeFileTooLarge(w)
+			return
+		}
+	}
+	data, err := tfs.ReadFile(r.Context(), reqPath)
+	if err != nil {
+		writeFSError(w, err)
+		return
+	}
+	if raw {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+		return
+	}
+	// JSON text cannot carry other encodings without damage, so the editor must not save such files.
+	binary := !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    reqPath,
+		"content": strings.ToValidUTF8(string(data), "\uFFFD"),
+		"size":    len(data),
+		"binary":  binary,
+	})
+}
+
+type fsWriteRequest struct {
+	Path       string `json:"path"`
+	Content    string `json:"content"`
+	Perm       uint32 `json:"perm,omitempty"`
+	CreateOnly bool   `json:"createOnly,omitempty"`
+}
+
+func (s *Server) handleFSWrite(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	var req fsWriteRequest
+	// JSON escapes can make the body several times larger than the file.
+	if err := decodeJSONBodyLimit(r, &req, 6*maxEditorFile+1<<20); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Path) == "" {
+		writeError(w, http.StatusBadRequest, "path is required")
+		return
+	}
+	if len(req.Content) > maxEditorFile {
+		writeFileTooLarge(w)
+		return
+	}
+	perm := req.Perm
+	if perm == 0 {
+		perm = 0o644
+	}
+	var writeErr error
+	if req.CreateOnly {
+		if ew, ok := tfs.(driver.ExclusiveWriter); ok {
+			writeErr = ew.WriteFileExclusive(r.Context(), req.Path, []byte(req.Content), perm)
+		} else {
+			if _, statErr := tfs.Stat(r.Context(), req.Path); statErr == nil {
+				writeErr = fmt.Errorf("file %q already exists: %w", req.Path, os.ErrExist)
+			} else if isPathTraversalError(statErr) || errors.Is(statErr, os.ErrPermission) {
+				writeErr = statErr
+			} else {
+				writeErr = tfs.WriteFile(r.Context(), req.Path, []byte(req.Content), perm)
+			}
+		}
+	} else {
+		writeErr = tfs.WriteFile(r.Context(), req.Path, []byte(req.Content), perm)
+	}
+	if writeErr != nil {
+		writeFSError(w, writeErr)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": req.Path,
+		"size": len(req.Content),
+	})
+}
+
+type fsMkdirRequest struct {
+	Path string `json:"path"`
+}
+
+func (s *Server) handleFSMkdir(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	var req fsMkdirRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Path) == "" {
+		writeError(w, http.StatusBadRequest, "path is required")
+		return
+	}
+	if err := tfs.MkdirAll(r.Context(), req.Path); err != nil {
+		writeFSError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    req.Path,
+		"created": true,
+	})
+}
+
+func isPathTraversalError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "escapes root") ||
+		strings.Contains(msg, "outside root") ||
+		strings.Contains(msg, "path traversal") ||
+		strings.Contains(msg, "invalid path")
+}
+
+func writeFSError(w http.ResponseWriter, err error) {
+	if writeHostKeyError(w, err) {
+		return
+	}
+	switch {
+	case isPathTraversalError(err):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, os.ErrExist):
+		writeError(w, http.StatusConflict, "File already exists")
+	case errors.Is(err, os.ErrNotExist):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, os.ErrPermission):
+		writeError(w, http.StatusForbidden, err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, err.Error())
+	}
+}

@@ -1,0 +1,302 @@
+package grader
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/tmpl"
+	"github.com/Ranjandas/urumi/pkg/driver"
+	"github.com/Ranjandas/urumi/pkg/schema"
+)
+
+// ResolveEnvFrom loads dynamic credential and configuration variables across host_env, file,
+// dotenv, json, yaml, and command sources, registering secret values on scrubber.
+func ResolveEnvFrom(
+	ctx context.Context,
+	sources []schema.EnvSource,
+	rc engine.RuntimeContext,
+	baseEnv map[string]string,
+	drv driver.Driver,
+	targets map[string]driver.TargetEndpoint,
+	scrubber *Scrubber,
+) (map[string]string, error) {
+	return ResolveEnvFromWithOptions(ctx, sources, rc, baseEnv, nil, false, drv, targets, scrubber)
+}
+
+// ResolveEnvFromWithOptions loads dynamic credential and configuration variables while honoring
+// isolated session hostBase and cleanEnv policies for command execution.
+func ResolveEnvFromWithOptions(
+	ctx context.Context,
+	sources []schema.EnvSource,
+	rc engine.RuntimeContext,
+	baseEnv map[string]string,
+	hostBase map[string]string,
+	cleanEnv bool,
+	drv driver.Driver,
+	targets map[string]driver.TargetEndpoint,
+	scrubber *Scrubber,
+) (map[string]string, error) {
+	merged := make(map[string]string, len(rc.Vars)+len(baseEnv))
+	for k, v := range rc.Vars {
+		merged[k] = v
+	}
+	for k, v := range baseEnv {
+		merged[k] = v
+	}
+
+	if len(sources) == 0 {
+		return merged, nil
+	}
+
+	renderWithVars := func(raw string) (string, error) {
+		if raw == "" || !tmpl.Has(raw) {
+			return raw, nil
+		}
+		rcCopy := rc
+		varsCopy := make(map[string]string, len(merged))
+		for k, v := range merged {
+			varsCopy[k] = v
+		}
+		rcCopy.Vars = varsCopy
+		return engine.RenderTemplate("envFrom", raw, rcCopy)
+	}
+
+	recordVar := func(k, v string, isSecret bool) {
+		if k == "" {
+			return
+		}
+		merged[k] = v
+		if isSecret && scrubber != nil && v != "" {
+			scrubber.Add(v)
+		}
+	}
+
+	for _, src := range sources {
+		isSecret := true
+		if src.Secret != nil {
+			isSecret = *src.Secret
+		}
+
+		path, err := renderWithVars(src.Path)
+		if err != nil {
+			return merged, err
+		}
+		cmdStr, err := renderWithVars(src.Cmd)
+		if err != nil {
+			return merged, err
+		}
+
+		switch strings.ToLower(strings.TrimSpace(src.Type)) {
+		case "host_env":
+			for _, name := range src.Names {
+				val, ok := os.LookupEnv(name)
+				if !ok {
+					if src.Optional {
+						continue
+					}
+					return merged, fmt.Errorf("required host environment variable %q is not set", name)
+				}
+				targetKey := name
+				if src.As != "" && len(src.Names) == 1 {
+					targetKey = src.As
+				}
+				recordVar(targetKey, val, isSecret)
+			}
+
+		case "file":
+			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			if err != nil {
+				return merged, err
+			}
+			if !found {
+				if src.Optional {
+					continue
+				}
+				return merged, fmt.Errorf("required credential source %s not found on %s", path, locationLabel(src.Where, src.Target))
+			}
+			val := strings.TrimRight(raw, "\r\n")
+			if src.As != "" {
+				recordVar(src.As, val, isSecret)
+			}
+
+		case "dotenv":
+			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			if err != nil {
+				return merged, err
+			}
+			if !found {
+				if src.Optional {
+					continue
+				}
+				return merged, fmt.Errorf("required dotenv source %s not found on %s", path, locationLabel(src.Where, src.Target))
+			}
+			parsed := parseDotenv(raw)
+			for k, v := range parsed {
+				recordVar(k, v, isSecret)
+			}
+
+		case "json", "yaml", "yml":
+			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			if err != nil {
+				return merged, err
+			}
+			if !found {
+				if src.Optional {
+					continue
+				}
+				return merged, fmt.Errorf("required credential source %s not found on %s", path, locationLabel(src.Where, src.Target))
+			}
+			format := strings.ToLower(strings.TrimSpace(src.Type))
+			doc, err := ParseContent(format, raw)
+			if err != nil {
+				return merged, fmt.Errorf("parse %s credential source %s: %w", format, path, err)
+			}
+			if err := applyExtract(doc, src.Extract, src.As, raw, src.Optional, path, recordVar, isSecret); err != nil {
+				return merged, err
+			}
+
+		case "command":
+			execEnv := gradeExecEnv{
+				Vars:     merged,
+				HostBase: hostBase,
+				CleanEnv: cleanEnv,
+			}
+			stdout, stderr, code, _, err := execCommandRaw(ctx, src.Where, src.Target, cmdStr, "", nil, false, execEnv, drv, targets)
+			if err != nil {
+				if src.Optional {
+					continue
+				}
+				return merged, fmt.Errorf("credential command %q on %s failed: %w", scrubber.ScrubString(cmdStr), locationLabel(src.Where, src.Target), err)
+			}
+			if code != 0 {
+				if src.Optional {
+					continue
+				}
+				return merged, fmt.Errorf("credential command %q on %s exited %d: %s", scrubber.ScrubString(cmdStr), locationLabel(src.Where, src.Target), code, scrubber.ScrubString(strings.TrimSpace(stderr)))
+			}
+			if len(src.Extract) > 0 {
+				doc, err := ParseContent("json", stdout)
+				if err != nil {
+					if src.Optional {
+						continue
+					}
+					return merged, fmt.Errorf("parse command output JSON: %w", err)
+				}
+				if err := applyExtract(doc, src.Extract, src.As, stdout, src.Optional, scrubber.ScrubString(cmdStr), recordVar, isSecret); err != nil {
+					return merged, err
+				}
+			} else if src.As != "" {
+				recordVar(src.As, strings.TrimRight(stdout, "\r\n"), isSecret)
+			}
+
+		default:
+			return merged, fmt.Errorf("unsupported envFrom type %q", src.Type)
+		}
+	}
+
+	return merged, nil
+}
+
+func applyExtract(
+	doc any,
+	extract map[string]string,
+	as string,
+	raw string,
+	optional bool,
+	sourceLabel string,
+	record func(k, v string, isSecret bool),
+	isSecret bool,
+) error {
+	if len(extract) == 0 {
+		if as != "" {
+			record(as, strings.TrimRight(raw, "\r\n"), isSecret)
+		}
+		return nil
+	}
+	for envKey, expr := range extract {
+		val, ok := resolveField(doc, expr)
+		if !ok || val == nil {
+			if optional {
+				continue
+			}
+			return fmt.Errorf("required credential key %q (%s) not found in %s", envKey, expr, sourceLabel)
+		}
+		record(envKey, fmt.Sprint(val), isSecret)
+	}
+	return nil
+}
+
+func readEnvFileContent(
+	ctx context.Context,
+	where, targetID, path string,
+	drv driver.Driver,
+	targets map[string]driver.TargetEndpoint,
+) (string, bool, error) {
+	if where == "host" || targetID == "" {
+		rawBytes, err := os.ReadFile(path)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return "", false, nil
+			}
+			return "", false, fmt.Errorf("read credential file %s: %w", path, err)
+		}
+		return string(rawBytes), true, nil
+	}
+
+	if drv == nil {
+		return "", false, fmt.Errorf("driver required for credential target %q", targetID)
+	}
+	ep, ok := targets[targetID]
+	if !ok {
+		return "", false, fmt.Errorf("unknown credential target %q", targetID)
+	}
+	tfs, err := drv.FileSystem(ctx, ep)
+	if err != nil {
+		return "", false, fmt.Errorf("target filesystem %q unavailable: %w", targetID, err)
+	}
+	rawBytes, err := tfs.ReadFile(ctx, path)
+	if err != nil {
+		lower := strings.ToLower(err.Error())
+		if errors.Is(err, os.ErrNotExist) || strings.Contains(lower, "no such file") || strings.Contains(lower, "not found") || strings.Contains(lower, "does not exist") {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("read credential file %s on %s: %w", path, targetID, err)
+	}
+	return string(rawBytes), true, nil
+}
+
+func parseDotenv(raw string) map[string]string {
+	out := make(map[string]string)
+	scanner := bufio.NewScanner(strings.NewReader(raw))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		line = strings.TrimSpace(line)
+		eq := strings.IndexByte(line, '=')
+		if eq <= 0 {
+			continue
+		}
+		key := strings.TrimSpace(line[:eq])
+		val := strings.TrimSpace(line[eq+1:])
+		if len(val) >= 2 && ((strings.HasPrefix(val, `"`) && strings.HasSuffix(val, `"`)) || (strings.HasPrefix(val, `'`) && strings.HasSuffix(val, `'`))) {
+			val = val[1 : len(val)-1]
+		}
+		out[key] = val
+	}
+	return out
+}
+
+func locationLabel(where, target string) string {
+	if where == "host" || target == "" {
+		return "host"
+	}
+	return target
+}

@@ -1,0 +1,66 @@
+---
+title: Write packs with an AI agent
+description: Use the urumi-exam-author skill to have a coding agent turn your study notes into a tested exam pack.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors who use an AI coding agent. Urumi includes an agent skill, `urumi-exam-author`, that teaches an agent how to turn study notes, a workshop guide or a repository of exercises into an exam pack, and how to test it.
+
+## Install the skill
+
+The skill is the folder [`skills/urumi-exam-author`](https://github.com/Ranjandas/urumi/tree/main/skills/urumi-exam-author) in the Urumi repository. Copy it into the folder your agent loads skills from. For example, for Claude Code:
+
+```sh
+git clone https://github.com/Ranjandas/urumi.git
+mkdir -p ~/.claude/skills
+cp -r urumi/skills/urumi-exam-author ~/.claude/skills/
+```
+
+Other agents that support agent skills, such as Codex, Cursor and Gemini CLI, use their own skills folder. Check your agent's documentation for where it is.
+
+The folder holds:
+
+```text
+urumi-exam-author/
+├── SKILL.md                    the steps the agent follows
+└── references/
+    ├── schema-cheatsheet.md    exam.yaml fields, targets and hooks
+    ├── probes-and-envfrom.md   probes, matchers and secrets
+    └── starter-pack/           a small pack to start from
+```
+
+## Ask your agent
+
+Point the agent at your material and name the skill. Ask it to finish with both tests. For example:
+
+> Use the urumi-exam-author skill to turn the exercises in `./notes/linux-admin.md` into an Urumi exam pack in `./linux-admin`. Use Docker Compose for the lab. Run `urumi pack validate` and `urumi pack test` until both pass.
+
+The skill tells the agent to:
+
+- prefer labs that cost nothing, with Docker Compose or `exec`
+- keep `exam.yaml`, graders and solutions out of the lab
+- use the real probe fields, not guesses
+- load passwords and tokens with `envFrom`, so they are hidden in reports
+- write `solutions/solve-all.sh` and keep going until `urumi pack test` passes
+
+## Check the result yourself
+
+`pack test` proves the lab can be solved and that the checks can fail. It can't tell you whether the questions are clear, fair or correct. Before you share the pack:
+
+- Take it yourself in practice mode, and read every prompt in the workbench.
+- Check that the questions are your own work, or that you have the right to use them.
+- If the lab uses `exec`, read every script: it runs on the computer of whoever takes the exam.
+
+<Aside type="caution">
+The skill's schema cheat sheet mentions a `match` field for short answer questions. That field doesn't exist, and `pack validate` rejects it ([#71](https://github.com/Ranjandas/urumi/issues/71)). If your agent adds it, ask it to remove it and list each accepted answer instead.
+</Aside>
+
+## Try the starter pack
+
+The skill includes a small pack that passes both tests. From the folder where you cloned the repository:
+
+```sh
+urumi pack validate ./urumi/skills/urumi-exam-author/references/starter-pack
+urumi pack test ./urumi/skills/urumi-exam-author/references/starter-pack --trust
+```

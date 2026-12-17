@@ -1,0 +1,11 @@
+---
+import { storyHtml } from '@urumi/story';
+import '@urumi/story/story.css';
+---
+
+<div class="not-content" data-story set:html={storyHtml} />
+
+<script>
+  import { mountStory } from '@urumi/story';
+  document.querySelectorAll('[data-story]').forEach(mountStory);
+</script>

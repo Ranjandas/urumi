@@ -1,0 +1,96 @@
+---
+title: Share your pack
+description: Publish a pack in a Git repository, version it, and list your packs in a catalog so people can install them from the app.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors who want other people to use their packs. Test the pack first: see [Test your pack](/urumi/write-exams/test/).
+
+## Put it in a Git repository
+
+Anyone with Urumi can install a pack from a Git repository:
+
+```sh
+urumi pack add https://github.com/you/my-packs.git --subpath linux-basics
+```
+
+Leave out `--subpath` if `exam.yaml` is at the top of the repository.
+
+One repository can hold many packs, one per folder. Don't put an `exam.yaml` at the top, or people only get that one:
+
+```text
+my-packs/
+  README.md
+  linux-basics/exam.yaml
+  networking/exam.yaml
+```
+
+People add the repository's address in the app and pick the exams they want. Urumi looks up to three folders down, and skips folders that start with a dot. Give each pack its own `metadata.id`.
+
+To keep a pack out of that list, such as an example or a test, set `unlisted: true` under `metadata`. `--all` skips it too. People can still add it with `--subpath`.
+
+Write a short README that says what the exam covers, which driver it uses and what the person needs installed. If the lab uses `exec`, say that it runs on the person's own computer.
+
+## Versions
+
+- Change `metadata.version` whenever you change the pack. People run `urumi pack update` to get the new version.
+- Set `metadata.minAppVersion` to the oldest Urumi version your pack works with. Older versions refuse to install it.
+- Tag releases in Git, such as `v1.2.0`, so people can install a fixed version with `--ref v1.2.0`.
+- Set `metadata.license` so people know what they may do with your questions.
+
+<Aside type="caution">
+Only share questions you have the right to share. Don't copy questions from a real certification exam.
+</Aside>
+
+## List your packs in a catalog
+
+A catalog is a JSON file that lists packs and where to get them. People subscribe to it once, and then browse and install your packs from the **Catalog** tab in the app.
+
+```json title="catalog.json"
+{
+  "schemaVersion": "catalog.v1",
+  "name": "My exam packs",
+  "description": "Practice exams for my study group.",
+  "updatedAt": "2026-12-16",
+  "packs": [
+    {
+      "id": "smoke-local",
+      "title": "Urumi CI Smoke Trial",
+      "version": "1.0.0",
+      "minAppVersion": "1.0.0",
+      "track": "Urumi",
+      "difficulty": "foundational",
+      "summary": "A two minute check that Urumi works on your computer.",
+      "source": "https://github.com/Ranjandas/urumi.git",
+      "ref": "main",
+      "subpath": "packs/smoke-local"
+    }
+  ]
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `name` | The catalog's name. Required. |
+| `packs` | The packs. Each needs `id`, `title`, `version` and `source`. |
+| `id` | The pack's `metadata.id`. People install it with `urumi pack add <id>`. |
+| `source` | The Git repository. Add `ref` for a branch or tag, and `subpath` for the folder. A catalog on the internet can only point to `https://` and SSH addresses. |
+| `commit` | Optional full commit ID. People get exactly this commit, even if the branch or tag moves. |
+| Other fields | `minAppVersion`, `track`, `difficulty`, `summary`, `tags`, `authors` and `license` are shown in the app. |
+
+Publish the file anywhere people can download it, such as GitHub Pages or a raw file link from your repository. Then tell people to run:
+
+```sh
+urumi catalog add https://you.github.io/my-packs/catalog.json
+```
+
+You can try a catalog before you publish it, from a file on your computer:
+
+```sh
+urumi catalog add ./catalog.json
+urumi catalog list
+urumi pack add smoke-local
+```
+
+When you change the file, people get the new list with `urumi catalog sync` or **Sync catalog** in the app.

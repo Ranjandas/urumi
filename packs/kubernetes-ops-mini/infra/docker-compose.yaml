@@ -1,0 +1,31 @@
+services:
+  # One Kubernetes node. Like every Kubernetes-in-Docker tool, it needs a privileged container.
+  cluster:
+    image: rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
+    hostname: cluster
+    privileged: true
+    command:
+      - server
+      - --tls-san=cluster
+      - --write-kubeconfig=/output/kubeconfig.yaml
+      - --write-kubeconfig-mode=644
+      - --disable=traefik,servicelb,metrics-server,local-storage
+      - --disable-helm-controller
+    tmpfs:
+      - /run
+      - /var/run
+    volumes:
+      - kubeconfig:/output
+
+  workstation:
+    build: ./workstation
+    init: true
+    hostname: workstation
+    depends_on:
+      - cluster
+    volumes:
+      - kubeconfig:/cluster:ro
+      - ../hooks:/opt/hooks:ro
+
+volumes:
+  kubeconfig:

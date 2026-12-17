@@ -1,0 +1,14 @@
+---
+title: Known issues
+description: Problems in Urumi 1.0.0 that are not fixed yet, and how to work around them.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for anyone using Urumi 1.0.0. It lists problems we know about and haven't fixed yet, with a way around each where there is one. Each links to its issue, where you can follow the fix. This page changes as issues are fixed.
+
+## Labs that run on your own computer
+
+<Aside type="caution">
+Labs made with the `exec` driver run as you, with your files, settings and credentials. Urumi stops the processes a pack declares under `processes`, but not anything its scripts start in the background. Read an `exec` pack's scripts before you run it.
+</Aside>

@@ -1,0 +1,129 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const trustPack = `apiVersion: urumi.dev/v1
+kind: ExamPack
+metadata: {id: trust-pack, title: Trust, version: 1.0.0}
+settings: {duration: 10m, passingScore: 70, modes: {practice: {enabled: true}}}
+domains: [{id: core, title: Core}]
+infrastructure:
+  defaultProfile: local
+  profiles:
+    local:
+      driver: exec
+      config: {up: ./run.sh, down: ./run.sh}
+      hooks: {pre_start: [{name: h, run: ./run.sh}], post_start: [{name: h, run: ./run.sh}]}
+      targets: [{id: host, label: Host, transport: {type: local-pty}, capabilities: {terminal: true}}]
+questions:
+  - {id: q1, type: single_choice, domain: core, title: Q, weight: 100, promptFile: ./q1.md, options: [{id: a, text: A}, {id: b, text: B}], answer: {correct: [a]}}
+`
+
+func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "trust-pack")
+	marker := filepath.Join(root, "ran")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"exam.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv, baseURL, _ := newTestServer(t, nil)
+	call := func(method, path, body string) (int, map[string]any) {
+		status, raw := apiCall(t, srv.Token(), method, baseURL+path, body)
+		out := map[string]any{}
+		_ = json.Unmarshal([]byte(raw), &out)
+		return status, out
+	}
+	if status, body := call(http.MethodPost, "/api/packs/install", `{"source":"`+filepath.ToSlash(dir)+`"}`); status != http.StatusCreated {
+		t.Fatalf("install: %d %v", status, body)
+	}
+	call(http.MethodGet, "/api/packs", "")
+	if status, body := call(http.MethodGet, "/api/packs/trust-pack/preflight", ""); status != http.StatusOK {
+		t.Fatalf("preflight: %d %v", status, body)
+	}
+	call(http.MethodPost, "/api/packs/trust-pack/update", "{}")
+	status, body := call(http.MethodPost, "/api/sessions", `{"packId":"trust-pack","mode":"practice"}`)
+	if status != http.StatusConflict || body["code"] != "trust_required" || body["source"] != dir {
+		t.Fatalf("start without trust: %d %v", status, body)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a script of the pack ran before the user trusted it")
+	}
+
+	if status, body := call(http.MethodPost, "/api/sessions", `{"packId":"trust-pack","mode":"practice","trustSource":true}`); status != http.StatusCreated {
+		t.Fatalf("start with trust: %d %v", status, body)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Error("the pack's scripts did not run after Start")
+	}
+	status, body = call(http.MethodPost, "/api/sessions", `{"packId":"trust-pack","mode":"practice"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("second start asked again: %d %v", status, body)
+	}
+	id := body["session"].(map[string]any)["id"].(string)
+
+	if status, _ := call(http.MethodDelete, "/api/packs/trust-pack", ""); status != http.StatusConflict {
+		t.Errorf("removing a pack in use: %d", status)
+	}
+	if status, _ := call(http.MethodDelete, "/api/sessions/"+id, ""); status != http.StatusConflict {
+		t.Errorf("deleting a running session: %d", status)
+	}
+	if status, body := call(http.MethodPost, "/api/sessions/"+id+"/submit", "{}"); status != http.StatusOK {
+		t.Fatalf("submit: %d %v", status, body)
+	}
+	_, report := call(http.MethodGet, "/api/sessions/"+id+"/report", "")
+	if hash, _ := report["packHash"].(string); !strings.HasPrefix(hash, "sha256:") {
+		t.Errorf("report has no pack hash: %v", report["packHash"])
+	}
+	if status, body := call(http.MethodDelete, "/api/sessions/"+id, ""); status != http.StatusOK {
+		t.Fatalf("delete: %d %v", status, body)
+	}
+	if _, err := os.Stat(filepath.Join(srv.stateDir, id)); err == nil {
+		t.Error("the session's files are still there")
+	}
+}
+
+func TestInstallSeveralPacks(t *testing.T) {
+	root := t.TempDir()
+	for _, id := range []string{"first-pack", "second-pack"} {
+		dir := filepath.Join(root, id)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{"exam.yaml": strings.Replace(trustPack, "trust-pack", id, 1), "q1.md": "Q", "run.sh": "#!/bin/sh\n"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	srv, baseURL, _ := newTestServer(t, nil)
+	source := filepath.ToSlash(root)
+	status, raw := apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/packs/install", `{"source":"`+source+`"}`)
+	var list struct {
+		Code   string
+		Source string
+		Packs  []struct{ Subpath, Problem string }
+	}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil || status != http.StatusConflict || list.Code != "several_packs" || len(list.Packs) != 2 {
+		t.Fatalf("list: %d %s", status, raw)
+	}
+	status, raw = apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/packs/install-several", `{"source":"`+source+`","subpaths":["second-pack","nope"]}`)
+	var added struct {
+		Results []struct{ ID, Error string }
+	}
+	if err := json.Unmarshal([]byte(raw), &added); err != nil || status != http.StatusOK || len(added.Results) != 2 ||
+		added.Results[0].ID != "second-pack" || added.Results[1].Error == "" {
+		t.Fatalf("install: %d %s", status, raw)
+	}
+}

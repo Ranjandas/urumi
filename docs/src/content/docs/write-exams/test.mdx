@@ -1,0 +1,77 @@
+---
+title: Test your pack
+description: Check your pack's format with pack validate, and prove every lab task can fail and can be solved with pack test.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors. Run both commands every time you change a pack, and before you share it.
+
+## Check the format
+
+```sh
+urumi pack validate ./my-pack
+```
+
+This reads `exam.yaml` and checks:
+
+- every field against the format, and that the required ones are there
+- that every file it names exists inside the pack folder
+- that IDs are unique, and every question's domain and target exist
+- that choice questions have options and a right answer, short answer questions have accepted answers, and lab tasks have checks
+- that every template uses only outputs the default profile lists
+
+It warns about links and paths that leave the pack's folder. These may be intended, but they may not work on another computer.
+
+It doesn't build the lab, and it doesn't check how your Markdown looks.
+
+## Test the whole pack
+
+```sh
+urumi pack test ./my-pack
+```
+
+The first time, it asks whether you trust the pack, because its scripts run on your computer. In scripts and CI, add `--trust`.
+
+This runs a full attempt without the web interface:
+
+1. Validate the pack, and run the machine checks.
+2. Build the lab and run the `pre_start` and `post_start` hooks.
+3. Score the untouched lab, printing a warning for every check that already passes at baseline. The test fails if the untouched lab would pass the exam, or if it passes every lab task. This catches checks that can't fail.
+4. Run `solutions/solve-all.sh`.
+5. Score again, using the right answer for every choice and short answer question. The test fails unless the score is 100%.
+6. Remove the lab, whatever happened.
+
+The last line starts with `PASS` or `FAIL`. When it fails, the lines above it list each check that failed, with what it expected and what it got.
+
+```text
+FAIL ./shell-warmup: solved grade did not achieve 100% (passed=false score=20.0/100.0)
+  question q01-greeting (Write a greeting script): 0.0/80.0
+    - [script-exists] expected="exists == true" got="exists=false" err=""
+    - [script-runs] expected="exit_code == 0" got="exit_code=127" err=""
+```
+
+| Option | What it does |
+| --- | --- |
+| `--profile <name>` | Test another profile. Test each profile your pack has. |
+| `--keep-on-fail` | Leave the lab running if the test fails, so you can look around. Remove it yourself afterwards. |
+| `--json` | Print the full result as JSON, for scripts and CI. |
+
+## The solution script
+
+`solutions/solve-all.sh` must solve every lab task, from outside the lab. It runs on your computer, from the pack folder, and gets:
+
+| Variable | Value |
+| --- | --- |
+| `URUMI_OUTPUT_<NAME>` | Each output, with its name in capitals and any character other than a letter or number changed to `_`. `workdir` becomes `URUMI_OUTPUT_WORKDIR`. |
+| `URUMI_SESSION_ID` | The test attempt's ID. |
+| `URUMI_PACK_DIR` | The pack folder. |
+| `URUMI_PROFILE` | The profile under test. |
+
+To work inside a Docker Compose lab, use `docker compose -p "$URUMI_OUTPUT_COMPOSE_PROJECT" exec -T <service> ...`. See the [Web Warm-up solution](/urumi/write-exams/lab/#containers-docker-compose).
+
+Urumi runs it with `sh`. Start it with `set -eu` so that it stops at the first error, and solve every task, even ones that seem obvious.
+
+<Aside type="tip">
+Run both commands in your CI, so that a broken pack never reaches anyone. This repository tests its example packs that way.
+</Aside>

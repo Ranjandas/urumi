@@ -1,0 +1,58 @@
+---
+title: Drivers
+description: What a driver does, the three drivers built into Urumi, and the kind plugin.
+---
+
+This page is for exam authors choosing how to build a lab, and for developers who want to add a new way. A **driver** builds the lab for a profile, opens terminals and files on its targets, runs checks there and removes the lab at the end. Each profile names one with `driver`.
+
+## Built-in drivers
+
+| Driver | Builds the lab with | Terminals and files | Cleans up with |
+| --- | --- | --- | --- |
+| `exec` | Your `up`, `targets`, `status` and `down` scripts | Shells and files on the person's computer | Your `down` script |
+| `docker-compose` | `docker compose up -d`, one project per attempt | `docker compose exec` into the service | `docker compose down -v --remove-orphans` |
+| `terraform` | `tofu` or `terraform` `init` and `apply`, in a copy of your folder | SSH and SFTP, or the person's computer | `destroy`, retried until nothing is left |
+
+`exec` and `docker-compose` are supported. `terraform`, SSH targets, `kind` and other plugins are in preview: they may have gaps, and may change.
+
+[Build the lab](/urumi/write-exams/lab/) shows how to configure each one.
+
+## The kind plugin
+
+`kind` builds a Kubernetes cluster in Docker for each attempt, for Kubernetes practice exams. It is a separate program: see [Add the kind plugin](/urumi/get-started/install/#add-the-kind-plugin). The person also needs Docker and `kind`.
+
+```yaml
+infrastructure:
+  defaultProfile: kind
+  profiles:
+    kind:
+      driver: kind
+      config:
+        config: ./infra/kind-cluster.yaml  # optional: a kind cluster config
+        wait: 120s                         # optional: wait for the control plane
+      outputs: ["cluster_name", "kubeconfig", "kubectl_context"]
+      targets:
+        - id: workstation
+          label: "Kubernetes shell"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/bash"]
+          capabilities:
+            terminal: true
+```
+
+| Output | Value |
+| --- | --- |
+| `cluster_name` | The cluster's name for this attempt. |
+| `kubeconfig` | The path of the attempt's kubeconfig file. |
+| `kubectl_context` | The kubectl context, `kind-` and the cluster name. |
+| `control_plane_container` | The control plane's container name. |
+
+Set `config.image` to choose the Kubernetes node image.
+
+A `local-pty` target is a shell on the person's computer with `KUBECONFIG` set to the attempt's cluster. A `docker-exec` target opens a shell inside the control plane container, or inside the node named by `transport.service`.
+
+## Add your own
+
+To support another tool or platform, write a plugin. See [Driver plugins](/urumi/extend/plugins/).

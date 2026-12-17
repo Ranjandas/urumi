@@ -1,0 +1,161 @@
+---
+title: Install Urumi
+description: Install Urumi with Homebrew, the install script or a release download, check that it works, and install the tools your exams need.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This page is for anyone setting up Urumi for the first time. Urumi is one program called `urumi`. It runs on macOS and Linux.
+
+## Install
+
+<Tabs syncKey="install">
+<TabItem label="Homebrew">
+
+On macOS, or on Linux if you use [Homebrew](https://brew.sh):
+
+```sh
+brew install Ranjandas/tap/urumi
+```
+
+To upgrade later, run `brew upgrade urumi`.
+
+</TabItem>
+<TabItem label="Install script">
+
+On Linux or macOS:
+
+```sh
+curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
+```
+
+The script downloads the latest release, checks it against the release's checksums and puts `urumi` in `~/.local/bin`. It doesn't need `sudo`. If that folder isn't on your `PATH`, it tells you what to add.
+
+To upgrade later, run the same command again. If you installed Urumi with Homebrew, the script stops and asks you to use `brew upgrade urumi` instead.
+
+Put options after `sh -s --`:
+
+| Option | What it does |
+| --- | --- |
+| `--version <version>` | Install this version, such as `1.0.0`. |
+| `--prefix <folder>` | Put the program in this folder. You can also set `URUMI_INSTALL_DIR`. |
+| `--with-kind` | Also install the [kind plugin](#add-the-kind-plugin), next to `urumi`. |
+
+For example:
+
+```sh
+curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --version 1.0.0 --with-kind
+```
+
+To read the script first, open [install.sh](https://ranjandas.github.io/urumi/install.sh).
+
+</TabItem>
+<TabItem label="Download">
+
+Each [release](https://github.com/Ranjandas/urumi/releases) has an archive for each system:
+
+| System | Archive |
+| --- | --- |
+| macOS, Apple silicon | `urumi_<version>_darwin_arm64.tar.gz` |
+| macOS, Intel | `urumi_<version>_darwin_amd64.tar.gz` |
+| Linux, x86-64 | `urumi_<version>_linux_amd64.tar.gz` |
+| Linux, ARM64 | `urumi_<version>_linux_arm64.tar.gz` |
+
+For example, on Linux x86-64:
+
+```sh
+VERSION=1.0.0
+ARCHIVE="urumi_${VERSION}_linux_amd64.tar.gz"
+curl -fsSLO "https://github.com/Ranjandas/urumi/releases/download/v${VERSION}/${ARCHIVE}"
+curl -fsSLO "https://github.com/Ranjandas/urumi/releases/download/v${VERSION}/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar -xzf "$ARCHIVE" urumi
+sudo install -m 0755 urumi /usr/local/bin/urumi
+```
+
+`sha256sum` prints `OK` next to the archive name. On macOS, use `shasum -a 256 --ignore-missing -c checksums.txt` instead.
+
+If the release has an attestation, the [GitHub CLI](https://cli.github.com) can also prove that GitHub built it from this repository:
+
+```sh
+gh attestation verify "$ARCHIVE" --repo Ranjandas/urumi
+```
+
+</TabItem>
+<TabItem label="From source">
+
+You need Go 1.26, Node.js 24 and pnpm.
+
+```sh
+git clone https://github.com/Ranjandas/urumi.git
+cd urumi
+pnpm install
+make build-full
+```
+
+This builds the web interface and the program into `./bin/urumi`. Copy it to a folder on your `PATH`, or run it from there.
+
+</TabItem>
+</Tabs>
+
+<Aside>
+On Windows, install the Linux build inside WSL. A Windows build is also published as a preview, but no exam has been tested in it from start to finish.
+</Aside>
+
+## Check that it works
+
+```sh
+urumi version
+```
+
+You see the version and the lab drivers that Urumi found:
+
+```text
+Urumi:         v1.0.0
+...
+Drivers:          docker-compose v1.0.0 (builtin), exec v1.0.0 (builtin), terraform v1.0.0 (builtin)
+```
+
+## Install what your exams need
+
+Each exam builds its lab with a **driver**. The exam's page in the app tells you which one, and checks your computer before you start. Install only what the exams you want to take need.
+
+| Driver | What the lab is | What you need |
+| --- | --- | --- |
+| `exec` | Scripts that run on your own computer | A POSIX shell, such as `sh` or `bash`. Nothing else. |
+| `docker-compose` | Containers | Docker with Compose v2, so that `docker compose version` works |
+| `terraform` | Resources created with Terraform or OpenTofu | `tofu` or `terraform`, plus whatever the exam's resources need |
+| `kind` | A Kubernetes cluster in Docker | Docker, `kind`, and the `urumi-driver-kind` plugin below |
+
+The `terraform` and `kind` drivers are in preview: they may have gaps, and may change.
+
+Urumi calls the `docker` command. Docker Desktop and Docker Engine work. Podman has not been tested.
+
+### Add the kind plugin
+
+The `kind` driver is a separate program. If you used the install script, run it again with `--with-kind`. Otherwise, download the `urumi-driver-kind` archive for your system from the same release, then put it in Urumi's plugin folder:
+
+```sh
+mkdir -p ~/.urumi/plugins
+tar -xzf urumi-driver-kind_1.0.0_linux_amd64.tar.gz urumi-driver-kind
+install -m 0755 urumi-driver-kind ~/.urumi/plugins/
+urumi version
+```
+
+`kind` is now listed under **Drivers**.
+
+## Where Urumi keeps its files
+
+Everything is in `~/.urumi` in your home folder:
+
+| Path | What it holds |
+| --- | --- |
+| `~/.urumi/urumi.db` | Your attempts, answers, notes and score reports |
+| `~/.urumi/packs/` | Exams you added from Git or a catalog |
+| `~/.urumi/plugins/` | Driver plugins |
+
+To remove Urumi completely, uninstall the program, then delete `~/.urumi`. Deleting it also deletes your score history.
+
+## Next
+
+[Take your first practice exam](/urumi/get-started/first-exam/).

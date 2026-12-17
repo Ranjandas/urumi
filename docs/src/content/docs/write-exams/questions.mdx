@@ -1,0 +1,167 @@
+---
+title: Write questions
+description: Write lab tasks, choice questions and short answer questions, with hints, checklists and explanations.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors. It covers every question type and the parts a question can have. For the checks that score a lab task, see [Write checks](/urumi/write-exams/checks/).
+
+## Every question has
+
+```yaml
+questions:
+  - id: q03-disk-usage          # lower case letters, numbers and dashes
+    type: lab                   # lab, single_choice, multi_choice or short_answer
+    domain: storage             # the ID of one of your domains
+    title: "Find the largest folder"
+    weight: 15                  # points
+    promptFile: ./prompts/q03-disk-usage.md
+```
+
+- **`weight`** is the question's points. The score is the points earned out of the total, as a percentage. Weights don't need to add up to 100, but it makes the score report easier to read.
+- **`domain`** puts the question in a topic, for the score report's **Where the points went**.
+- **`promptFile`** is the question text, in Markdown.
+
+Urumi also uses the weights to suggest a time for each question: the exam time multiplied by the question's share of the points. That is the **Goal** in the score report.
+
+## The question text
+
+Write the prompt in plain Markdown in `prompts/`. Say what a finished answer looks like, since that is what the checks look at. Name the exact file, value or address.
+
+### Make it easy to read
+
+People read your question under time pressure. This order works well for lab tasks:
+
+1. **The situation**, in one or two sentences: what exists, and what is wrong or missing.
+2. **The facts**, in a table, if there are several names, addresses or values.
+3. **The tasks**, as a numbered list under a heading. Put one action in each step.
+4. **Notes**, as a blockquote, for what must stay in place or what "done" means.
+
+````md
+The payments team needs somewhere to keep its app's settings.
+
+### Your tasks
+
+1. Enable a version 2 key/value (KV) secrets engine at `secret/`.
+2. Store these settings at `secret/payments/config`:
+
+   | Key | Value |
+   | --- | --- |
+   | `provider` | `stripe` |
+   | `env` | `prod` |
+
+> Question 3 uses these settings, so leave them in place.
+````
+
+A few more things help:
+
+- **Don't give the answer away.** Say what the result should be, not which command gets there. Commands belong in `hints`, which only appear in practice mode. Check the title, the checklist, `INFRA.md` and any starter files too.
+- **Use `code` for exact names only**, such as files, addresses and values the person has to type. When half the sentence is code, nothing stands out.
+- **Say each thing once.** Keep the checklist to short results, such as "The snapshot is saved", instead of repeating the steps.
+- **Write file paths in full** at least once. Urumi adds an **Open** button for the files a question mentions.
+
+You can use outputs from the lab in the prompt, such as `${{ .outputs.workdir }}`. The workbench shows the real value. See [Template values](/urumi/reference/templates/).
+
+<Aside type="note" title="Supported Markdown">
+Prompts, `connectionHint`, `hints`, and `INFRA.md` support GitHub Flavored Markdown: headings (`#`–`######`), paragraphs, bold, italics, strikethrough, inline code, fenced code blocks with copy buttons, tables, nested and ordered lists, blockquotes, horizontal rules, and `http://`, `https://`, or `#` links. Raw HTML is escaped and shown as plain text so literal placeholders like `<pod-name>` remain visible without running HTML.
+
+`steps`, option `text`, check `description` and `explanation` are single lines of text. They support inline code, bold and italics only: links show as plain text, and lists and headings show as typed.
+</Aside>
+
+## Extra help
+
+All of these are optional.
+
+```yaml
+    target: web
+    connectionHint: "The app listens on ${{ .outputs.web_url }}."
+    steps:
+      - "Find the config file"
+      - "Change the port"
+      - "Restart the service"
+    hints:
+      - "The config file is under /etc."
+    answer:
+      explanation: "The service reads its port from /etc/app.conf when it starts."
+```
+
+| Field | What it does |
+| --- | --- |
+| `target` | The machine the question is about. The question's **Go to** button opens a terminal on it, and the question's checks run on it unless they name another. |
+| `connectionHint` | A line under the title, such as where to work. It can use template values. |
+| `steps` | A **Checklist** the person can tick. It isn't scored. Inline code, bold and italics work. |
+| `hints` | Shown under **Practice Hints**, in practice mode only, if `settings.modes.practice.allowHints` isn't `false`. |
+| `answer.explanation` | Shown in the score report when the person opens the question. |
+
+## Lab tasks
+
+```yaml
+  - id: q01-greeting
+    type: lab
+    domain: scripts
+    title: "Write a greeting script"
+    weight: 80
+    target: shell
+    promptFile: ./prompts/q01-greeting.md
+    grading:
+      checks:
+        - id: script-exists
+          weight: 1
+          probe: file
+          path: "${{ .outputs.workdir }}/hello.sh"
+          assert:
+            exists: true
+```
+
+A lab task needs at least one check under `grading.checks`. The person does the work in the lab, and the checks score the result. [Write checks](/urumi/write-exams/checks/) covers them.
+
+## Single choice
+
+```yaml
+  - id: q04-default-port
+    type: single_choice
+    domain: networking
+    title: "Default SSH port"
+    weight: 5
+    promptFile: ./prompts/q04-default-port.md
+    options:
+      - id: a
+        text: "21"
+      - id: b
+        text: "22"
+      - id: c
+        text: "443"
+    answer:
+      correct: ["b"]
+```
+
+A choice question needs at least two options, each with its own `id`. `correct` lists the right option's `id`, and a single choice question has exactly one. Option text can use inline code, bold and italics, but not template values.
+
+## Multiple choice
+
+Use `type: multi_choice` and list every right option in `correct`. The person only gets the points if they select exactly those options.
+
+```yaml
+    answer:
+      correct: ["a", "c"]
+```
+
+## Short answer
+
+```yaml
+  - id: q02-current-folder
+    type: short_answer
+    domain: scripts
+    title: "Find out where you are"
+    weight: 20
+    promptFile: ./prompts/q02-current-folder.md
+    answer:
+      accepted: ["pwd"]
+```
+
+The answer is right if it matches one of the `accepted` answers. Urumi removes spaces from the start and end of the answer, and ignores capital letters unless you set `caseSensitive: true`. There is no pattern matching, so list each form you will accept, such as `["pwd", "/bin/pwd"]`.
+
+<Aside>
+Keep short answers short and exact, such as a command, a number or a name. For anything longer, ask the person to write it to a file and check the file.
+</Aside>

@@ -1,0 +1,277 @@
+apiVersion: urumi.dev/v1
+kind: ExamPack
+
+metadata:
+  id: kubernetes-ops-mini
+  title: "Kubernetes Operations Mini-Exam"
+  version: "1.0.0"
+  minAppVersion: "1.0.0"
+  track: "Kubernetes"
+  difficulty: intermediate
+  authors:
+    - name: "Urumi Maintainers"
+      url: "https://github.com/Ranjandas/urumi"
+  tags: ["kubernetes", "kubectl", "deployments", "services", "configuration", "rbac"]
+  summary: "Run an app on a real Kubernetes cluster: deploy it, repair a broken one, pass it settings and limit who can do what."
+
+settings:
+  duration: "40m"
+  passingScore: 70
+  modes:
+    exam:
+      enabled: true
+      allowPause: true
+      maxBreaks: 1
+      maxBreakDuration: "5m"
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+      allowKeepAliveOnFinish: true
+  preflight:
+    resources:
+      minMemoryMB: 2048
+      minDiskMB: 2048
+
+infrastructure:
+  defaultProfile: docker
+  profiles:
+    docker:
+      driver: docker-compose
+      config:
+        file: "./infra/docker-compose.yaml"
+        build: true
+      outputs: ["compose_project"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: workstation
+          label: "Workstation"
+          default: true
+          transport:
+            type: docker-exec
+            service: workstation
+            shell: ["/bin/bash"]
+            workdir: /workspace
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: /workspace
+      hooks:
+        post_start:
+          - name: "Wait for the Kubernetes cluster and add the shop"
+            run: "/opt/hooks/post-start.sh"
+            where: target
+            target: workstation
+            timeout: "5m"
+
+domains:
+  - id: workloads
+    title: "Workloads & Services"
+  - id: troubleshooting
+    title: "Troubleshooting"
+  - id: config-access
+    title: "Configuration & Access"
+
+questions:
+  - id: q01-deploy
+    type: lab
+    domain: workloads
+    title: "Run a web server with three copies"
+    weight: 25
+    target: workstation
+    promptFile: prompts/q01.md
+    hints:
+      - '`kubectl -n shop create deployment web --image=... --replicas=3` creates the Deployment.'
+      - '`kubectl -n shop expose deployment web --port=80` creates a Service with the right selector.'
+    steps:
+      - 'Three Pods are ready'
+      - 'The Service reaches them'
+    grading:
+      checks:
+        - id: chk-web-ready
+          description: "The Deployment web has 3 ready replicas of the right image"
+          weight: 60
+          probe: command
+          where: target
+          target: workstation
+          cmd: "kubectl -n shop get deployment web -o json"
+          parse: json
+          assert:
+            exit_code: 0
+            "parsed.spec.replicas": 3
+            "parsed.status.readyReplicas": 3
+            "parsed.spec.template.spec.containers[0].image":
+              contains: "nginx:1.31.11-alpine"
+        - id: chk-web-service
+          description: "The Service web answers on port 80"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          cmd: "kubectl get --raw /api/v1/namespaces/shop/services/web:80/proxy/"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "Welcome to nginx"
+
+  - id: q02-repair
+    type: lab
+    domain: troubleshooting
+    title: "Repair an app that doesn't answer"
+    weight: 25
+    target: workstation
+    promptFile: prompts/q02.md
+    hints:
+      - '`kubectl -n shop describe pod -l app=orders` shows why the Pod doesn''t start. Look at the events at the end.'
+      - 'A Service finds its Pods by label. Compare `kubectl -n shop get service orders -o wide` with `kubectl -n shop get pods --show-labels`.'
+    steps:
+      - 'The Pod is running'
+      - 'The Service reaches the Pod'
+    grading:
+      checks:
+        - id: chk-orders-ready
+          description: "The Deployment orders is ready with the right image"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          cmd: "kubectl -n shop get deployment orders -o json"
+          parse: json
+          assert:
+            exit_code: 0
+            "parsed.status.readyReplicas":
+              gte: 1
+            "parsed.spec.template.metadata.labels.app": "orders"
+            "parsed.spec.template.spec.containers[0].image":
+              contains: "nginx:1.31.11-alpine"
+        - id: chk-orders-service
+          description: "The Service orders answers on port 80"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          cmd: "kubectl get --raw /api/v1/namespaces/shop/services/orders:80/proxy/"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "Welcome to nginx"
+
+  - id: q03-settings
+    type: lab
+    domain: config-access
+    title: "Give an app its settings"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q03.md
+    hints:
+      - '`kubectl create configmap` and `kubectl create secret generic` both accept `--from-literal=NAME=value`.'
+      - '`kubectl -n shop set env deployment/report --from=configmap/report-settings` adds every value as a variable. It works with `secret/report-login` too.'
+    steps:
+      - 'The ConfigMap and the Secret exist'
+      - 'The app has both variables'
+    grading:
+      checks:
+        - id: chk-stored
+          description: "The ConfigMap and the Secret hold the two values"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          cmd: >-
+            kubectl -n shop get configmap report-settings -o jsonpath='{.data.REPORT_REGION}' && echo &&
+            kubectl -n shop get secret report-login -o jsonpath='{.data.REPORT_PASSWORD}' | base64 -d
+          assert:
+            exit_code: 0
+            stdout: "kochi\nmonsoon-42"
+        - id: chk-variables
+          description: "The report app has both variables, and neither value is written in the Deployment"
+          weight: 60
+          probe: command
+          where: target
+          target: workstation
+          cmd: >-
+            ! kubectl -n shop get deployment report -o jsonpath='{.spec.template.spec}' | grep -Eq 'kochi|monsoon-42' &&
+            kubectl -n shop exec deployment/report -- printenv REPORT_REGION REPORT_PASSWORD
+          assert:
+            exit_code: 0
+            stdout:
+              matches: '^kochi\nmonsoon-42\s*$'
+
+  - id: q04-access
+    type: lab
+    domain: config-access
+    title: "Limit what a dashboard can do"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q04.md
+    hints:
+      - 'You need a Role and a RoleBinding. A ClusterRoleBinding would give access to every namespace.'
+      - 'Test it with `kubectl -n shop auth can-i list pods --as=system:serviceaccount:shop:dashboard`.'
+    steps:
+      - 'The ServiceAccount can look at Pods'
+      - 'It can''t do anything else'
+    grading:
+      checks:
+        - id: chk-can-look
+          description: "dashboard can get, list and watch Pods in shop"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          cmd: 'kubectl -n shop get serviceaccount dashboard >/dev/null && for verb in get list watch; do kubectl -n shop auth can-i $verb pods --as=system:serviceaccount:shop:dashboard || exit 1; done'
+          assert:
+            exit_code: 0
+        - id: chk-nothing-more
+          description: "dashboard can look at Pods, but can't change them, read Secrets or see other namespaces"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          cmd: |
+            as=--as=system:serviceaccount:shop:dashboard
+            kubectl -n shop auth can-i list pods $as >/dev/null || { echo "can't list Pods yet"; exit 1; }
+            for what in "create pods" "update pods" "delete pods" "create pods/exec" "get secrets" "list deployments.apps"; do
+              if kubectl -n shop auth can-i $what $as >/dev/null; then echo "allowed: $what"; exit 1; fi
+            done
+            if kubectl -n default auth can-i list pods $as >/dev/null; then echo "allowed: list pods in default"; exit 1; fi
+          assert:
+            exit_code: 0
+
+  - id: q05-readiness
+    type: single_choice
+    domain: workloads
+    title: "An app that starts slowly"
+    weight: 5
+    promptFile: prompts/q05.md
+    options:
+      - id: a
+        text: "A readiness probe"
+      - id: b
+        text: "A liveness probe"
+      - id: c
+        text: "A higher CPU limit"
+      - id: d
+        text: "More replicas"
+    answer:
+      correct: ["a"]
+      explanation: "A Service only sends requests to Pods that are ready. A liveness probe that fails restarts the container instead."
+
+  - id: q06-pending
+    type: multi_choice
+    domain: troubleshooting
+    title: "A Pod that stays Pending"
+    weight: 5
+    promptFile: prompts/q06.md
+    options:
+      - id: a
+        text: "No node has enough free memory for what the Pod requests"
+      - id: b
+        text: "Its node selector doesn't match any node"
+      - id: c
+        text: "It uses a volume claim that nothing can fulfil"
+      - id: d
+        text: "Its liveness probe fails"
+    answer:
+      correct: ["a", "b", "c"]
+      explanation: "A Pending Pod hasn't been placed on a node, or is waiting for something it needs before it starts. Probes only run once its container is running."

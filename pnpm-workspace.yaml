@@ -1,0 +1,11 @@
+packages:
+  - "packages/*"
+  - "web"
+  - "docs"
+
+overrides:
+  rollup: "4.70.2"
+
+allowBuilds:
+  "@tailwindcss/oxide": true
+  esbuild: true

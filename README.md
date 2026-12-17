@@ -1,0 +1,108 @@
+<div align="center">
+
+<img src="web/public/favicon.svg" width="112" height="112" alt="The Urumi logo: a coiled sword in the shape of the Malayalam letter ഉ">
+
+# Urumi
+
+**Practice is your edge.**
+
+Hands-on exams in real labs, on your own computer.
+
+[Documentation](https://ranjandas.github.io/urumi/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first exam](https://ranjandas.github.io/urumi/get-started/first-exam/) · [Write an exam](https://ranjandas.github.io/urumi/write-exams/first-pack/)
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/screenshots/workbench-dark.png">
+  <img src="docs/src/assets/screenshots/workbench-solved.png" width="860" alt="The Urumi workbench during a practice exam. The question is on the left, the Lab Brief is at the top right, and a terminal is at the bottom right.">
+</picture>
+
+</div>
+
+Urumi builds a lab, starts the clock and checks what you did. You work in a real terminal, and solve each task your own way. It is one program with a web interface, and you don't need an account.
+
+- **Real labs.** Containers, scripts on your computer, or machines built with OpenTofu and Terraform.
+- **Exam or practice.** Work against the clock, or check each answer as you go and open hints.
+- **Reports that explain.** See what each check ran, what it expected and what it found. Export to PDF, JSON or Markdown.
+- **Yours.** Urumi runs on your computer, and your answers and reports stay there.
+- **Open format.** An exam is a folder you can read, change and share with Git.
+
+## Try it
+
+Install it with Homebrew:
+
+```sh
+brew install Ranjandas/tap/urumi
+```
+
+Or, on Linux or macOS, with the install script:
+
+```sh
+curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
+```
+
+Then add an exam and start Urumi:
+
+```sh
+urumi pack add https://github.com/Ranjandas/urumi.git --subpath packs/linux-ops-mini
+urumi ui
+```
+
+These exams come with Urumi:
+
+| Exam | What you do | Time | Needs |
+| --- | --- | --- | --- |
+| `linux-ops-mini` | Share a folder safely, bring a broken website back, read a log and schedule a backup | 30 min | Docker |
+| `kubernetes-ops-mini` | Deploy an app to a real cluster, repair a broken one, pass it settings and limit access | 40 min | Docker |
+| `smoke-local` | Two short tasks that show how Urumi works | 15 min | Nothing else |
+
+Next, [take your first practice exam](https://ranjandas.github.io/urumi/get-started/first-exam/). There are more ways to install in [Install Urumi](https://ranjandas.github.io/urumi/get-started/install/).
+
+## Supported and preview
+
+| | Supported | Preview |
+| --- | --- | --- |
+| System | macOS, Linux, and Linux inside WSL | The Windows build |
+| Driver | `exec`, `docker-compose` | `terraform`, SSH targets, `kind` and other plugins |
+
+CI takes sample exams from start to finish with the supported drivers on Linux, and tests the core on macOS. Preview parts may have gaps, and may change.
+
+## Write your own exams
+
+An exam pack is a folder with an `exam.yaml`, your questions and a way to build the lab: shell scripts, Docker Compose or OpenTofu and Terraform. Start with [Write your first exam pack](https://ranjandas.github.io/urumi/write-exams/first-pack/).
+
+## Why the name?
+
+An [urumi](https://en.wikipedia.org/wiki/Urumi) is the flexible sword of Kalaripayattu, the martial art of Kerala. It is usually the last weapon a student is taught, because it can hurt the person who holds it. [Read the story](https://ranjandas.github.io/urumi/story/).
+
+## What is in this repository
+
+| Folder | What it holds |
+| --- | --- |
+| `cmd/`, `internal/`, `pkg/` | The Go program, and the `kind` driver plugin |
+| `web/` | The web interface |
+| `docs/` | The documentation site. [`docs/examples`](docs/examples) holds the packs the guide uses, and [`docs/design`](docs/design) the architecture notes. |
+| `packs/` | Sample exam packs |
+| `skills/urumi-exam-author/` | An agent skill for writing exam packs |
+| `packages/tokens/` | Colours and fonts shared by the app and the site |
+| `packages/story/` | The story behind the name, shown in the app and on the site |
+
+To build from source you need Go, Node.js and pnpm:
+
+```sh
+make build-full
+./bin/urumi version
+```
+
+To work on the documentation:
+
+```sh
+pnpm install
+pnpm --filter docs dev
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, and [SECURITY.md](SECURITY.md) to report a security problem and to see what Urumi protects.
+
+## Licence
+
+There is no licence yet, so all rights are reserved for now. Urumi is not affiliated with any certification vendor.

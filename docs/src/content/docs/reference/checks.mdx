@@ -1,0 +1,157 @@
+---
+title: Checks reference
+description: Every probe, the values it produces, the parsers, the matchers and the envFrom sources.
+---
+
+This page is for exam authors looking up how a check works. For a guided introduction with tested examples, see [Write checks](/urumi/write-exams/checks/).
+
+## Probes
+
+A probe looks at one thing and produces values. `assert` tests those values.
+
+<table class="urumi-probes">
+  <thead>
+    <tr><th>Probe</th><th>Fields</th><th>Values you can test</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>command</code></td>
+      <td><ul><li><code>cmd</code></li><li><code>workdir</code></li><li><code>sourceFiles</code></li><li><code>loginShell</code></li><li><code>parse</code></li></ul></td>
+      <td><ul><li><code>exit_code</code></li><li><code>stdout</code></li><li><code>raw_stdout</code></li><li><code>parsed</code></li><li><code>stderr</code></li><li><code>duration_ms</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>file</code></td>
+      <td><ul><li><code>path</code></li><li><code>parse</code></li></ul></td>
+      <td><ul><li><code>exists</code></li><li><code>type</code>: <code>file</code>, <code>dir</code> or <code>symlink</code></li><li><code>linked_to</code></li><li><code>mode</code>: such as <code>"0644"</code></li><li><code>size</code></li><li><code>sha256</code></li><li><code>content</code></li><li><code>raw_content</code></li><li><code>parsed</code></li><li><code>owner</code>, where the target reports it</li><li><code>group</code>, where the target reports it</li></ul></td>
+    </tr>
+    <tr>
+      <td><code>http</code></td>
+      <td><ul><li><code>url</code></li><li><code>method</code></li><li><code>headers</code></li><li><code>body</code></li><li><code>parse</code></li></ul></td>
+      <td><ul><li><code>status</code></li><li><code>headers</code>: names in lower case</li><li><code>body</code></li><li><code>raw_body</code></li><li><code>parsed</code></li><li><code>duration_ms</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>port</code>, <code>tcp</code></td>
+      <td><ul><li><code>host</code></li><li><code>port</code></li><li><code>protocol</code> (<code>tcp</code> only)</li></ul></td>
+      <td><ul><li><code>listening</code></li><li><code>reachable</code></li><li><code>host</code></li><li><code>port</code></li><li><code>protocol</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>dns</code></td>
+      <td><ul><li><code>name</code></li><li><code>recordType</code></li></ul></td>
+      <td><ul><li><code>resolved</code></li><li><code>count</code></li><li><code>records</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>service</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>running</code></li><li><code>enabled</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>process</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>running</code></li><li><code>count</code></li><li><code>args</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>package</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>installed</code></li><li><code>version</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>user</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>exists</code></li><li><code>uid</code></li><li><code>gid</code></li><li><code>shell</code></li><li><code>groups</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>group</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>exists</code></li><li><code>gid</code></li><li><code>members</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>env</code></td>
+      <td><ul><li><code>name</code></li></ul></td>
+      <td><ul><li><code>name</code></li><li><code>exists</code></li><li><code>value</code></li></ul></td>
+    </tr>
+    <tr>
+      <td><code>script</code></td>
+      <td><ul><li><code>run</code></li><li><code>workdir</code></li><li><code>sourceFiles</code></li><li><code>loginShell</code></li></ul></td>
+      <td><ul><li><code>passed</code>: from the JSON the script prints</li></ul></td>
+    </tr>
+  </tbody>
+</table>
+
+Notes:
+
+- `command`, `file`, `service`, `process`, `package`, `user`, `group`, `env` and `script` run on the check's target, or on the computer running Urumi with `where: host`.
+- `http`, `port`, `tcp` and `dns` always run from the computer running Urumi. HTTP requests time out after 15 seconds, and port checks after 3.
+- With `parse`, `stdout` (for `command`) and `content` (for `file`) hold the parsed value, and `raw_stdout` and `raw_content` keep the text.
+- `service` uses `systemctl`, or `service` where there is no `systemctl`. `process` matches the exact process name while excluding the grading shell itself. `package` uses `dpkg-query`, `rpm` or `apk`, whichever is there.
+- A `script` prints one line of JSON: `{"passed": true, "message": "..."}`. It can add `score` and `maxScore`.
+
+## Parsers
+
+| `parse` | Produces |
+| --- | --- |
+| `json` | The JSON value. |
+| `yaml` | The YAML value. |
+| `toml` | The TOML value. |
+| `hcl` | The HCL blocks, such as `resource.aws_s3_bucket.logs.bucket`. |
+| `ini` | Sections and keys. |
+| `lines` | A list of lines. |
+
+## Writing assert
+
+Each key under `assert` is a value name or a path to a value. Every key must pass.
+
+- A path uses dots and `[n]` for list items: `parsed.server.tags[0]`. A path can also start with `$.`.
+- A plain value must be equal: `status: 200`. Numbers compare as numbers, so `8080` equals `8080.0`.
+- A map applies matchers: `stdout: { contains: "ok" }`. Inside a matcher map, a key starting with `$.` tests a value inside the current one.
+
+## Matchers
+
+| Matcher | Passes when the value |
+| --- | --- |
+| `eq`, `neq` | equals, or doesn't equal, the given value |
+| `gt`, `gte`, `lt`, `lte` | is greater than, at least, less than or at most the given number |
+| `between: [min, max]` | is between the two numbers, including both |
+| `in`, `not_in` | is, or isn't, one of the listed values |
+| `contains`, `not_contains` | contains the text, has the item if it is a list, or has the key if it is a map |
+| `starts_with`, `ends_with` | starts or ends with the text |
+| `matches` | matches the regular expression (Go syntax) |
+| `exists` | exists (`true`) or doesn't (`false`) |
+| `empty` | is empty (`true`) or not (`false`) |
+| `length` | has a length that passes the given value or matchers |
+| `has_key` | is a map with the given key |
+| `every`, `some` | is a list in which every item, or at least one, passes the given matchers |
+| `jsonpath` | has a value at `path` that passes the other matchers given with it |
+| `all_of`, `any_of` | passes all, or any, of a list of matcher maps |
+| `not` | doesn't pass the given matchers |
+
+## Combining rules
+
+These keys go directly under `assert`:
+
+| Key | Passes when |
+| --- | --- |
+| `all_of` | every assert map in the list passes |
+| `any_of` | at least one assert map in the list passes |
+| `not` | the assert map doesn't pass |
+| `cel` | the [CEL](https://cel.dev/) expression, or every expression in a list, is true. Use the value names as variables: `exit_code == 0 && size(parsed) > 2`. |
+
+## envFrom
+
+`envFrom` loads values before checks run, from the exam, the question or the check. A check sees all three, and the closest one wins if two set the same name. Each value is passed to the check as an environment variable, and is available in templates as `${{ .vars.NAME }}`.
+
+| `type` | Reads | Fields |
+| --- | --- | --- |
+| `host_env` | Environment variables of the computer running Urumi. | `names`, and `as` to rename a single one |
+| `file` | A whole file, without the final new line. | `path`, `as` |
+| `dotenv` | `KEY=VALUE` lines, with or without `export`. | `path` |
+| `json` | A JSON file. | `path`, `extract` or `as` |
+| `yaml` | A YAML file. | `path`, `extract` or `as` |
+| `command` | The output of a command. With `extract`, the output is read as JSON. | `cmd`, `extract` or `as` |
+
+`host_env` reads your computer's environment directly, even when the profile sets `env.inherit: allowlist`. Naming a variable here is an explicit exception to that list, for this check only: the lab still doesn't see it.
+
+`file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`.
+
+Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the exam for exam `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it.
+
+In a command, read a secret from the environment (`"$NAME"`), not with a template. A template puts the value in the command itself, which other users of the computer can see in the process list while it runs.

@@ -1,0 +1,805 @@
+package packmgr
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Ranjandas/urumi/internal/pack"
+	"github.com/Ranjandas/urumi/internal/store"
+	"github.com/Ranjandas/urumi/pkg/schema"
+	"github.com/Ranjandas/urumi/pkg/version"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"gopkg.in/yaml.v3"
+)
+
+var nonSlugChars = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+// IncompatibleVersionError indicates an exam pack requires a newer Urumi binary.
+type IncompatibleVersionError struct {
+	Required string
+	Current  string
+}
+
+func (e *IncompatibleVersionError) Error() string {
+	return fmt.Sprintf("pack requires Urumi >= %s (current %s); upgrade Urumi to install or launch this pack", e.Required, e.Current)
+}
+
+// ValidationError carries structured urumi.dev/v1 validation issues.
+type ValidationError struct {
+	Issues []pack.Issue
+}
+
+func (e *ValidationError) Error() string {
+	if len(e.Issues) == 0 {
+		return "pack manifest failed validation"
+	}
+	return fmt.Sprintf("pack manifest failed validation (%d issue(s)): %s %s",
+		len(e.Issues), e.Issues[0].Path, e.Issues[0].Message)
+}
+
+// AddOptions specifies how to install an exam pack from local path, Git URL, or Catalog ID.
+type AddOptions struct {
+	Source  string `json:"source"`
+	Ref     string `json:"ref,omitempty"`
+	Subpath string `json:"subpath,omitempty"`
+	// Commit installs exactly this commit.
+	Commit string `json:"commit,omitempty"`
+	// Replace allows replacing a pack with the same ID from another source.
+	Replace bool `json:"replace,omitempty"`
+}
+
+// CatalogSummary describes a subscribed catalog.v1 index source.
+type CatalogSummary struct {
+	URL         string    `json:"url"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	PackCount   int       `json:"packCount"`
+	SyncedAt    time.Time `json:"syncedAt"`
+}
+
+// CatalogPackEntry represents an indexed catalog pack enriched with install and compatibility status.
+type CatalogPackEntry struct {
+	schema.CatalogEntry
+	CatalogURL            string `json:"catalogUrl"`
+	CatalogName           string `json:"catalogName"`
+	Installed             bool   `json:"installed"`
+	Compatible            bool   `json:"compatible"`
+	IncompatibilityReason string `json:"incompatibilityReason,omitempty"`
+}
+
+// Manager handles multi-source exam pack installation, updates, removals, catalog subscriptions, and minAppVersion checks.
+type Manager struct {
+	store          *store.Store
+	packsDir       string
+	currentVersion string
+	httpClient     *http.Client
+}
+
+// Config configures a Pack Manager.
+type Config struct {
+	Store          *store.Store
+	PacksDir       string
+	CurrentVersion string
+	HTTPClient     *http.Client
+}
+
+// New constructs a Pack Manager.
+func New(cfg Config) *Manager {
+	curVer := strings.TrimSpace(cfg.CurrentVersion)
+	if curVer == "" {
+		curVer = version.Version
+	}
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 30 * time.Second}
+	}
+	packsDir := strings.TrimSpace(cfg.PacksDir)
+	if packsDir == "" {
+		home, _ := os.UserHomeDir()
+		if home != "" {
+			packsDir = filepath.Join(home, ".urumi", "packs")
+		} else {
+			packsDir = filepath.Join(os.TempDir(), "urumi-packs")
+		}
+	}
+	// Redirects must not lead to an unencrypted address either.
+	checked := *client
+	checked.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		return checkCatalogURL(req.URL)
+	}
+	m := &Manager{
+		store:          cfg.Store,
+		packsDir:       packsDir,
+		currentVersion: curVer,
+		httpClient:     &checked,
+	}
+	m.recoverInterrupted()
+	return m
+}
+
+// CheckMinAppVersion validates whether the current Urumi version satisfies a pack's minAppVersion.
+func (m *Manager) CheckMinAppVersion(minAppVersion string) error {
+	minReq := strings.TrimSpace(minAppVersion)
+	if minReq == "" {
+		return nil
+	}
+	cur := m.currentVersion
+	if version.IsSourceBuild(cur) {
+		return nil
+	}
+	if _, err := version.ParseSemVer(cur); err != nil {
+		// Unreleased commit/dev ldflags tags pass cleanly.
+		return nil
+	}
+	ok, err := version.SatisfiesMin(cur, minReq)
+	if err != nil {
+		return &IncompatibleVersionError{Required: minReq, Current: cur}
+	}
+	if !ok {
+		return &IncompatibleVersionError{Required: minReq, Current: cur}
+	}
+	return nil
+}
+
+// SourceConflictError reports that another source already provides a pack with this ID.
+type SourceConflictError struct {
+	ID      string
+	Current string
+	New     string
+}
+
+func (e *SourceConflictError) Error() string {
+	return fmt.Sprintf("pack %q is already installed from %s. Adding it from %s would replace it", e.ID, e.Current, e.New)
+}
+
+// InUseError reports that the labs of some sessions still need a pack's files.
+type InUseError struct {
+	ID       string
+	Sessions []string
+}
+
+func (e *InUseError) Error() string {
+	return fmt.Sprintf("pack %q is in use by %s. Finish the exam or remove its lab first", e.ID, strings.Join(e.Sessions, ", "))
+}
+
+// ChangesError reports an update that the user has not approved yet.
+type ChangesError struct {
+	ID     string
+	Commit string
+	Files  []string
+}
+
+func (e *ChangesError) Error() string {
+	return fmt.Sprintf("the update of pack %q changes files that can run commands on your computer: %s", e.ID, strings.Join(e.Files, ", "))
+}
+
+// checkPack validates a pack's files. It looks at minAppVersion first, because a newer pack may use
+// fields that this version does not know.
+func (m *Manager) checkPack(packDir string) (*schema.ExamPack, error) {
+	var early struct {
+		Metadata struct {
+			MinAppVersion string `yaml:"minAppVersion"`
+		} `yaml:"metadata"`
+	}
+	if raw, err := os.ReadFile(filepath.Join(packDir, pack.ManifestFileName)); err == nil {
+		if yaml.Unmarshal(raw, &early) == nil {
+			if err := m.CheckMinAppVersion(early.Metadata.MinAppVersion); err != nil {
+				return nil, err
+			}
+		}
+	}
+	valRep, err := pack.Validate(packDir)
+	if err != nil {
+		return nil, fmt.Errorf("validate pack: %w", err)
+	}
+	if !valRep.Valid {
+		return nil, &ValidationError{Issues: valRep.Issues}
+	}
+	return pack.Load(packDir)
+}
+
+// checkNotInUse refuses to change an installed pack while a lab may still need its files.
+func (m *Manager) checkNotInUse(ctx context.Context, rec *store.InstalledPackRecord) error {
+	root := m.managedRoot(rec)
+	if root == "" {
+		root = rec.LocalPath
+	}
+	sessions, err := m.store.ListActiveOrOrphanedSessions(ctx)
+	if err != nil {
+		return err
+	}
+	inUse := &InUseError{ID: rec.ID}
+	for _, sess := range sessions {
+		if rel, err := filepath.Rel(root, sess.PackDir); err == nil && filepath.IsLocal(rel) {
+			inUse.Sessions = append(inUse.Sessions, sess.ID)
+		}
+	}
+	if len(inUse.Sessions) > 0 {
+		return inUse
+	}
+	return nil
+}
+
+// managedRoot returns the folder in PacksDir that holds a pack fetched with Git, or "" for a folder
+// that belongs to the user.
+func (m *Manager) managedRoot(rec *store.InstalledPackRecord) string {
+	if rec.SourceType != "git" {
+		return ""
+	}
+	packsDir, _ := filepath.Abs(m.packsDir)
+	local, _ := filepath.Abs(rec.LocalPath)
+	rel, err := filepath.Rel(packsDir, local)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return ""
+	}
+	return filepath.Join(packsDir, strings.Split(rel, string(filepath.Separator))[0])
+}
+
+func recordSource(rec *store.InstalledPackRecord) string {
+	if rec.SourceType == "git" {
+		return sourceKey(rec.SourceURL)
+	}
+	return rec.LocalPath
+}
+
+// SourceOf names the source of the pack in packDir: a Git address, or the folder itself.
+func (m *Manager) SourceOf(ctx context.Context, packDir string) string {
+	if abs, err := filepath.Abs(packDir); err == nil {
+		packDir = abs
+	}
+	if installed, err := m.store.ListInstalledPacks(ctx); err == nil {
+		for i := range installed {
+			if installed[i].LocalPath == packDir {
+				return recordSource(&installed[i])
+			}
+		}
+	}
+	return packDir
+}
+
+// source is where a pack comes from, after looking up a catalog ID.
+type source struct {
+	base    string // folder or Git address, without the ref
+	ref     string
+	subpath string
+}
+
+func (s source) withRef() string {
+	if s.ref == "" {
+		return s.base
+	}
+	return s.base + "#" + s.ref
+}
+
+func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, error) {
+	rawSrc := strings.TrimSpace(opts.Source)
+	if rawSrc == "" {
+		return source{}, errors.New("source is required")
+	}
+	ref := strings.TrimSpace(opts.Ref)
+	subpath := strings.TrimSpace(opts.Subpath)
+	commit := strings.TrimSpace(opts.Commit)
+
+	// Allow shorthand catalog pack ID when not a filesystem path or URL.
+	if _, err := os.Stat(rawSrc); err != nil && !IsGitSource(rawSrc) {
+		if entry, found := m.findCatalogEntry(ctx, rawSrc); found {
+			if err := checkCatalogEntrySource(entry.CatalogURL, entry.Source); err != nil {
+				return source{}, err
+			}
+			rawSrc = entry.Source
+			if ref == "" {
+				ref = entry.Ref
+				if commit == "" {
+					commit = entry.Commit
+				}
+			}
+			if subpath == "" {
+				subpath = entry.Subpath
+			}
+		}
+	}
+
+	baseSrc, hashRef := splitSourceRef(rawSrc)
+	if ref == "" {
+		ref = hashRef
+	}
+	if commit != "" {
+		if !commitFormat.MatchString(commit) {
+			return source{}, fmt.Errorf("commit %q is not a full commit ID", commit)
+		}
+		ref = commit
+	}
+	if !isDir(baseSrc) && !IsGitSource(baseSrc) {
+		return source{}, fmt.Errorf("pack source %q is neither an existing directory, Git URL, nor catalog pack ID", rawSrc)
+	}
+	return source{base: baseSrc, ref: ref, subpath: subpath}, nil
+}
+
+// Add installs an exam pack from a local directory, Git repository URL (with optional #ref/Subpath), or
+// subscribed catalog ID. If the folder has no exam of its own but its subfolders do, it installs nothing
+// and returns a SeveralPacksError that lists them.
+func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, *schema.ExamPack, error) {
+	src, err := m.resolveSource(ctx, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	var root, commit string
+	if isDir(src.base) {
+		if root, err = filepath.Abs(src.base); err != nil {
+			return nil, nil, err
+		}
+	} else {
+		parent, dir, head, err := m.fetch(ctx, src.base, src.ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer os.RemoveAll(parent)
+		root, commit = dir, head
+	}
+	if err := m.checkForSeveral(ctx, src, root, commit); err != nil {
+		return nil, nil, err
+	}
+	return m.addFrom(ctx, src, root, commit, opts.Replace)
+}
+
+// addFrom installs the pack at src.subpath in root. For a Git source, root is a fetched repository at
+// commit, and becomes the pack's own folder. For a local source, commit is empty and root stays in place.
+func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, replace bool) (*store.InstalledPackRecord, *schema.ExamPack, error) {
+	checkDir, err := resolveSubpath(root, src.subpath)
+	if err != nil {
+		return nil, nil, err
+	}
+	rec := &store.InstalledPackRecord{SourceType: "local", LocalPath: checkDir}
+	repoDir := ""
+	if commit != "" {
+		repoDir = filepath.Join(m.packsDir, SlugFromGitSource(src.base, src.subpath))
+		if rec.LocalPath, err = resolveSubpath(repoDir, src.subpath); err != nil {
+			return nil, nil, err
+		}
+		rec.SourceType = "git"
+		rec.SourceURL = src.withRef()
+		rec.Commit = commit
+	}
+
+	p, err := m.checkPack(checkDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	fillFromManifest(rec, p)
+
+	// What this pack replaces: the pack with the same ID, and one that had this folder.
+	installed, err := m.store.ListInstalledPacks(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var replaced []store.InstalledPackRecord
+	for _, old := range installed {
+		if old.ID != rec.ID && (repoDir == "" || m.managedRoot(&old) == "" || old.LocalPath != rec.LocalPath) {
+			continue
+		}
+		if old.ID == rec.ID && !replace && recordSource(&old) != recordSource(rec) {
+			return nil, nil, &SourceConflictError{ID: rec.ID, Current: recordSource(&old), New: recordSource(rec)}
+		}
+		if err := m.checkNotInUse(ctx, &old); err != nil {
+			return nil, nil, err
+		}
+		replaced = append(replaced, old)
+	}
+
+	if repoDir == "" {
+		err = m.store.UpsertInstalledPack(ctx, rec)
+	} else {
+		err = m.install(ctx, root, repoDir, rec)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, old := range replaced {
+		if old.ID != rec.ID {
+			_ = m.store.DeleteInstalledPack(ctx, old.ID)
+		}
+		if oldRoot := m.managedRoot(&old); oldRoot != "" && oldRoot != m.managedRoot(rec) {
+			_ = os.RemoveAll(oldRoot)
+		}
+	}
+	return rec, p, nil
+}
+
+func fillFromManifest(rec *store.InstalledPackRecord, p *schema.ExamPack) {
+	rawManifest, _ := json.Marshal(p)
+	rec.ID = p.Metadata.ID
+	rec.Title = p.Metadata.Title
+	rec.Version = p.Metadata.Version
+	rec.ManifestJSON = string(rawManifest)
+}
+
+// List returns all installed pack records from the store.
+func (m *Manager) List(ctx context.Context) ([]store.InstalledPackRecord, error) {
+	return m.store.ListInstalledPacks(ctx)
+}
+
+// UpdateOptions selects the packs to update.
+type UpdateOptions struct {
+	// PackID selects one pack. Empty means all installed packs.
+	PackID string
+	// Approve is asked before an update that changes files other than text and pictures. Without it,
+	// such updates are applied.
+	Approve func(rec store.InstalledPackRecord, commit string, files []string) bool
+}
+
+// Update refreshes installed packs. If one fails, it keeps its current version and the others are
+// still updated.
+func (m *Manager) Update(ctx context.Context, opts UpdateOptions) ([]store.InstalledPackRecord, error) {
+	var targets []store.InstalledPackRecord
+	if id := strings.TrimSpace(opts.PackID); id != "" {
+		rec, err := m.store.GetInstalledPack(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		targets = []store.InstalledPackRecord{*rec}
+	} else {
+		all, err := m.store.ListInstalledPacks(ctx)
+		if err != nil {
+			return nil, err
+		}
+		targets = all
+	}
+
+	updated := make([]store.InstalledPackRecord, 0, len(targets))
+	var errs []error
+	for _, rec := range targets {
+		if err := m.updateOne(ctx, &rec, opts.Approve); err != nil {
+			errs = append(errs, fmt.Errorf("update %q: %w", rec.ID, err))
+			continue
+		}
+		updated = append(updated, rec)
+	}
+	return updated, errors.Join(errs...)
+}
+
+func (m *Manager) updateOne(ctx context.Context, rec *store.InstalledPackRecord, approve func(store.InstalledPackRecord, string, []string) bool) error {
+	if err := m.checkNotInUse(ctx, rec); err != nil {
+		return err
+	}
+	if rec.SourceType != "git" {
+		p, err := m.checkPack(rec.LocalPath)
+		if err != nil {
+			return err
+		}
+		if p.Metadata.ID != rec.ID {
+			return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", p.Metadata.ID)
+		}
+		fillFromManifest(rec, p)
+		return m.store.UpsertInstalledPack(ctx, rec)
+	}
+
+	repoDir := m.managedRoot(rec)
+	if repoDir == "" {
+		return fmt.Errorf("%s is not in the packs folder %s", rec.LocalPath, m.packsDir)
+	}
+	subpath, err := filepath.Rel(repoDir, rec.LocalPath)
+	if err != nil {
+		return err
+	}
+	src, ref := splitSourceRef(rec.SourceURL)
+	// A catalog may have moved a pinned pack to another commit.
+	if entry, found := m.findCatalogEntry(ctx, rec.ID); found && entry.Commit != "" && sourceKey(entry.Source) == sourceKey(src) {
+		ref = entry.Commit
+	}
+	parent, fetched, commit, err := m.fetch(ctx, src, ref)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(parent)
+	newDir := filepath.Join(fetched, subpath)
+	p, err := m.checkPack(newDir)
+	if err != nil {
+		return err
+	}
+	if p.Metadata.ID != rec.ID {
+		return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", p.Metadata.ID)
+	}
+	if approve != nil && isDir(rec.LocalPath) {
+		changed, err := pack.ChangedFiles(rec.LocalPath, newDir)
+		if err != nil {
+			return err
+		}
+		changed = slices.DeleteFunc(changed, isPassiveFile)
+		if len(changed) > 0 && !approve(*rec, commit, changed) {
+			return &ChangesError{ID: rec.ID, Commit: commit, Files: changed}
+		}
+	}
+
+	next := *rec
+	fillFromManifest(&next, p)
+	next.Commit = commit
+	next.SourceURL = src
+	if ref != "" {
+		next.SourceURL += "#" + ref
+	}
+	if err := m.install(ctx, fetched, repoDir, &next); err != nil {
+		return err
+	}
+	*rec = next
+	return nil
+}
+
+// isPassiveFile reports whether a pack file is only shown, so that it cannot run commands.
+func isPassiveFile(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".md", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg":
+		return true
+	}
+	return strings.EqualFold(path.Base(name), "LICENSE")
+}
+
+// Remove deletes an installed pack entry and removes its managed clone inside PacksDir (never user-owned directories).
+func (m *Manager) Remove(ctx context.Context, packID string) error {
+	rec, err := m.store.GetInstalledPack(ctx, packID)
+	if err != nil {
+		return err
+	}
+	if err := m.checkNotInUse(ctx, rec); err != nil {
+		return err
+	}
+	if err := m.store.DeleteInstalledPack(ctx, packID); err != nil {
+		return err
+	}
+	if root := m.managedRoot(rec); root != "" {
+		_ = os.RemoveAll(root)
+	}
+	return nil
+}
+
+// SubscribeCatalog fetches, validates (catalog.v1), and stores a static catalog index subscription.
+func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*CatalogSummary, error) {
+	cleaned := strings.TrimSpace(rawURL)
+	if cleaned == "" {
+		return nil, errors.New("catalog URL or path is required")
+	}
+	idx, rawBytes, err := m.fetchAndValidateCatalog(ctx, cleaned)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if err := m.store.UpsertCatalogSource(ctx, &store.CatalogSourceRecord{
+		URL:       cleaned,
+		Name:      idx.Name,
+		IndexJSON: string(rawBytes),
+		SyncedAt:  now,
+	}); err != nil {
+		return nil, err
+	}
+	return &CatalogSummary{
+		URL:         cleaned,
+		Name:        idx.Name,
+		Description: idx.Description,
+		PackCount:   len(idx.Packs),
+		SyncedAt:    now,
+	}, nil
+}
+
+// SyncCatalogs re-fetches and validates every subscribed catalog source.
+func (m *Manager) SyncCatalogs(ctx context.Context) ([]CatalogSummary, error) {
+	sources, err := m.store.ListCatalogSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CatalogSummary, 0, len(sources))
+	for _, src := range sources {
+		summary, err := m.SubscribeCatalog(ctx, src.URL)
+		if err != nil {
+			return nil, fmt.Errorf("sync catalog %q: %w", src.URL, err)
+		}
+		out = append(out, *summary)
+	}
+	return out, nil
+}
+
+// ListCatalogs returns subscribed catalogs and all indexed entries enriched with compatibility and install state.
+func (m *Manager) ListCatalogs(ctx context.Context) ([]CatalogSummary, []CatalogPackEntry, error) {
+	sources, err := m.store.ListCatalogSources(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	installedList, _ := m.store.ListInstalledPacks(ctx)
+	installedMap := make(map[string]struct{}, len(installedList))
+	for _, p := range installedList {
+		installedMap[p.ID] = struct{}{}
+	}
+
+	summaries := make([]CatalogSummary, 0, len(sources))
+	var entries []CatalogPackEntry
+
+	for _, src := range sources {
+		var idx schema.CatalogIndex
+		if err := json.Unmarshal([]byte(src.IndexJSON), &idx); err != nil {
+			continue
+		}
+		summaries = append(summaries, CatalogSummary{
+			URL:         src.URL,
+			Name:        idx.Name,
+			Description: idx.Description,
+			PackCount:   len(idx.Packs),
+			SyncedAt:    src.SyncedAt,
+		})
+		for _, entry := range idx.Packs {
+			_, isInstalled := installedMap[entry.ID]
+			compat := true
+			reason := ""
+			if err := m.CheckMinAppVersion(entry.MinAppVersion); err != nil {
+				compat = false
+				reason = err.Error()
+			}
+			if err := checkCatalogEntrySource(src.URL, entry.Source); err != nil {
+				compat = false
+				reason = err.Error()
+			}
+			entries = append(entries, CatalogPackEntry{
+				CatalogEntry:          entry,
+				CatalogURL:            src.URL,
+				CatalogName:           idx.Name,
+				Installed:             isInstalled,
+				Compatible:            compat,
+				IncompatibilityReason: reason,
+			})
+		}
+	}
+	return summaries, entries, nil
+}
+
+// UnsubscribeCatalog removes a catalog subscription by URL.
+func (m *Manager) UnsubscribeCatalog(ctx context.Context, rawURL string) error {
+	return m.store.DeleteCatalogSource(ctx, strings.TrimSpace(rawURL))
+}
+
+func (m *Manager) findCatalogEntry(ctx context.Context, id string) (CatalogPackEntry, bool) {
+	_, entries, err := m.ListCatalogs(ctx)
+	if err != nil {
+		return CatalogPackEntry{}, false
+	}
+	for _, e := range entries {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return CatalogPackEntry{}, false
+}
+
+func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*schema.CatalogIndex, []byte, error) {
+	var raw []byte
+	var err error
+
+	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+		if reqErr != nil {
+			return nil, nil, reqErr
+		}
+		if err := checkCatalogURL(req.URL); err != nil {
+			return nil, nil, err
+		}
+		resp, doErr := m.httpClient.Do(req)
+		if doErr != nil {
+			return nil, nil, fmt.Errorf("fetch catalog %q: %w", source, doErr)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, nil, fmt.Errorf("fetch catalog %q returned HTTP %d", source, resp.StatusCode)
+		}
+		raw, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if err != nil {
+			return nil, nil, fmt.Errorf("read catalog %q: %w", source, err)
+		}
+	} else {
+		path := source
+		if strings.HasPrefix(source, "file://") {
+			u, parseErr := url.Parse(source)
+			if parseErr != nil {
+				return nil, nil, parseErr
+			}
+			path = u.Path
+		}
+		raw, err = os.ReadFile(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read catalog file %q: %w", source, err)
+		}
+	}
+
+	if err := validateCatalogJSON(raw); err != nil {
+		return nil, nil, err
+	}
+
+	var idx schema.CatalogIndex
+	if err := json.Unmarshal(raw, &idx); err != nil {
+		return nil, nil, fmt.Errorf("decode catalog JSON: %w", err)
+	}
+	if idx.SchemaVersion == "" {
+		idx.SchemaVersion = version.CatalogSchema
+	}
+	return &idx, raw, nil
+}
+
+func validateCatalogJSON(raw []byte) error {
+	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return fmt.Errorf("invalid catalog JSON: %w", err)
+	}
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.CatalogV1SchemaJSON))
+	if err != nil {
+		return fmt.Errorf("internal catalog schema error: %w", err)
+	}
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource("catalog.v1.schema.json", schemaDoc); err != nil {
+		return err
+	}
+	compiled, err := compiler.Compile("catalog.v1.schema.json")
+	if err != nil {
+		return err
+	}
+	if err := compiled.Validate(instance); err != nil {
+		return fmt.Errorf("catalog.v1 validation failed: %w", err)
+	}
+	return nil
+}
+
+// IsGitSource reports whether src looks like a supported Git remote URL.
+func IsGitSource(src string) bool {
+	base, _ := splitSourceRef(src)
+	return strings.HasPrefix(base, "https://") ||
+		strings.HasPrefix(base, "http://") ||
+		strings.HasPrefix(base, "ssh://") ||
+		strings.HasPrefix(base, "git://") ||
+		strings.HasPrefix(base, "file://") ||
+		strings.HasPrefix(base, "git@") ||
+		scpSource.MatchString(base) ||
+		strings.HasSuffix(base, ".git")
+}
+
+// SlugFromGitSource produces a filesystem-safe unique directory name for a cloned Git pack.
+func SlugFromGitSource(src, subpath string) string {
+	trimmed := strings.TrimSuffix(strings.TrimSuffix(src, "/"), ".git")
+	base := path.Base(trimmed)
+	slug := nonSlugChars.ReplaceAllString(base, "-")
+	slug = strings.Trim(slug, "-")
+	if slug == "" {
+		slug = "pack"
+	}
+	sum := sha256.Sum256([]byte(src + "::" + subpath))
+	return fmt.Sprintf("%s-%s", slug, hex.EncodeToString(sum[:4]))
+}
+
+func splitSourceRef(raw string) (string, string) {
+	if idx := strings.LastIndexByte(raw, '#'); idx > 0 {
+		return raw[:idx], raw[idx+1:]
+	}
+	return raw, ""
+}
+
+func resolveSubpath(root, subpath string) (string, error) {
+	if subpath == "" {
+		return root, nil
+	}
+	clean := filepath.Clean(subpath)
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("invalid subpath %q", subpath)
+	}
+	return filepath.Join(root, clean), nil
+}

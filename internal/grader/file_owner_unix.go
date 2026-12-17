@@ -1,0 +1,31 @@
+//go:build !windows
+
+package grader
+
+import (
+	"os"
+	"os/user"
+	"strconv"
+	"syscall"
+)
+
+func lookupFileOwnerGroup(info os.FileInfo) (string, string) {
+	if info == nil {
+		return "", ""
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || st == nil {
+		return "", ""
+	}
+	uidStr := strconv.FormatUint(uint64(st.Uid), 10)
+	gidStr := strconv.FormatUint(uint64(st.Gid), 10)
+	owner := uidStr
+	if u, err := user.LookupId(uidStr); err == nil && u.Username != "" {
+		owner = u.Username
+	}
+	group := gidStr
+	if g, err := user.LookupGroupId(gidStr); err == nil && g.Name != "" {
+		group = g.Name
+	}
+	return owner, group
+}

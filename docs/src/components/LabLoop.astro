@@ -1,0 +1,129 @@
+---
+// A small animated picture of a practice run: commands are typed into a
+// terminal, then Run check turns the result from Failed to Passed.
+// The HTML holds the finished state, so it reads correctly without
+// JavaScript and for people who ask for reduced motion. The script only
+// plays the animation once, when the card scrolls into view, and offers Replay.
+const lines = [
+  { cmd: `printf '#!/bin/sh\\necho "Hello, Urumi"\\n' > hello.sh` },
+  { cmd: 'chmod +x hello.sh' },
+  { cmd: './hello.sh', out: 'Hello, Urumi' },
+];
+const esc = (t: string) =>
+  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Built as one string so that no template whitespace ends up inside <pre>.
+const termHtml =
+  lines
+    .map(
+      (l, i) =>
+        `<span class="ln" data-line="${i}"><span class="ps">$ </span><span class="cmd" data-cmd="${esc(l.cmd)}">${esc(l.cmd)}</span>\n</span>` +
+        (l.out ? `<span class="ln out" data-out="${i}">${esc(l.out)}\n</span>` : ''),
+    )
+    .join('') + '<span class="ln"><span class="ps">$ </span><span class="caret"></span></span>';
+const checks = [
+  'hello.sh exists in the lab folder',
+  './hello.sh runs and prints Hello, Urumi',
+];
+---
+
+<figure class="lab-loop" data-lab-loop>
+  <div
+    class="lab-loop-card"
+    role="img"
+    aria-label="An example practice run. Three commands create and run hello.sh, which prints Hello, Urumi. Then Run check changes the result from Failed to Passed, 80 out of 80."
+  >
+    <div aria-hidden="true">
+      <div class="lab-loop-head">
+        <span class="lab-loop-q">Q1</span>
+        <span>Write a greeting script</span>
+        <span class="lab-loop-pts">80 pts</span>
+      </div>
+      <div class="lab-loop-term">
+        <div class="lab-loop-bar"><span>Your shell</span></div>
+        <pre set:html={termHtml} />
+      </div>
+      <div class="lab-loop-check" data-state="passed">
+        <div class="lab-loop-checkhead">
+          <span class="label">Practice Check</span>
+          <span class="badge failed">Failed · 0/80</span>
+          <span class="badge checking">Checking...</span>
+          <span class="badge passed">Passed · 80/80</span>
+        </div>
+        <ul>
+          {checks.map((c) => (
+            <li><span class="mark" />{c}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="lab-loop-replay" data-replay hidden>Replay</button>
+</figure>
+
+<script>
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  function setup(root: HTMLElement) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduce.matches) return;
+
+    const check = root.querySelector<HTMLElement>('.lab-loop-check')!;
+    const lines = [...root.querySelectorAll<HTMLElement>('[data-line]')];
+    const outs = [...root.querySelectorAll<HTMLElement>('[data-out]')];
+    const cmds = lines.map((l) => l.querySelector<HTMLElement>('.cmd')!);
+    const replay = root.querySelector<HTMLButtonElement>('[data-replay]')!;
+    let running = false;
+
+    function reset() {
+      check.dataset.state = 'failed';
+      lines.forEach((l) => (l.hidden = true));
+      outs.forEach((o) => (o.hidden = true));
+      cmds.forEach((c) => (c.textContent = ''));
+    }
+
+    async function play() {
+      if (running) return;
+      running = true;
+      replay.hidden = true;
+      reset();
+      await sleep(900);
+      for (let i = 0; i < lines.length; i++) {
+        lines[i].hidden = false;
+        const full = cmds[i].dataset.cmd ?? '';
+        const step = Math.max(1, Math.round(full.length / 18));
+        for (let n = 0; n <= full.length; n += step) {
+          cmds[i].textContent = full.slice(0, n);
+          await sleep(45);
+        }
+        cmds[i].textContent = full;
+        await sleep(350);
+        const out = root.querySelector<HTMLElement>(`[data-out="${i}"]`);
+        if (out) {
+          out.hidden = false;
+          await sleep(500);
+        }
+      }
+      await sleep(400);
+      check.dataset.state = 'checking';
+      await sleep(900);
+      check.dataset.state = 'passed';
+      running = false;
+      replay.hidden = false;
+    }
+
+    reset();
+    replay.addEventListener('click', play);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          play();
+        }
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(root);
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-lab-loop]').forEach(setup);
+</script>

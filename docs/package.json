@@ -1,0 +1,22 @@
+{
+  "name": "docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "typecheck": "astro check",
+    "build": "node scripts/check-schema-ref.mjs && astro build",
+    "check:schema-ref": "node scripts/check-schema-ref.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.3",
+    "@urumi/story": "workspace:*",
+    "@urumi/tokens": "workspace:*",
+    "astro": "^7.5.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.6",
+    "typescript": "^6.0.0"
+  }
+}

@@ -1,0 +1,81 @@
+---
+title: Troubleshooting
+description: Fix the common problems with starting exams, building labs, labs left running, packs and plugins.
+---
+
+This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/urumi/help/known-issues/), then [open an issue](https://github.com/Ranjandas/urumi/issues).
+
+## Start exam is greyed out
+
+The exam page checks your computer first. Look under **Your machine**: every row must say **Ready**.
+
+- Read the message and the hint under each **Blocked** row. They say what is missing and how to fix it, such as starting Docker. Then select **Re-check**.
+- Check the profile. Each profile needs different tools, and you may have the tools for another one. See [Profiles and machine checks](/urumi/take-exams/profiles-and-checks/).
+- If the pack needs a newer Urumi, update it with `brew upgrade urumi`, and check with `urumi version`.
+- If only one button is greyed out, the exam's author has turned that mode off.
+
+## The lab fails to build
+
+The build screen says **Lab build failed**, and the **Build log** on the right shows what went wrong. The last lines usually say why.
+
+- **Docker isn't running, or an image can't be downloaded.** Start Docker and check your internet connection. If Docker Hub says `429 Too Many Requests`, you have hit its download limit: sign in with `docker login`, or wait and try again.
+- **A port is already in use.** Another program, or a lab left running, uses it. See [A lab is still running](#a-lab-is-still-running).
+- **Cloud credentials are missing or wrong** in a Terraform lab. Set the variables listed in the machine checks, then start again.
+- **`map has no entry for key`.** The pack uses a value its lab didn't produce. This is a problem with the pack: tell its author.
+
+Select **Cancel and clean up** to remove anything that was built, then go back to the library and try again.
+
+## A lab is still running
+
+Urumi removes the lab when you submit (unless you keep it in practice mode), and pressing <kbd>Ctrl</kbd>+<kbd>C</kbd> in `urumi ui` (or closing its terminal window on macOS and Linux) also tears down any active non-kept labs before exiting (marking them `abandoned`, or `orphaned` if interrupted by a second <kbd>Ctrl</kbd>+<kbd>C</kbd>). If Urumi exits unexpectedly, unfinished exams appear in the Exam Library the next time you open it with **Submit now** and **Remove lab** actions, and `urumi ui` also lists them in the terminal without modifying them.
+
+A lab can still be left behind if:
+
+- Urumi crashed, lost power, or was stopped twice with <kbd>Ctrl</kbd>+<kbd>C</kbd> during teardown.
+- You ticked **Keep lab environment running after closing** at the end of a practice run.
+
+To stop a lab you kept, select **Stop lab** in the exam library or on its score report. It stays running after you close Urumi, so the button is there the next time you start it too.
+
+To find and remove labs, run:
+
+```sh
+urumi cleanup --dry-run
+urumi cleanup
+```
+
+The first command lists what it found. The second asks before removing anything and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for unfinished `exec` sessions). If teardown fails or the pack directory is missing, the session stays `orphaned` so you can fix the issue and re-run `urumi cleanup`. Labs you kept are listed separately and left alone unless you pass `--include-kept`, and exams currently running in another Urumi window are skipped unless you pass `--force`. Containers and clusters that look like labs, but that your Urumi has no record of, are only listed, with the command to remove them yourself.
+
+If something is still running after that:
+
+- For an `exec` lab, look at the exam's Lab Brief for the folders and programs it created, and remove them yourself.
+- For a Docker Compose lab that `cleanup` misses, list its containers with `docker ps --filter name=urumi-` and remove the project with `docker compose -p <name> down -v`.
+- If a terminal says that the SSH host key changed, the machine was probably rebuilt, perhaps by the task itself. Select **Trust the new key** if you expected that. If you didn't, another machine may be answering in its place, so cancel the attempt.
+
+## The terminal says Disconnected
+
+- Reload the page. Terminals reconnect, and show their recent output again.
+- If it disconnects again straight away, the target may have no shell, or the terminal opened on the wrong machine ([#64](https://github.com/Ranjandas/urumi/issues/64)). Select **Environment**, then **New terminal** on the machine you need.
+
+## I lost the sign-in link
+
+Urumi opens your browser with a one-time link when it starts. If you closed the tab, stop Urumi with <kbd>Ctrl</kbd>+<kbd>C</kbd> and run `urumi ui` again. With `--no-open`, the link is printed in the terminal.
+
+## A pack won't install
+
+- **`git` not found.** Install Git. Urumi uses it to download packs.
+- **The pack needs a newer Urumi.** Update Urumi.
+- **The pack fails validation.** The error lists the field that is wrong. Tell the pack's author, or fix it if it is yours: see [Test your pack](/urumi/write-exams/test/).
+
+## pack test fails
+
+- **`baseline grade unexpectedly passed`** or **`all lab questions passed at baseline`**: some checks pass on an untouched lab. Make them test something the person must change.
+- **`solved grade did not achieve 100%`**: the lines above list each failed check. Fix `solutions/solve-all.sh` or the check.
+- Run with `--keep-on-fail` to keep the lab and look around. Remove it afterwards with `urumi cleanup`, or with your `down` script for an `exec` lab.
+- A value loaded with `envFrom` that only exists after the task is done, such as a file the person creates, needs `optional: true`. Otherwise every check that loads it fails on the untouched lab with an error instead of a clean result.
+
+## A plugin doesn't appear in urumi version
+
+- The program must be called `urumi-driver-<name>` and be in `~/.urumi/plugins/` or a folder on your `PATH`.
+- It must be executable: `chmod +x ~/.urumi/plugins/urumi-driver-<name>`.
+- It can't use the name of a built-in driver.
+- On macOS, a downloaded program may be blocked until you allow it in **System Settings**, under **Privacy & Security**.

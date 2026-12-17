@@ -1,0 +1,445 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://urumi.dev/schemas/exam.v1.schema.json",
+  "title": "Urumi ExamPack v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata", "settings", "infrastructure", "domains", "questions"],
+  "properties": {
+    "apiVersion": {
+      "const": "urumi.dev/v1"
+    },
+    "kind": {
+      "const": "ExamPack"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "version"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "minAppVersion": { "type": "string", "minLength": 1 },
+        "track": { "type": "string" },
+        "difficulty": {
+          "type": "string",
+          "enum": ["foundational", "intermediate", "advanced"]
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "pattern": "^https?://" }
+            }
+          }
+        },
+        "license": { "type": "string" },
+        "unlisted": { "type": "boolean" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "summary": { "type": "string" },
+        "rules": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "url"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "url": { "type": "string", "minLength": 1, "pattern": "^https?://" }
+            }
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration", "passingScore"],
+      "properties": {
+        "duration": { "type": "string", "minLength": 2 },
+        "passingScore": { "type": "number", "minimum": 0, "maximum": 100 },
+        "modes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "exam": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "allowPause": { "type": "boolean" },
+                "maxBreaks": { "type": "integer", "minimum": 0 },
+                "maxBreakDuration": { "type": "string" }
+              }
+            },
+            "practice": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "allowLiveCheck": { "type": "boolean" },
+                "allowHints": { "type": "boolean" },
+                "allowKeepAliveOnFinish": { "type": "boolean" }
+              }
+            }
+          }
+        },
+        "preflight": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binaries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "minVersion": { "type": "string" },
+                  "versionArgs": {
+                    "type": "array",
+                    "items": { "type": "string", "pattern": "^(-{0,2}version|-v|-V|--client|--short)$" }
+                  },
+                  "required": { "type": "boolean", "default": true }
+                }
+              }
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "minMemoryMB": { "type": "integer", "minimum": 0 },
+                "minDiskMB": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "envVars": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "costWarning": { "type": "string" }
+          }
+        }
+      }
+    },
+    "infrastructure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultProfile", "profiles"],
+      "properties": {
+        "defaultProfile": { "type": "string", "minLength": 1 },
+        "profiles": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/profile" }
+        }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "title": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "grading": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "envFrom": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/envSource" }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/question" }
+    }
+  },
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["driver", "targets"],
+      "properties": {
+        "driver": { "type": "string", "minLength": 1 },
+        "config": { "type": "object" },
+        "vars": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inherit": { "type": "string", "enum": ["all", "allowlist"] },
+            "allow": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "set": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        },
+        "processes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/process" }
+        },
+        "outputs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "outputMapping": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "topologyFile": { "type": "string" },
+        "targets": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/target" }
+        },
+        "hooks": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pre_start": { "type": "array", "items": { "$ref": "#/$defs/hook" } },
+            "post_start": { "type": "array", "items": { "$ref": "#/$defs/hook" } },
+            "pre_stop": { "type": "array", "items": { "$ref": "#/$defs/hook" } },
+            "post_stop": { "type": "array", "items": { "$ref": "#/$defs/hook" } }
+          }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "transport"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "label": { "type": "string", "minLength": 1 },
+        "default": { "type": "boolean" },
+        "transport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "type": "string", "enum": ["docker-exec", "ssh", "local-pty", "http-proxy"] },
+            "service": { "type": "string" },
+            "host": { "type": "string" },
+            "user": { "type": "string" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "path": { "type": "string" },
+            "shell": { "type": "array", "items": { "type": "string" } },
+            "workdir": { "type": "string" }
+          }
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "terminal": { "type": "boolean" },
+            "webTab": { "type": "boolean" },
+            "editor": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "rootPath": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "run"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "run": { "type": "string", "minLength": 1 },
+        "where": { "type": "string", "enum": ["host", "target"] },
+        "target": { "type": "string" },
+        "timeout": { "type": "string" },
+        "retries": { "type": "integer", "minimum": 0 },
+        "continueOnError": { "type": "boolean" }
+      }
+    },
+    "envSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["host_env", "file", "dotenv", "json", "yaml", "command"] },
+        "where": { "type": "string", "enum": ["host", "target"] },
+        "target": { "type": "string" },
+        "names": { "type": "array", "items": { "type": "string" } },
+        "path": { "type": "string" },
+        "cmd": { "type": "string" },
+        "as": { "type": "string" },
+        "extract": { "type": "object", "additionalProperties": { "type": "string" } },
+        "secret": { "type": "boolean" },
+        "optional": { "type": "boolean" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "domain", "title", "weight", "promptFile"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "type": { "type": "string", "enum": ["lab", "single_choice", "multi_choice", "short_answer"] },
+        "domain": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "target": { "type": "string" },
+        "connectionHint": { "type": "string" },
+        "promptFile": { "type": "string", "minLength": 1 },
+        "solutionFile": { "type": "string" },
+        "hints": { "type": "array", "items": { "type": "string" } },
+        "steps": { "type": "array", "items": { "type": "string" } },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "text"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "text": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "answer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "correct": { "type": "array", "items": { "type": "string" } },
+            "accepted": { "type": "array", "items": { "type": "string" } },
+            "caseSensitive": { "type": "boolean" },
+            "explanation": { "type": "string" }
+          }
+        },
+        "grading": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeout": { "type": "string" },
+            "envFrom": { "type": "array", "items": { "$ref": "#/$defs/envSource" } },
+            "checks": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/check" }
+            }
+          }
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "weight", "probe", "assert"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "description": { "type": "string" },
+        "weight": { "type": "number", "exclusiveMinimum": 0 },
+        "probe": {
+          "type": "string",
+          "enum": ["command", "file", "http", "port", "tcp", "dns", "service", "process", "package", "user", "group", "env", "script"]
+        },
+        "target": { "type": "string" },
+        "where": { "type": "string", "enum": ["host", "target"] },
+        "workdir": { "type": "string" },
+        "cmd": { "type": "string" },
+        "path": { "type": "string" },
+        "url": { "type": "string" },
+        "method": { "type": "string" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "body": { "type": "string" },
+        "host": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "protocol": { "type": "string", "enum": ["tcp"] },
+        "name": { "type": "string" },
+        "recordType": { "type": "string" },
+        "run": { "type": "string" },
+        "sourceFiles": { "type": "array", "items": { "type": "string" } },
+        "loginShell": { "type": "boolean" },
+        "parse": { "type": "string", "enum": ["json", "yaml", "toml", "hcl", "ini", "lines"] },
+        "envFrom": { "type": "array", "items": { "$ref": "#/$defs/envSource" } },
+        "assert": { "type": "object" }
+      }
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$" },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "ports": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$" }
+        },
+        "workdir": { "type": "string" },
+        "env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "target": { "type": "string", "minLength": 1 },
+        "port": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$" },
+        "healthcheck": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "http": { "type": "string", "minLength": 1 },
+            "tcp": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$" },
+            "command": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "interval": { "type": "string" },
+            "timeout": { "type": "string" }
+          }
+        },
+        "stop": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "signal": { "type": "string", "enum": ["TERM", "INT", "HUP", "KILL"] },
+            "timeout": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

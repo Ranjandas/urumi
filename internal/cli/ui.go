@@ -1,0 +1,262 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/Ranjandas/urumi/internal/driver"
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/server"
+	"github.com/Ranjandas/urumi/internal/store"
+	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
+	"github.com/spf13/cobra"
+)
+
+const uiShutdownTimeout = 30 * time.Second
+
+func newUICmd() *cobra.Command {
+	var port int
+	var packDirs []string
+	var dbPath string
+	var noOpen bool
+
+	cmd := &cobra.Command{
+		Use:   "ui",
+		Short: "Start the local Urumi web server and open the workbench UI",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dbPath == "" {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return fmt.Errorf("resolve home directory: %w", err)
+				}
+				dbPath = filepath.Join(home, ".urumi", "urumi.db")
+			}
+
+			st, err := store.Open(dbPath)
+			if err != nil {
+				return fmt.Errorf("open store: %w", err)
+			}
+			defer st.Close()
+
+			baseDir := filepath.Dir(dbPath)
+			stateDir := filepath.Join(baseDir, "sessions")
+			_ = engine.RepairStateTreePermissions(stateDir)
+			_ = engine.RepairStateTreePermissions(filepath.Join(baseDir, "terraform-state"))
+
+			reg, closeDrivers, err := newDefaultDriverRegistry(baseDir, baseDir)
+			if err != nil {
+				return err
+			}
+			defer closeDrivers()
+
+			srv, err := server.New(server.Config{
+				Addr:     fmt.Sprintf("127.0.0.1:%d", port),
+				Store:    st,
+				Drivers:  reg,
+				PackDirs: packDirs,
+				StateDir: stateDir,
+			})
+			if err != nil {
+				return err
+			}
+
+			sigCh := make(chan os.Signal, 2)
+			signal.Notify(sigCh, shutdownSignals()...)
+			defer signal.Stop(sigCh)
+
+			if _, err := srv.Start(context.Background()); err != nil {
+				return err
+			}
+
+			out := cmd.OutOrStdout()
+			authURL := srv.AuthURL()
+			fmt.Fprintf(out, "Urumi UI listening on %s\n", srv.BaseURL())
+			fmt.Fprintf(out, "Open browser: %s\n", authURL)
+
+			if warnErr := reportUnfinishedSessions(context.Background(), st, out); warnErr != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not check unfinished sessions: %v\n", warnErr)
+			}
+
+			if !noOpen {
+				openURL := authURL
+				if bootURL, bootErr := srv.MintAutoOpenURL(); bootErr == nil {
+					openURL = bootURL
+				}
+				go func() {
+					_ = openBrowser(openURL)
+				}()
+			}
+
+			return runUIServer(srv, sigCh, out, uiShutdownTimeout)
+		},
+	}
+
+	cmd.Flags().IntVar(&port, "port", 0, "TCP port on 127.0.0.1 to listen on (0 picks an ephemeral port)")
+	cmd.Flags().StringSliceVar(&packDirs, "pack-dir", nil, "Exam pack directories to scan")
+	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
+	cmd.Flags().BoolVar(&noOpen, "no-open", false, "Do not automatically open the browser")
+	return cmd
+}
+
+func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Writer) error {
+	if st == nil || out == nil {
+		return nil
+	}
+	sessions, err := st.ListActiveOrOrphanedSessions(ctx)
+	if err != nil {
+		return err
+	}
+	var unfinished, kept, inUse []store.SessionRecord
+	for _, rec := range sessions {
+		if engine.OwnedElsewhere(&rec) {
+			inUse = append(inUse, rec)
+		} else if engine.SessionState(rec.State) == engine.StateKept {
+			kept = append(kept, rec)
+		} else {
+			unfinished = append(unfinished, rec)
+		}
+	}
+
+	if len(kept) > 0 {
+		fmt.Fprintf(out, "\nNotice: %d lab(s) you chose to keep may still be running:\n", len(kept))
+		for _, rec := range kept {
+			fmt.Fprintf(out, "  - %s (pack=%s, driver=%s)\n", rec.ID, rec.PackID, rec.Driver)
+		}
+		fmt.Fprintln(out, "Select Stop lab in the exam library to remove them, or run:")
+		fmt.Fprintln(out, "  urumi cleanup --include-kept")
+	}
+	if len(inUse) > 0 {
+		fmt.Fprintf(out, "\nNotice: %d exam(s) are in progress in another Urumi window:\n", len(inUse))
+		for _, rec := range inUse {
+			fmt.Fprintf(out, "  - %s (pack=%s, state=%s, process=%d)\n", rec.ID, rec.PackID, rec.State, rec.OwnerPID)
+		}
+	}
+	if len(unfinished) == 0 {
+		return nil
+	}
+
+	fmt.Fprintf(out, "\nNotice: found %d unfinished session(s) in the database (left untouched):\n", len(unfinished))
+	for _, rec := range unfinished {
+		fmt.Fprintf(out, "  - %s (pack=%s, driver=%s, state=%s)\n", rec.ID, rec.PackID, rec.Driver, rec.State)
+	}
+	fmt.Fprintln(out, "Submit them or remove their labs in the exam library, or clean them up with:")
+	fmt.Fprintln(out, "  urumi cleanup --dry-run")
+	fmt.Fprintln(out, "  urumi cleanup")
+	return nil
+}
+
+func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shutdownTimeout time.Duration) error {
+	if out == nil {
+		out = io.Discard
+	}
+	waitCh := make(chan error, 1)
+	go func() {
+		waitCh <- srv.Wait()
+	}()
+
+	select {
+	case err := <-waitCh:
+		return err
+	case <-sigCh:
+	}
+
+	active := srv.ActiveSessionCount(context.Background())
+	if active == 0 {
+		httpDone := make(chan error, 1)
+		go func() {
+			httpCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			httpDone <- srv.Shutdown(httpCtx)
+		}()
+		select {
+		case <-httpDone:
+			return <-waitCh
+		case <-sigCh:
+			fmt.Fprintln(out, "\nInterrupted again, exiting immediately.")
+			return nil
+		}
+	}
+
+	fmt.Fprintf(out, "\nStopping Urumi: tearing down %d active lab(s) (timeout %s). Press Ctrl+C again to exit immediately.\n", active, shutdownTimeout)
+
+	tdCtx, tdCancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer tdCancel()
+
+	done := make(chan []server.AbandonResult, 1)
+	go func() {
+		httpCtx, httpCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = srv.Shutdown(httpCtx)
+		httpCancel()
+		done <- srv.AbandonActiveSessions(tdCtx, func(line string) {
+			fmt.Fprintln(out, line)
+		})
+	}()
+
+	select {
+	case results := <-done:
+		orphaned := 0
+		for _, res := range results {
+			if res.State == engine.StateOrphaned {
+				orphaned++
+				fmt.Fprintf(out, "Failed to tear down session %s (%s): %s\n", res.SessionID, res.Driver, res.Error)
+			}
+		}
+		if orphaned > 0 {
+			fmt.Fprintln(out, "Some labs could not be torn down and were marked orphaned. Run 'urumi cleanup' to remove them.")
+		} else if len(results) > 0 {
+			fmt.Fprintf(out, "Tore down %d active lab(s) and marked session(s) abandoned.\n", len(results))
+		}
+		select {
+		case err := <-waitCh:
+			return err
+		case <-time.After(2 * time.Second):
+			return nil
+		}
+	case <-sigCh:
+		tdCancel()
+		markCtx, markCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		srv.MarkActiveSessionsOrphaned(markCtx, "abandoned on shutdown: interrupted by second Ctrl+C")
+		markCancel()
+		fmt.Fprintln(out, "\nInterrupted during cleanup; exiting immediately. Run 'urumi cleanup' to remove remaining labs.")
+		return nil
+	}
+}
+
+// newDefaultDriverRegistry sets up the drivers. dataDir always holds the Terraform state, because
+// losing it means that nothing can remove the lab.
+func newDefaultDriverRegistry(baseDir, dataDir string) (*pkgdriver.Registry, func(), error) {
+	reg := pkgdriver.NewRegistry()
+	for _, drv := range []pkgdriver.Driver{
+		driver.NewExecDriver(),
+		driver.NewComposeDriver(baseDir),
+		driver.NewTerraformDriver(filepath.Join(dataDir, "terraform-state")),
+	} {
+		if err := reg.Register(drv); err != nil {
+			return nil, nil, fmt.Errorf("register driver: %w", err)
+		}
+	}
+	closePlugins := driver.DiscoverPlugins(driver.DefaultPluginDirs(baseDir), reg, func(err error) {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	})
+	return reg, closePlugins, nil
+}
+
+func openBrowser(targetURL string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", targetURL)
+	case "windows":
+		cmd = exec.Command("cmd", "/c", "start", targetURL)
+	default:
+		cmd = exec.Command("xdg-open", targetURL)
+	}
+	return cmd.Start()
+}

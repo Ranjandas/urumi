@@ -1,0 +1,148 @@
+---
+title: Write your first exam pack
+description: Build a small exam pack with one lab task and one short answer question, try it, and test it.
+---
+
+import { Aside, Code, Steps } from '@astrojs/starlight/components';
+import exampleYaml from '../../../../examples/shell-warmup/exam.yaml?raw';
+import q01 from '../../../../examples/shell-warmup/prompts/q01-greeting.md?raw';
+import q02 from '../../../../examples/shell-warmup/prompts/q02-current-folder.md?raw';
+import upSh from '../../../../examples/shell-warmup/infra/up.sh?raw';
+import targetsSh from '../../../../examples/shell-warmup/infra/targets.sh?raw';
+import downSh from '../../../../examples/shell-warmup/infra/down.sh?raw';
+import infraMd from '../../../../examples/shell-warmup/INFRA.md?raw';
+import solveAll from '../../../../examples/shell-warmup/solutions/solve-all.sh?raw';
+
+{/* Only the copy in our repository is unlisted. */}
+export const examYaml = exampleYaml.replace('  unlisted: true\n', '');
+
+This page is for anyone who wants to write their own exam. You build a small pack called **Shell Warm-up** with two questions:
+
+- A lab task: write a script called `hello.sh` that prints `Hello, Urumi`. Urumi checks the file is there and runs it.
+- A short answer question: which command prints the folder you are in.
+
+The lab is a folder on your own computer, so you don't need Docker or a cloud account. It takes about 15 minutes. You need Urumi installed, a text editor and a terminal. The finished pack is in the repository at [`docs/examples/shell-warmup`](https://github.com/Ranjandas/urumi/tree/main/docs/examples/shell-warmup).
+
+## What you will make
+
+```text
+shell-warmup/
+├── exam.yaml              the exam: settings, lab and questions
+├── INFRA.md               the Lab Brief shown in the workbench
+├── prompts/
+│   ├── q01-greeting.md
+│   └── q02-current-folder.md
+├── infra/
+│   ├── up.sh              creates the lab
+│   ├── targets.sh         tells Urumi where the lab is
+│   └── down.sh            removes the lab
+└── solutions/
+    └── solve-all.sh       solves the lab, for testing
+```
+
+<Steps>
+
+1. **Make the folders.** Open a terminal in the folder where you keep your work and run:
+
+   ```sh
+   mkdir -p shell-warmup/prompts shell-warmup/infra shell-warmup/solutions
+   ```
+
+   Every command on this page runs from this folder, the one that contains `shell-warmup`.
+
+2. **Write the lab scripts.** The lab for this exam is one empty folder per attempt. Urumi runs `up.sh` to make it, `targets.sh` to find out where it is, and `down.sh` to remove it at the end. Each script gets the attempt's ID in `URUMI_SESSION_ID`, so two attempts never share a folder.
+
+   <Code code={upSh} lang="sh" title="shell-warmup/infra/up.sh" />
+
+   `targets.sh` prints a value called `workdir`. Questions and checks use it as `${{ .outputs.workdir }}`.
+
+   <Code code={targetsSh} lang="sh" title="shell-warmup/infra/targets.sh" />
+
+   <Code code={downSh} lang="sh" title="shell-warmup/infra/down.sh" />
+
+   Make them executable:
+
+   ```sh
+   chmod +x shell-warmup/infra/*.sh
+   ```
+
+3. **Write the Lab Brief.** This text appears in the **Lab Brief** tab and the Environment panel.
+
+   <Code code={infraMd} lang="md" title="shell-warmup/INFRA.md" />
+
+4. **Write the questions.** Each question's text goes in its own Markdown file in `prompts/`.
+
+   <Code code={q01} lang="md" title="shell-warmup/prompts/q01-greeting.md" />
+
+   <Code code={q02} lang="md" title="shell-warmup/prompts/q02-current-folder.md" />
+
+5. **Write `exam.yaml`.** This file ties everything together. Copy it as it is, then read the notes under it.
+
+   <Code code={examYaml} lang="yaml" title="shell-warmup/exam.yaml" />
+
+   - `metadata` names the pack. `id` must be unique and use lower case letters, numbers and dashes.
+   - `settings` gives a 10 minute clock and a pass mark of 70%, and turns on both modes with checks and hints in practice mode.
+   - `infrastructure` describes the lab. The `local` profile uses the `exec` driver, which runs your scripts. `outputs` lists the values `targets.sh` prints. The `shell` target is a terminal on your own computer.
+   - The first question is a `lab` task worth 80 points. It has two checks. The first is worth 1 part and the second 2 parts, so passing only the first gives a third of the points.
+   - The second question is a `short_answer` worth 20 points. Urumi ignores capital letters and spaces at either end.
+
+6. **Validate the pack.** This checks `exam.yaml` against the format and makes sure every file it names exists.
+
+   ```sh
+   urumi pack validate ./shell-warmup
+   ```
+
+   You should see a line that starts with `PASS` and ends with `(shell-warmup v0.1.0)`. If you see `FAIL`, the lines under it say which field is wrong.
+
+7. **Try it.** Start Urumi with your pack folder:
+
+   ```sh
+   urumi ui --pack-dir ./shell-warmup
+   ```
+
+   **Shell Warm-up** appears in the library. Select **Practice instead**, wait for the lab, and select **Enter practice**. Select **Run check** before you do anything, and both checks fail. Then do the task in the terminal:
+
+   ```sh
+   cd "<the folder shown in the question>"
+   printf '#!/bin/sh\necho "Hello, Urumi"\n' > hello.sh
+   chmod +x hello.sh
+   ./hello.sh
+   ```
+
+   Select **Run check** again, and both checks pass. Answer the second question, then **Submit**. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> in the terminal where you started Urumi when you are done.
+
+8. **Write the solution script.** `urumi pack test` uses it to prove that the lab can be solved. It gets each output as an environment variable in capitals, so `workdir` is `URUMI_OUTPUT_WORKDIR`.
+
+   <Code code={solveAll} lang="sh" title="shell-warmup/solutions/solve-all.sh" />
+
+   ```sh
+   chmod +x shell-warmup/solutions/solve-all.sh
+   ```
+
+9. **Test the pack.**
+
+   ```sh
+   urumi pack test ./shell-warmup
+   ```
+
+   Urumi builds the lab, checks that the untouched lab scores 0, runs your solution, checks that it scores 100%, and removes the lab. The last line should be:
+
+   ```text
+   PASS shell-warmup (profile=local driver=exec score=100.0/100.0 100.0% 28ms)
+   ```
+
+   The time at the end will differ.
+
+</Steps>
+
+<Aside type="caution" title="exec labs run as you">
+The `exec` driver runs your scripts, and the exam's terminals, on your own computer with your own files, settings and passwords. That is fine for a pack you wrote. Before you run someone else's `exec` pack, read its scripts. Use a Docker Compose lab when you want the lab kept apart from your computer. See [Where the lab runs](/urumi/write-exams/how-packs-work/#where-the-lab-runs).
+</Aside>
+
+## Next steps
+
+- [How exam packs work](/urumi/write-exams/how-packs-work/) explains the parts of a pack and how they fit together.
+- [Write questions](/urumi/write-exams/questions/) covers every question type, hints and checklists.
+- [Write checks](/urumi/write-exams/checks/) shows how to check files, commands, ports and web pages.
+- [Build the lab](/urumi/write-exams/lab/) shows how to use Docker Compose or Terraform instead of scripts.
+- [Share your pack](/urumi/write-exams/share/) shows how others can install it.

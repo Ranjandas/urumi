@@ -1,0 +1,47 @@
+---
+title: Release notes
+description: What is in each version of Urumi.
+---
+
+This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/urumi/help/known-issues/).
+
+## 1.0.0
+
+The first release.
+
+**Taking exams**
+
+- One program with a web interface that runs on your computer. It only listens on `127.0.0.1`, and other websites and other users of the computer can't reach it.
+- Exam mode with a clock and breaks, and practice mode with **Run check** and hints. When the time runs out, Urumi scores the exam and stops the lab.
+- Terminals, a file editor and web tabs for the machines in the lab.
+- Checks on your computer before you start: programs, versions, memory and disk space.
+- Score reports by topic and question, with the time you spent on each. They are saved on your computer, and you can export them as PDF, JSON or Markdown.
+- Three themes, each with a light and a dark version.
+- [The story behind Urumi](/urumi/story/), in the app and in these docs.
+
+**Adding exams**
+
+- Two practice exams to start with, for [Linux and Kubernetes](/urumi/take-exams/add-exams/#exams-that-come-with-urumi).
+- Packs from Git, local folders and catalogs. A repository can hold several exams, and you pick the ones you want.
+- Urumi asks once per source before it runs a pack, and shows which files that run commands changed in an update. A failed update keeps the version you have.
+
+**Labs**
+
+- Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview.
+- Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
+- `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
+- Keep a lab after practice, and stop it later from the library.
+
+**Writing exams**
+
+- The `urumi.dev/v1` exam pack format, with lab tasks, single and multiple choice, and short answer questions.
+- Checks for commands, files, web pages, ports, DNS, services, processes, packages, users, groups and environment variables, or your own script, with parsers for JSON, YAML, TOML, HCL, INI and lines.
+- Secrets loaded with `envFrom` and hidden in results. The checks and expected answers are never sent to the browser during an attempt.
+- `urumi pack validate` and `urumi pack test`.
+- The `urumi-exam-author` agent skill.
+
+**Extending Urumi**
+
+- Driver plugins with the `driver.v0` protocol, which is experimental, and a sample `kind` plugin.
+
+Downloads for macOS (Apple silicon and Intel), Linux (x86-64 and Arm) and Windows (x86-64) are on the [releases page](https://github.com/Ranjandas/urumi/releases).

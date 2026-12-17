@@ -1,0 +1,55 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { apiClient } from '../api/client';
+import { FoundPacksDialog, type FoundPacks } from './FoundPacksDialog';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const found: FoundPacks = {
+  source: 'https://example.com/exams.git#main',
+  commit: 'abc',
+  incomplete: false,
+  packs: [
+    { subpath: 'a', id: 'a', title: 'Exam A', version: '1.0.0' },
+    { subpath: 'b', id: 'b', title: 'Exam B', version: '1.0.0' },
+    { subpath: 'c', id: 'c', title: 'Exam C', installed: true },
+    { subpath: 'd', title: 'Exam D', problem: 'Needs a newer version' },
+  ],
+};
+
+it('adds the picked exams from the listed commit, and keeps the ones that failed on screen', async () => {
+  const install = vi.spyOn(apiClient, 'installSeveralPacks').mockResolvedValue({
+    results: [
+      { subpath: 'a', id: 'a' },
+      { subpath: 'b', error: 'Disk is full' },
+    ],
+  });
+  const onAdded = vi.fn(async () => {});
+  const onClose = vi.fn();
+  render(<FoundPacksDialog found={found} onAdded={onAdded} onClose={onClose} />);
+
+  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: /Exam C/ })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: /Exam D.*Needs a newer version/ })).toBeDisabled();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 2 exams' }));
+
+  expect(await screen.findByText('Disk is full')).toBeInTheDocument();
+  expect(install).toHaveBeenCalledWith(found.source, 'abc', ['a', 'b']);
+  expect(onAdded).toHaveBeenCalledWith('a');
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('closes when every picked exam was added', async () => {
+  vi.spyOn(apiClient, 'installSeveralPacks').mockResolvedValue({ results: [{ subpath: 'a', id: 'a' }] });
+  const onClose = vi.fn();
+  render(<FoundPacksDialog found={found} onAdded={async () => {}} onClose={onClose} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: /Exam A/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 exam' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+});

@@ -1,0 +1,31 @@
+# Binaries & build outputs
+/bin/
+/dist/
+/urumi
+/urumi.exe
+*.test
+*.out
+coverage.txt
+
+# Embedded frontend build artifacts
+/web/dist/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+/web/node_modules/
+/docs/dist/
+/docs/.astro/
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+
+# Local runtime & SQLite state
+*.db
+*.db-shm
+*.db-wal
+.urumi/
+
+# Environment & OS files
+.env
+.env.local
+.DS_Store
+Thumbs.db

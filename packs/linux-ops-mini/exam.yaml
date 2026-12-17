@@ -1,0 +1,256 @@
+apiVersion: urumi.dev/v1
+kind: ExamPack
+
+metadata:
+  id: linux-ops-mini
+  title: "Linux Operations Mini-Exam"
+  version: "1.0.0"
+  minAppVersion: "1.0.0"
+  track: "Linux"
+  difficulty: foundational
+  authors:
+    - name: "Urumi Maintainers"
+      url: "https://github.com/Ranjandas/urumi"
+  tags: ["linux", "permissions", "nginx", "logs", "cron", "shell"]
+  summary: "Look after a small web server: share a folder safely, bring a broken website back, find errors in a log and schedule a backup."
+
+settings:
+  duration: "30m"
+  passingScore: 70
+  modes:
+    exam:
+      enabled: true
+      allowPause: true
+      maxBreaks: 1
+      maxBreakDuration: "5m"
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+      allowKeepAliveOnFinish: true
+
+infrastructure:
+  defaultProfile: docker
+  profiles:
+    docker:
+      driver: docker-compose
+      config:
+        file: "./infra/docker-compose.yaml"
+        build: true
+      outputs: ["compose_project"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: server
+          label: "Shop server"
+          default: true
+          transport:
+            type: docker-exec
+            service: server
+            shell: ["/bin/bash"]
+            workdir: /root
+          capabilities:
+            terminal: true
+
+domains:
+  - id: access
+    title: "Users & Permissions"
+  - id: services
+    title: "Services & Troubleshooting"
+  - id: automation
+    title: "Text & Automation"
+
+questions:
+  - id: q01-shared-folder
+    type: lab
+    domain: access
+    title: "Share a folder with a team"
+    weight: 20
+    target: server
+    promptFile: prompts/q01.md
+    hints:
+      - '`groupadd` creates a group, and `usermod -aG` adds someone to it without removing their other groups.'
+      - 'The setgid bit on a folder makes new files belong to the folder''s group. It is the `2` in `chmod 2770`.'
+    steps:
+      - 'Both people are in the group'
+      - 'Other people can''t open the folder'
+      - 'New files belong to the group'
+    grading:
+      checks:
+        - id: chk-members
+          description: "asha and ben are in the group editors"
+          weight: 30
+          probe: command
+          where: target
+          target: server
+          cmd: 'id -nG asha | grep -qw editors && id -nG ben | grep -qw editors'
+          assert:
+            exit_code: 0
+        - id: chk-folder
+          description: "/srv/docs belongs to editors, with full access for the group and none for others"
+          weight: 30
+          probe: command
+          where: target
+          target: server
+          cmd: 'stat -c "%G %A" /srv/docs'
+          assert:
+            exit_code: 0
+            stdout:
+              matches: '^editors d...rw[sx]---'
+        - id: chk-new-files
+          description: "A file that asha creates in /srv/docs belongs to editors"
+          weight: 40
+          probe: command
+          where: target
+          target: server
+          cmd: 'f=/srv/docs/.urumi-check; runuser -u asha -- touch "$f" && stat -c %G "$f"; code=$?; rm -f "$f"; exit $code'
+          assert:
+            exit_code: 0
+            stdout:
+              matches: '^editors\s*$'
+
+  - id: q02-web-server
+    type: lab
+    domain: services
+    title: "Bring a website back"
+    weight: 25
+    target: server
+    promptFile: prompts/q02.md
+    hints:
+      - '`nginx -t` checks the settings and names the line it can''t read. The mistake is often on the line before.'
+      - 'If the page says `403 Forbidden`, read `/var/log/nginx/error.log`. The web server runs as `www-data`, not as `root`.'
+    steps:
+      - 'The settings are valid'
+      - 'The web server is running'
+      - 'The home page loads'
+    grading:
+      checks:
+        - id: chk-config
+          description: "nginx accepts its settings"
+          weight: 40
+          probe: command
+          where: target
+          target: server
+          cmd: "nginx -t"
+          assert:
+            exit_code: 0
+        - id: chk-page
+          description: "http://localhost:8080/ returns the shop's home page"
+          weight: 60
+          probe: command
+          where: target
+          target: server
+          cmd: "curl -sS --fail --max-time 5 http://localhost:8080/"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "Welcome to the shop"
+
+  - id: q03-read-log
+    type: lab
+    domain: automation
+    title: "Find the errors in a log"
+    weight: 20
+    target: server
+    promptFile: prompts/q03.md
+    hints:
+      - 'Split on spaces, the status code is field 9: `awk ''$9 >= 500'' /var/log/shop/access.log`.'
+      - 'To count each address, send the first field to `sort | uniq -c | sort -rn`.'
+    steps:
+      - 'The number of failed requests is saved'
+      - 'The address with the most failures is saved'
+    grading:
+      checks:
+        - id: chk-errors
+          description: "errors.txt holds the number of failed requests"
+          weight: 50
+          probe: command
+          where: target
+          target: server
+          cmd: 'tr -d "[:space:]" < /root/answers/errors.txt'
+          assert:
+            exit_code: 0
+            stdout: "31"
+        - id: chk-address
+          description: "address.txt holds the address with the most failures"
+          weight: 50
+          probe: command
+          where: target
+          target: server
+          cmd: 'tr -d "[:space:]" < /root/answers/address.txt'
+          assert:
+            exit_code: 0
+            stdout: "10.0.0.23"
+
+  - id: q04-backup
+    type: lab
+    domain: automation
+    title: "Back up a folder every night"
+    weight: 25
+    target: server
+    promptFile: prompts/q04.md
+    hints:
+      - 'Start the script with `#!/bin/sh`, and use `tar -czf <archive> -C /var/www shop`.'
+      - 'A line in `/etc/cron.d` has five time fields, then the user, then the command. The first field is the minute.'
+    steps:
+      - 'The script makes the archive'
+      - 'The schedule is in place'
+    grading:
+      checks:
+        - id: chk-archive
+          description: "The script makes an archive that holds the home page"
+          weight: 60
+          probe: command
+          where: target
+          target: server
+          cmd: 'rm -f /var/backups/shop.tar.gz; cd / && /usr/local/bin/backup-shop >/dev/null && tar -tzf /var/backups/shop.tar.gz'
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "shop/index.html"
+        - id: chk-schedule
+          description: "root runs the script every night at 02:30"
+          weight: 40
+          probe: command
+          where: target
+          target: server
+          cmd: 'grep -Eq "^[[:space:]]*0?30[[:space:]]+0?2[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+root[[:space:]].*/usr/local/bin/backup-shop" /etc/cron.d/backup-shop'
+          assert:
+            exit_code: 0
+
+  - id: q05-permission-number
+    type: single_choice
+    domain: access
+    title: "Permissions as a number"
+    weight: 5
+    promptFile: prompts/q05.md
+    options:
+      - id: a
+        text: "`640`"
+      - id: b
+        text: "`750`"
+      - id: c
+        text: "`755`"
+      - id: d
+        text: "`710`"
+    answer:
+      correct: ["b"]
+      explanation: "Read is 4, write is 2 and execute is 1. The owner has 4+2+1, the group has 4+1 and others have nothing, which makes 750."
+
+  - id: q06-full-disk
+    type: multi_choice
+    domain: services
+    title: "A full disk"
+    weight: 5
+    promptFile: prompts/q06.md
+    options:
+      - id: a
+        text: "`df -h`, to see which file system is full"
+      - id: b
+        text: "`du -xsh /var/*`, to see which folders are large"
+      - id: c
+        text: "`lsof +L1`, to see deleted files that a program still has open"
+      - id: d
+        text: "`free -h`, to see how much space is left"
+    answer:
+      correct: ["a", "b", "c"]
+      explanation: "A deleted file keeps its space until every program closes it, so lsof can explain space that du doesn't show. free is about memory, not disks."

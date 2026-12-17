@@ -1,0 +1,78 @@
+---
+title: How exam packs work
+description: The parts of an exam pack, what happens when someone starts it, and where its lab runs.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors who have tried [Write your first exam pack](/urumi/write-exams/first-pack/) and want to understand the whole picture before they write their own.
+
+## The parts of a pack
+
+An exam pack is a folder. Urumi finds it by its `exam.yaml` file.
+
+```text
+my-pack/
+├── exam.yaml          settings, lab, topics and questions
+├── INFRA.md           the Lab Brief (any name you like)
+├── prompts/           one Markdown file per question
+├── infra/             whatever builds the lab: scripts, a Compose file or Terraform
+├── graders/           scripts that checks run (optional)
+└── solutions/
+    └── solve-all.sh   solves every lab task, for urumi pack test
+```
+
+Only `exam.yaml` and the files it names are required. The `prompts/`, `infra/`, `graders/` and `solutions/` names are the usual layout, and the rest of this guide uses them.
+
+All paths in `exam.yaml` are relative to the pack folder and start with `./`. A path that leads outside the pack folder is an error.
+
+`exam.yaml` has five parts:
+
+| Part | What it holds |
+| --- | --- |
+| `metadata` | The pack's ID, title, version, authors and the text shown in the library. |
+| `settings` | The time limit, the pass mark, which modes are allowed, and what the computer needs. |
+| `infrastructure` | One or more **profiles**. Each profile says how to build the lab and which machines, or **targets**, it has. |
+| `domains` | The topics. Every question belongs to one, and the score report shows a bar for each. |
+| `questions` | The questions, their points and, for lab tasks, the checks. |
+
+[exam.yaml reference](/urumi/reference/exam-yaml/) lists every field.
+
+## What happens during an attempt
+
+1. **Check the computer.** Urumi runs the profile's machine checks, such as whether Docker is running. The person can't start until they pass.
+2. **Build the lab.** Urumi runs any `pre_start` hooks, then asks the profile's **driver** to build the lab. The driver reports the targets and any **outputs**: values such as a folder, an address or a password. Then Urumi runs any `post_start` hooks, for example to wait for a service or load data.
+3. **Show the questions.** Urumi fills the outputs into the question text, the Lab Brief and the checks. A question that says `${{ .outputs.workdir }}` shows the real folder.
+4. **Run the checks.** In practice mode, **Run check** runs one question's checks on demand. When the person submits, or the clock runs out, Urumi runs every check and scores the attempt.
+5. **Remove the lab.** Urumi runs any `pre_stop` hooks, asks the driver to remove the lab, then runs any `post_stop` hooks.
+
+Checks run from Urumi, not from inside the person's shell. They can still look inside the lab, because Urumi runs them on a target through the driver.
+
+## Where the lab runs
+
+The driver decides where the lab is, and so how far it is kept from the person's computer.
+
+| Driver | The lab is | Kept apart from the computer? |
+| --- | --- | --- |
+| `exec` | Whatever your scripts make. Terminals are shells on the person's computer. | **No.** Scripts, terminals and checks run as the person, with their files, settings and credentials. |
+| `docker-compose` | Containers started with Docker Compose. Terminals open inside a container. | Yes, as far as the containers are. Urumi removes them, and their volumes, at the end. |
+| `terraform` | Resources made with OpenTofu or Terraform, often cloud machines reached over SSH. | Yes, but it may cost money, and it uses the person's cloud credentials. |
+| A plugin, such as `kind` | Whatever the plugin builds. | Depends on the plugin. |
+
+<Aside type="caution" title="exec packs can read anything the person can">
+With `exec`, the lab is the person's own computer. Their terminal can read the pack folder too, including `solutions/` and `graders/`, so an exec pack can't keep answers secret. Use exec for quick packs and for tasks that really are about the person's own machine. Use Docker Compose when you want the answers out of reach, or when tasks change system settings.
+</Aside>
+
+With `docker-compose`, keep `exam.yaml`, `graders/` and `solutions/` out of the containers. Don't mount the pack folder into a container. Urumi refuses a profile `config` that points into `graders/` or `solutions/`.
+
+## Profiles
+
+A pack can have more than one profile, for example a free `local` profile with Docker Compose and a `cloud` profile with Terraform. Each profile has its own driver, targets and outputs. `defaultProfile` names the one used unless the person picks another on the exam page.
+
+Questions and checks name targets by ID, so give the same targets the same IDs in every profile. `pack validate` checks questions against the default profile only, so test each profile with `urumi pack test --profile <name>`.
+
+## Next steps
+
+- [Write questions](/urumi/write-exams/questions/)
+- [Build the lab](/urumi/write-exams/lab/)
+- [Write checks](/urumi/write-exams/checks/)

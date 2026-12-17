@@ -1,0 +1,149 @@
+apiVersion: urumi.dev/v1
+kind: ExamPack
+
+metadata:
+  id: starter-linux-ops
+  title: "Linux Config & Credential Hygiene Starter"
+  version: "1.0.0"
+  minAppVersion: "1.0.0"
+  track: "Linux"
+  difficulty: foundational
+  authors:
+    - name: "Urumi Exam Author Skill"
+      url: "https://github.com/Ranjandas/urumi"
+  license: "MIT"
+  tags: ["linux", "json", "starter", "exec"]
+  summary: "Minimal local starter Exam Pack template demonstrating exec provisioning, JSON config assertions, envFrom secret redaction, and single-choice and short-answer questions."
+  rules:
+    - "Operate only inside ${{ .outputs.workdir }}."
+    - "Credentials extracted via envFrom are automatically scrubbed to [REDACTED]."
+
+settings:
+  duration: "20m"
+  passingScore: 70
+  modes:
+    exam:
+      enabled: true
+      allowPause: true
+      maxBreaks: 1
+      maxBreakDuration: "5m"
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+      allowKeepAliveOnFinish: true
+  preflight:
+    resources:
+      minMemoryMB: 128
+      minDiskMB: 64
+
+infrastructure:
+  defaultProfile: exec
+  profiles:
+    exec:
+      driver: exec
+      config:
+        up: "./infra/up.sh"
+        status: "./infra/status.sh"
+        targets: "./infra/targets.sh"
+        down: "./infra/down.sh"
+      outputs: ["workdir"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: workstation
+          label: "Local Lab Shell"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/sh"]
+            workdir: "${{ .session.workspace }}"
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: "${{ .session.workspace }}"
+
+domains:
+  - id: config
+    title: "Service Configuration"
+  - id: security
+    title: "Credential Hygiene"
+
+grading:
+  envFrom:
+    - type: json
+      where: host
+      path: "${{ .outputs.workdir }}/credentials.json"
+      extract:
+        API_TOKEN: "token"
+      secret: true
+      optional: true
+
+questions:
+  - id: q01-service-config
+    type: lab
+    domain: config
+    title: "Configure the billing service"
+    weight: 70
+    target: workstation
+    connectionHint: "Create files under `${{ .outputs.workdir }}`."
+    promptFile: prompts/q01.md
+    hints:
+      - "Create ${{ .outputs.workdir }}/credentials.json with {\"token\": \"starter-secret-token\"} and chmod 600."
+      - "Create ${{ .outputs.workdir }}/config.json with {\"service\": \"billing-api\", \"port\": 8443, \"tls\": true}."
+    steps:
+      - "The credentials file is in place"
+      - "The settings are in place"
+    grading:
+      checks:
+        - id: chk-config-json
+          description: "config.json defines billing-api on port 8443 with TLS enabled"
+          weight: 60
+          probe: file
+          where: target
+          target: workstation
+          path: "${{ .outputs.workdir }}/config.json"
+          parse: json
+          assert:
+            exists: true
+            "parsed.service": "billing-api"
+            "parsed.port": 8443
+            "parsed.tls": true
+        - id: chk-token-envfrom
+          description: "API_TOKEN is readable from credentials.json during grading"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          cmd: 'test -n "$API_TOKEN" && printf ok'
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "ok"
+
+  - id: q02-least-privilege
+    type: single_choice
+    domain: security
+    title: "Protecting credential outputs during grading"
+    weight: 20
+    promptFile: prompts/q02.md
+    options:
+      - id: a
+        text: "Embed expected tokens directly inside INFRA.md so candidates can copy them"
+      - id: b
+        text: "Load runtime secrets via grading.envFrom with secret: true so reports automatically scrub them to [REDACTED]"
+      - id: c
+        text: "Store canonical solutions inside /tmp/solutions on the candidate container"
+    answer:
+      correct: ["b"]
+      explanation: "Marking envFrom bindings with secret: true automatically replaces secret values with [REDACTED] across diagnostics and exported reports."
+
+  - id: q03-owner-only-mode
+    type: short_answer
+    domain: security
+    title: "Owner-only file mode"
+    weight: 10
+    promptFile: prompts/q03.md
+    answer:
+      accepted: ["600", "0600"]
+      explanation: "Mode 600 lets the owner read and write the file and gives no access to anyone else."

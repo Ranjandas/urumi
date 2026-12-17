@@ -1,0 +1,99 @@
+---
+title: Use the workbench
+description: Find your way around the exam workbench, the question pane, terminals, files, web tabs, the Environment panel and breaks.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for anyone taking an exam. The workbench opens when you select **Enter exam** or **Enter practice**, and it is where you spend the exam. It looks the same in both modes, apart from the practice tools.
+
+![The workbench in exam mode. A dark blue header shows the exam name, EXAM MODE, the clock at 14:51, and the Environment, Break and Submit buttons. The question rail is on the far left, the question in the middle and the Lab Brief and terminal on the right.](../../../assets/screenshots/exam-mode.png)
+
+## The header
+
+- **The clock** shows the time left. It turns yellow when 15 minutes are left and red at 5 minutes. When it reaches zero, Urumi submits the exam for you and scores it.
+- **The header colour** tells you the mode. It has the theme's main colour in exam mode, and it is plain in practice mode.
+- **Environment** opens the list of machines in the lab. See [The Environment panel](#the-environment-panel).
+- **Break** pauses the clock, in exam mode, if the exam allows breaks. It shows how many you have left.
+- The version number opens **About Urumi**. The palette button changes the theme: Vilakku (indigo), Kasavu (cream and gold) or Kanmashi (charcoal), each in light or dark. The terminal and the editor change with it, and your shells keep running.
+- **Submit** ends the exam. See [Submit](#submit).
+
+## Questions
+
+**The question rail** on the far left has one entry for each question, with its points. The current question is filled in. Questions you answered and lab tasks you visited are marked too. A small flag marks the questions you flagged. In practice mode, questions turn green or red after you run a check on them.
+
+Move between questions with the rail or with **Previous** and **Next**. You can answer them in any order and come back to any of them.
+
+**The question pane** shows the current question:
+
+- The buttons under the title help you start. **Go to** opens a terminal on the machine the question is about. **Open** opens a file the question mentions in the editor.
+- **Lab values** holds values from the lab, such as folder names and addresses. Open it, then select a value to copy it.
+- **Checklist** steps are for you to tick as you work. They are not scored.
+- **Private notes** are for anything you want to remember. They are never scored.
+- **Flag** marks the question so you can find it again before you submit.
+
+Your answers, ticks, flags and notes are saved as you go. **Saved** at the top of the pane confirms it.
+
+### Question types
+
+| Type | How you answer |
+| --- | --- |
+| Lab task | Do the work in the lab. Urumi checks the result when you submit. There is nothing to type in the question pane. |
+| Single choice | Select one answer. |
+| Multiple choice | Select every answer that is right. You only get the points if you select all the right answers and no wrong ones. |
+| Short answer | Type the answer. Spaces at the start and end are ignored, and so are capital letters unless the question says otherwise. |
+
+## Terminals
+
+The bottom right of the workbench has terminal tabs. Each one is a shell on one machine in the lab.
+
+- Select **+** to open another terminal. You can choose which machine it opens on.
+- **A-** and **A+** change the text size.
+- While you are typing in a terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> go to the shell, not your browser, so they don't close the tab.
+- If you reload the page, each terminal shows its recent output again.
+
+What a terminal can reach depends on the exam. In a lab that runs on your own computer, the terminal is a shell on your computer with your own files and settings.
+
+## Files and the editor
+
+The top right shows the **Lab Brief** and, if the exam allows it, the files on a machine.
+
+- **Lab Brief** describes the lab: the machines, addresses and anything else the author wants you to know.
+- The file tree lists the files you are allowed to edit. Use the buttons above it to create a file or folder, or to refresh the list. The button on the left of the toolbar hides and shows the tree.
+- Select a file to open it in the editor. A dot marks unsaved changes. Press <kbd>Ctrl</kbd>+<kbd>S</kbd>, or <kbd>Cmd</kbd>+<kbd>S</kbd> on a Mac, to save it to the lab.
+
+Use **Editor only**, **Split** and **Terminal only** to choose how the right side is laid out. You can also drag the line between the editor and the terminal.
+
+## The Environment panel
+
+Select **Environment** in the header to see the lab.
+
+![The Lab Environment panel. It lists one target, Local Smoke Workstation, marked Ready, with its host and the Focus terminal and New terminal buttons. Below are the topology outputs expected_marker and workdir with copy buttons, and the topology brief.](../../../assets/screenshots/environment.png)
+
+- **Targets** are the machines in the lab. Each one shows its address and ports. **Focus terminal** goes to its terminal, and **New terminal** opens another one.
+- If a machine has a web interface, **Open web tab** opens it in a tab next to the editor. Use **Reload** to refresh it and **Pop out** to open it in a new browser tab.
+- **Topology outputs** are values the lab produced, such as a folder or a password you need. Select the copy button to copy one.
+- The **topology brief** is the same text as the Lab Brief.
+
+## Breaks
+
+In exam mode, if the exam allows breaks, select **Break** to pause the clock. The workbench is hidden until you come back, and a countdown shows how long the break can last.
+
+![The break screen. It says Exam clock paused and Your workspace is hidden during the break, with a coiled blade, a 4 minute 56 second countdown and a Resume exam button.](../../../assets/screenshots/break.png)
+
+Select **Resume exam** to carry on. If the break time runs out, the exam continues. The lab keeps running during a break.
+
+## Submit
+
+Select **Submit** when you are done. A summary lists your questions, marks the flagged ones, and counts how many you answered or visited.
+
+- Questions you answer in the question pane say **Answered** or **Unanswered**.
+- Lab tasks say **Visited** or **Not visited**, because Urumi only checks the lab when you submit. In practice mode, lab tasks you opened show your last check instead: **Passed**, **Failed** or **Not checked**.
+
+Select **Keep working** to go back, or **Confirm submit** to finish. Urumi scores every question, removes the lab and opens your [score report](/urumi/take-exams/score-report/).
+
+In practice mode, the summary also offers **Keep lab environment running after closing**. Tick it to go on using the lab from your own terminal. The lab keeps running, even after you close Urumi, until you select **Stop lab** on your score report or in the exam library. You can start another exam meanwhile, but both labs share your computer's memory and ports. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
+
+<Aside type="caution">
+If something doesn't work as described, check [Known issues](/urumi/help/known-issues/).
+</Aside>

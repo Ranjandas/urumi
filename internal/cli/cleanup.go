@@ -1,0 +1,222 @@
+package cli
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/store"
+	"github.com/spf13/cobra"
+)
+
+func newCleanupCmd() *cobra.Command {
+	var dryRun bool
+	var yes bool
+	var includeKept bool
+	var force bool
+	var jsonOut bool
+	var dbPath string
+
+	cmd := &cobra.Command{
+		Use:   "cleanup",
+		Short: "Discover and clean up stranded lab sessions and orphan infrastructure",
+		Long: `Find labs that were left running and remove them.
+
+Labs you chose to keep after a practice run are listed separately and left alone,
+unless you pass --include-kept. Exams that a running Urumi process is using are
+also left alone, unless you pass --force, which destroys them.
+
+Containers and clusters that look like labs, but that this installation has no record
+of, are only listed. Remove them yourself if you recognise them.`,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dbPath == "" {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return fmt.Errorf("resolve home directory: %w", err)
+				}
+				dbPath = filepath.Join(home, ".urumi", "urumi.db")
+			}
+
+			baseDir := filepath.Dir(dbPath)
+			stateDir := filepath.Join(baseDir, "sessions")
+			_ = engine.RepairStateTreePermissions(stateDir)
+			_ = engine.RepairStateTreePermissions(filepath.Join(baseDir, "terraform-state"))
+
+			st, err := store.Open(dbPath)
+			if err != nil {
+				return fmt.Errorf("open store: %w", err)
+			}
+			defer st.Close()
+
+			reg, closeDrivers, err := newDefaultDriverRegistry(baseDir, baseDir)
+			if err != nil {
+				return err
+			}
+			defer closeDrivers()
+
+			ctx, stop := interruptContext(cmd.Context())
+			defer stop()
+			// A lab can outlive its session record, so ask every plugin.
+			reg.LoadAll()
+			reaper := engine.NewReaper(st, reg, stateDir)
+			found, err := reaper.Discover(ctx)
+			if err != nil {
+				return err
+			}
+			found, manual := engine.SplitManual(found)
+			// labs is what this run removes; kept is what it leaves alone.
+			candidates, inUse := engine.SplitInUse(found)
+			if force {
+				candidates, inUse = found, []engine.StrandedLab{}
+			}
+			labs, kept := engine.SplitKept(candidates)
+			if includeKept {
+				labs, kept = candidates, []engine.StrandedLab{}
+			}
+			out := cmd.OutOrStdout()
+			if !jsonOut {
+				printInUseLabs(out, inUse)
+				printManualLabs(out, manual)
+			}
+
+			if len(labs) == 0 {
+				if jsonOut {
+					return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+						"dryRun":   dryRun,
+						"labs":     []engine.StrandedLab{},
+						"keptLabs": kept,
+						"inUse":    inUse,
+						"manual":   manual,
+						"results":  []engine.CleanupResult{},
+					})
+				}
+				fmt.Fprintln(out, "No stranded labs or orphan resources found.")
+				printKeptLabs(out, kept)
+				return nil
+			}
+
+			if dryRun {
+				results, _ := reaper.Cleanup(ctx, labs, true, nil)
+				if jsonOut {
+					return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+						"dryRun":   true,
+						"labs":     labs,
+						"keptLabs": kept,
+						"inUse":    inUse,
+						"manual":   manual,
+						"results":  results,
+					})
+				}
+				stranded, included := engine.SplitKept(labs)
+				if len(stranded) > 0 {
+					fmt.Fprintf(out, "Discovered %d stranded lab(s) (dry-run):\n", len(stranded))
+					printLabs(out, stranded)
+				}
+				if len(included) > 0 {
+					fmt.Fprintf(out, "%d lab(s) you chose to keep, which --include-kept also removes (dry-run):\n", len(included))
+					printLabs(out, included)
+				}
+				printKeptLabs(out, kept)
+				return nil
+			}
+
+			if !yes {
+				fmt.Fprintf(out, "Found %d lab(s) to remove:\n", len(labs))
+				printLabs(out, labs)
+				printKeptLabs(out, kept)
+				fmt.Fprint(cmd.OutOrStdout(), "Proceed with cleanup? [y/N]: ")
+				reader := bufio.NewReader(cmd.InOrStdin())
+				line, _ := reader.ReadString('\n')
+				ans := strings.ToLower(strings.TrimSpace(line))
+				if ans != "y" && ans != "yes" {
+					fmt.Fprintln(cmd.OutOrStdout(), "Cleanup aborted.")
+					return nil
+				}
+			}
+
+			logSink := func(line string) {
+				if !jsonOut {
+					fmt.Fprintln(cmd.ErrOrStderr(), line)
+				}
+			}
+			results, cleanupErr := reaper.Cleanup(ctx, labs, false, logSink)
+
+			if jsonOut {
+				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+					"dryRun":   false,
+					"labs":     labs,
+					"keptLabs": kept,
+					"inUse":    inUse,
+					"manual":   manual,
+					"results":  results,
+				}); err != nil {
+					return err
+				}
+				return cleanupErr
+			}
+
+			for _, res := range results {
+				if res.Cleaned {
+					fmt.Fprintf(cmd.OutOrStdout(), "Cleaned %s (driver=%s)\n", res.SessionID, res.Driver)
+				} else if res.Error != "" {
+					fmt.Fprintf(cmd.OutOrStdout(), "Failed %s (driver=%s): %s\n", res.SessionID, res.Driver, res.Error)
+				}
+			}
+			return cleanupErr
+		},
+	}
+
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "List stranded labs without tearing down resources")
+	cmd.Flags().BoolVar(&yes, "yes", false, "Confirm cleanup without prompting")
+	cmd.Flags().BoolVar(&includeKept, "include-kept", false, "Also remove labs you chose to keep after a practice run")
+	cmd.Flags().BoolVar(&force, "force", false, "Also destroy exams that a running Urumi process is using")
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit machine-readable JSON output")
+	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
+	return cmd
+}
+
+func printLabs(out io.Writer, labs []engine.StrandedLab) {
+	for _, lab := range labs {
+		fmt.Fprintf(out, "  - %s (driver=%s, state=%s, resources=%d)\n", lab.SessionID, lab.Driver, lab.State, len(lab.Resources))
+	}
+}
+
+// printInUseLabs lists labs that cleanup leaves alone because a running Urumi process uses them.
+func printInUseLabs(out io.Writer, inUse []engine.StrandedLab) {
+	if len(inUse) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "Leaving %d exam(s) in progress (close them in Urumi, or add --force to destroy them):\n", len(inUse))
+	for _, lab := range inUse {
+		fmt.Fprintf(out, "  - %s (driver=%s, state=%s, used by process %d)\n", lab.SessionID, lab.Driver, lab.State, lab.OwnerPID)
+	}
+}
+
+// printManualLabs lists resources that cleanup never removes because they may not be Urumi's.
+func printManualLabs(out io.Writer, manual []engine.StrandedLab) {
+	if len(manual) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "Leaving %d item(s) that look like labs, but that this installation has no record of. If you recognise them, remove them with:\n", len(manual))
+	for _, lab := range manual {
+		if lab.Driver == "kind" {
+			fmt.Fprintf(out, "  kind delete cluster --name urumi-%s\n", lab.SessionID)
+		} else {
+			fmt.Fprintf(out, "  docker compose -p urumi-%s down -v\n", lab.SessionID)
+		}
+	}
+}
+
+// printKeptLabs lists labs that cleanup leaves alone because the candidate chose to keep them.
+func printKeptLabs(out io.Writer, kept []engine.StrandedLab) {
+	if len(kept) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "Leaving %d lab(s) you chose to keep (add --include-kept to remove them):\n", len(kept))
+	printLabs(out, kept)
+}

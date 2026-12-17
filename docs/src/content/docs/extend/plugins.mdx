@@ -1,0 +1,82 @@
+---
+title: Driver plugins
+description: Write a driver plugin for a new lab platform, and how Urumi finds and loads it.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for developers who want Urumi to build labs on a platform it doesn't support yet. A plugin is a separate program that Urumi starts and talks to with the `driver.v0` protocol. You don't need to change Urumi.
+
+<Aside type="caution">
+Plugins are experimental. The protocol is `driver.v0`: any release may change it, and a plugin must be rebuilt for the Urumi release it runs with. The `exam.yaml` format, the built-in drivers and the report format are stable, and don't depend on it.
+</Aside>
+
+## How Urumi finds plugins
+
+Urumi looks for programs named `urumi-driver-<name>` in:
+
+1. `~/.urumi/plugins/`
+2. every folder on your `PATH`
+
+The `<name>` part is the driver name that packs use. A plugin can't replace a built-in driver: if it has the same name as `exec`, `docker-compose` or `terraform`, the built-in one is used.
+
+Check that Urumi found it:
+
+```sh
+urumi version
+```
+
+The plugin is listed under **Drivers**, marked `(plugin)`. It is also in **About Urumi** in the app.
+
+Urumi only starts a plugin when an exam or an unfinished attempt uses its driver. `urumi version` and `urumi cleanup` start every plugin they find.
+
+## Write a plugin in Go
+
+Implement the `Driver` interface from [`pkg/driver`](https://github.com/Ranjandas/urumi/blob/main/pkg/driver/driver.go), then serve it from `main`:
+
+```go
+package main
+
+import "github.com/Ranjandas/urumi/pkg/driver/plugin"
+
+func main() {
+	plugin.Serve(NewMyDriver())
+}
+```
+
+| Method | What it must do |
+| --- | --- |
+| `Metadata` | Return the driver's name, version, and optional `capabilities` (such as `clean_env`). |
+| `Preflight` | Check the computer, and return a result for each thing the lab needs. These are the machine checks on the exam page. |
+| `Provision` | Build the lab for one attempt, and return its targets and outputs. Write progress to the log. |
+| `Status` | Say whether the lab is ready. |
+| `Targets` | Return the lab's targets. |
+| `Exec` | Run a command on a target. Checks and hooks use it. |
+| `OpenPTY` | Open an interactive shell on a target, for terminals. |
+| `FileSystem` | List, read and write files on a target, for the editor and file checks. |
+| `Teardown` | Remove everything the lab made for one attempt. |
+| `DiscoverOrphans` | Find labs from earlier attempts that were never removed, for `urumi cleanup`. |
+
+Build it with the right name, and put it in the plugin folder:
+
+```sh
+go build -o urumi-driver-mycloud .
+mkdir -p ~/.urumi/plugins
+install -m 0755 urumi-driver-mycloud ~/.urumi/plugins/
+```
+
+The `kind` plugin in [`cmd/urumi-driver-kind`](https://github.com/Ranjandas/urumi/tree/main/cmd/urumi-driver-kind) is a complete example.
+
+### Capabilities (`clean_env`)
+
+If a plugin executes commands or shells on the host machine and honors `CleanEnv` (`cleanEnv` in JSON) on `SessionContext`, `ExecRequest`, and `PTYOptions`, include `"clean_env"` (`driver.CapabilityCleanEnv`) in `DriverMetadata.Capabilities`.
+
+When a pack declares `env.inherit: allowlist`, Urumi checks the driver's metadata and refuses to start the session unless `"clean_env"` is advertised, preventing older plugins from silently exposing the user's host environment.
+
+## Other languages
+
+The protocol is gRPC, defined in [`proto/driver/v1/driver.proto`](https://github.com/Ranjandas/urumi/blob/main/proto/driver/v1/driver.proto), and uses HashiCorp's [go-plugin](https://github.com/hashicorp/go-plugin) handshake with protocol version 1 and automatic mutual TLS. Any language with gRPC can implement it.
+
+<Aside type="caution">
+A plugin runs as the person, with their files and credentials, like any program they install. Make `Teardown` and `DiscoverOrphans` thorough, so that labs never outlive the exam.
+</Aside>

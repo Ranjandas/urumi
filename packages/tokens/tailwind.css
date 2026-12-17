@@ -1,0 +1,29 @@
+@theme {
+  --font-display: "Funnel Display", "Funnel Sans", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Funnel Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-well: var(--well);
+  --color-line: var(--line);
+  --color-line-strong: var(--line2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink2);
+  --color-ink-3: var(--ink3);
+  --color-accent: var(--accent);
+  --color-tint: var(--tint);
+  --color-on-hero: var(--onhero);
+  --color-pass: var(--pass);
+  --color-pass-tint: var(--passt);
+  --color-fail: var(--fail);
+  --color-fail-tint: var(--failt);
+  --color-flag: var(--flag);
+  --color-flag-fill: var(--flagf);
+  --color-flag-tint: var(--flagt);
+  --color-term: var(--term);
+  --color-term-bar: var(--tbar);
+  --color-term-line: var(--tline);
+  --color-term-ink: var(--tink);
+  --color-term-dim: var(--tdim);
+}

@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Build & Publish Release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build & embed React Web UI
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter web build
+          rm -rf internal/webui/dist/*
+          cp -R web/dist/* internal/webui/dist/
+
+      - name: Install Syft for SBOM generation
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      # GitHub only offers attestations for public repositories on this plan.
+      - name: Attest the released files
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
+
+  verify-release:
+    name: Verify Released Binary
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download release binary & checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/release-verify
+          cd /tmp/release-verify
+          gh release download "${GITHUB_REF_NAME}" -R "${GITHUB_REPOSITORY}" \
+            -p "checksums.txt" \
+            -p "urumi*.tar.gz"
+          sha256sum --ignore-missing -c checksums.txt
+          tar -xzf urumi_*_linux_amd64.tar.gz urumi
+          chmod +x ./urumi
+
+      - name: Verify embedded version & run smoke-local pack test
+        run: |
+          EXPECTED_VER="${GITHUB_REF_NAME#v}"
+          /tmp/release-verify/urumi version --json | jq -e --arg v "${EXPECTED_VER}" '.version == $v'
+          /tmp/release-verify/urumi pack test ./packs/smoke-local --trust
+
+      - name: Test the install script with the published files
+        run: scripts/test-install.sh /tmp/release-verify

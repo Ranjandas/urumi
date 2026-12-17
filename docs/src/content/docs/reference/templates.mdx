@@ -1,0 +1,39 @@
+---
+title: Template values
+description: The values you can put in questions, the Lab Brief and checks with ${{ }}, and where you can use them.
+---
+
+This page is for exam authors. Many fields can include values that are only known once the lab is built, such as a folder name or a web address. Write them as `${{ .outputs.workdir }}`, and Urumi fills them in for each attempt.
+
+## Values
+
+| Value | What it holds |
+| --- | --- |
+| `${{ .outputs.<name> }}` | An output from the lab. List it in the profile's `outputs`. See [Outputs](/urumi/write-exams/lab/#outputs). |
+| `${{ .vars.<NAME> }}` | A value a hook wrote to `URUMI_ENV_FILE`, and in checks, a value loaded with `envFrom`. |
+| `${{ .targets.<id>.host }}` | A target's address, as seen from the lab. |
+| `${{ .targets.<id>.publicHost }}` | A target's address from the person's computer, where it differs. |
+| `${{ .targets.<id>.ports }}`, `.urls`, `.metadata` | Maps of a target's ports, web addresses and driver details. For example `${{ .targets.web.urls.web }}`. |
+| `${{ .targets.<id>.label }}`, `.id` | The target's name and ID. |
+| `${{ .session.id }}` | The attempt's ID. |
+| `${{ .session.profile }}` | The profile in use. |
+| `${{ .session.duration }}` | The time limit. |
+
+Templates use Go's [text/template](https://pkg.go.dev/text/template) language. If a name contains a dash, use `index`: `${{ index .outputs "api-url" }}`.
+
+A template that names a value that doesn't exist is an error, not an empty string. `urumi pack validate` reports any `${{ .outputs.<name> }}` that the default profile doesn't list in `outputs`.
+
+Only `${{` starts a template value. A plain `{{` is left alone, so commands for Docker, Helm, kubectl and Vault Agent work as they are: `docker inspect --format '{{.State.Running}}' web`. To write `${{` itself, such as in a GitHub Actions file, use `${{ "${{" }}`.
+
+If you forget the `$`, `urumi pack validate` points it out.
+
+## Where you can use them
+
+| In | Fields |
+| --- | --- |
+| Questions | the prompt file, `connectionHint`, `hints`, `steps` |
+| The Lab Brief | the `topologyFile` |
+| Checks | `description`, `cmd`, `path`, `url`, `body`, `headers`, `assert`, `workdir`, `host`, `name`, `run`, `sourceFiles` |
+| envFrom | `path`, `cmd` |
+
+They don't work in option text, `answer` fields, `editor.rootPath`, driver `config` or hooks. Hooks and scripts get outputs as environment variables instead, such as `URUMI_OUTPUT_WORKDIR`.

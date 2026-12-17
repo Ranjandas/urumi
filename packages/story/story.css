@@ -1,0 +1,265 @@
+/*
+ * The story behind the name, shown in the app and in the docs. Page colours come from @urumi/tokens. The drawings in
+ * story.html keep their own colours in every theme.
+ */
+.story {
+  container-type: inline-size;
+  color: var(--ink);
+  font-family: 'Funnel Sans', system-ui, sans-serif;
+  font-size: 1.03rem;
+  line-height: 1.6;
+}
+.story *,
+.story *::before {
+  box-sizing: border-box;
+}
+.story h2,
+.story h3 {
+  margin: 0;
+  font-family: 'Funnel Display', 'Funnel Sans', sans-serif;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: inherit;
+}
+.story h2 {
+  font-size: clamp(1.75rem, 5.2cqi, 2.4rem);
+}
+.story p {
+  max-width: 60ch;
+  margin: 0.875rem 0 0;
+}
+.story em {
+  font-style: italic;
+}
+.story .ml {
+  font-family: 'Noto Sans Malayalam', 'Malayalam MN', 'Malayalam Sangam MN', 'Nirmala UI', sans-serif;
+  letter-spacing: 0;
+}
+.story section {
+  margin-top: 4rem;
+}
+.story section > .scene {
+  margin-bottom: 1.6rem;
+}
+
+.story .scene {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: var(--hero);
+  color: var(--onhero);
+}
+.story .scene svg,
+.story .scene canvas {
+  display: block;
+  width: 100%;
+}
+
+.story .hero {
+  padding: 1.9rem 1.75rem 1.4rem;
+}
+.story .word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  color: var(--heroink);
+  font-size: 0.95rem;
+}
+.story .word .ml {
+  color: var(--herobrass);
+  font-size: 1.9rem;
+  line-height: 1.3;
+}
+.story .word strong {
+  color: var(--onhero);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.story h2.lead {
+  max-width: 11ch;
+  margin-top: 0.6rem;
+  font-size: clamp(2.25rem, 7.6cqi, 3.6rem);
+}
+.story .hero p {
+  max-width: 46ch;
+  color: var(--heroink);
+}
+.story .ctl {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.25rem;
+  color: var(--heroink);
+  font-size: 0.875rem;
+}
+.story .ctl input {
+  flex: 1;
+  min-width: 0;
+  height: 1.75rem;
+  accent-color: var(--herobrass);
+}
+
+.story .kerala svg {
+  height: clamp(14.5rem, 46cqi, 23rem);
+}
+
+.story .kalari {
+  padding: 0.9rem 0.5rem 0.5rem;
+  background: #120D12;
+}
+.story .kalari text {
+  font: 500 17px 'Funnel Sans', sans-serif;
+  fill: #E1E7F5;
+}
+
+.story .stairs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: start;
+  margin-top: 1.9rem;
+}
+.story .st {
+  padding: 0.75rem 0.75rem 0.5rem 0.875rem;
+  border-top: 3px solid #C9573A;
+  border-left: 3px solid #C9573A;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.story .st:nth-child(2) {
+  margin-top: 1.9rem;
+}
+.story .st:nth-child(3) {
+  margin-top: 3.8rem;
+  border-color: var(--flagf);
+}
+.story .st:nth-child(4) {
+  margin-top: 5.7rem;
+}
+.story .st h3 {
+  font-size: 1.125rem;
+}
+.story .st p {
+  margin-top: 0.3rem;
+}
+
+.story .swing {
+  background: #0F1426;
+}
+.story .swing canvas {
+  height: 420px;
+  touch-action: pan-y;
+}
+.story .hint {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 1.1rem;
+  color: #E1E7F5;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.story .map {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1.75rem;
+  margin-top: 1.4rem;
+}
+.story .map > div {
+  margin: 0;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--line);
+}
+.story .map strong {
+  display: block;
+  font-family: 'Funnel Display', sans-serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.story .map span {
+  font-size: 0.95rem;
+}
+
+.story .mark {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-top: 1.9rem;
+  padding: 1.6rem 0.875rem 1.25rem;
+  color: var(--heroink);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.story .mark > div {
+  margin: 0;
+}
+.story .mark svg {
+  height: clamp(5.25rem, 20cqi, 8.25rem);
+  margin-bottom: 0.75rem;
+}
+.story .end {
+  margin: 3.5rem 0 0.75rem;
+  font-family: 'Funnel Display', sans-serif;
+  font-size: clamp(1.9rem, 6cqi, 2.75rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.story .flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: story-flame 1.7s ease-in-out infinite alternate;
+}
+@keyframes story-flame {
+  40% {
+    transform: scale(0.9, 1.1);
+  }
+  70% {
+    transform: scale(1.06, 0.94);
+  }
+  100% {
+    transform: scale(0.95, 1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story .flame {
+    animation: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .story section {
+    margin-top: 3rem;
+  }
+  .story .hero {
+    padding: 1.5rem 1.1rem 1rem;
+  }
+  .story [data-scale] {
+    font-size: 22px;
+  }
+  .story .kalari text {
+    font-size: 30px;
+  }
+  .story .stairs {
+    grid-template-columns: 1fr;
+  }
+  .story .st:nth-child(n) {
+    margin-top: 0;
+  }
+  .story .st:nth-child(2) {
+    margin-left: 0.875rem;
+  }
+  .story .st:nth-child(3) {
+    margin-left: 1.75rem;
+  }
+  .story .st:nth-child(4) {
+    margin-left: 2.625rem;
+  }
+  .story .map {
+    gap: 0 1rem;
+  }
+}

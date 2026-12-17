@@ -1,0 +1,74 @@
+apiVersion: urumi.dev/v1
+kind: ExamPack
+metadata:
+  id: web-warmup
+  title: "Web Warm-up"
+  version: "0.1.0"
+  minAppVersion: "1.0.0"
+  unlisted: true
+  summary: "Publish a home page on a web server running in a container."
+settings:
+  duration: "10m"
+  passingScore: 70
+infrastructure:
+  defaultProfile: docker
+  profiles:
+    docker:
+      driver: docker-compose
+      config:
+        file: ./infra/compose.yaml
+        pullPolicy: missing
+      outputs: ["compose_project", "web_port", "web_url"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: web
+          label: "Web server"
+          default: true
+          transport:
+            type: docker-exec
+            service: web
+            port: 8080
+            shell: ["/bin/sh"]
+            workdir: /www
+          capabilities:
+            terminal: true
+            webTab: true
+            editor:
+              enabled: true
+              rootPath: /www
+      hooks:
+        post_start:
+          - name: "Wait for the web server"
+            run: ./hooks/wait-for-web.sh
+            where: host
+            timeout: 30s
+domains:
+  - id: web
+    title: "Web servers"
+questions:
+  - id: q01-home-page
+    type: lab
+    domain: web
+    title: "Publish a home page"
+    weight: 100
+    target: web
+    promptFile: ./prompts/q01-home-page.md
+    grading:
+      checks:
+        - id: file-written
+          description: "/www/index.html contains Hello"
+          weight: 1
+          probe: file
+          path: /www/index.html
+          assert:
+            content:
+              contains: "Hello"
+        - id: page-served
+          description: "The home page says Hello"
+          weight: 2
+          probe: http
+          url: "${{ .outputs.web_url }}"
+          assert:
+            status: 200
+            body:
+              contains: "Hello"

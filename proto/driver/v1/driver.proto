@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package urumi.driver.v1;
+
+option go_package = "github.com/Ranjandas/urumi/pkg/driver/plugin/driverv1;driverv1";
+
+message Empty {}
+
+message JSONPayload {
+  bytes json = 1;
+}
+
+message MetadataResponse {
+  string name = 1;
+  string version = 2;
+  bool builtin = 3;
+  string description = 4;
+  repeated string capabilities = 5;
+}
+
+message ProvisionRequest {
+  bytes session_json = 1;
+  bytes config_json = 2;
+}
+
+message ProvisionEvent {
+  oneof event {
+    string log_line = 1;
+    bytes result_json = 2;
+  }
+}
+
+message LogEvent {
+  string line = 1;
+}
+
+message ExecRequest {
+  bytes target_json = 1;
+  bytes request_json = 2;
+}
+
+message ExecResponse {
+  string stdout = 1;
+  string stderr = 2;
+  int32 exit_code = 3;
+}
+
+message PTYOpen {
+  bytes target_json = 1;
+  bytes options_json = 2;
+}
+
+message PTYResize {
+  uint32 rows = 1;
+  uint32 cols = 2;
+}
+
+message PTYClientFrame {
+  oneof frame {
+    PTYOpen open = 1;
+    bytes stdin = 2;
+    PTYResize resize = 3;
+    bool close = 4;
+  }
+}
+
+message PTYServerFrame {
+  oneof frame {
+    bytes stdout = 1;
+    string exited_error = 2;
+    bool exited = 3;
+  }
+}
+
+message FSPathRequest {
+  bytes target_json = 1;
+  string path = 2;
+}
+
+message FSReadResponse {
+  bytes data = 1;
+}
+
+message FSWriteRequest {
+  bytes target_json = 1;
+  string path = 2;
+  bytes data = 3;
+  uint32 perm = 4;
+}
+
+service DriverService {
+  rpc Metadata(Empty) returns (MetadataResponse);
+  rpc Preflight(JSONPayload) returns (JSONPayload);
+  rpc Provision(ProvisionRequest) returns (stream ProvisionEvent);
+  rpc Status(JSONPayload) returns (JSONPayload);
+  rpc Targets(JSONPayload) returns (JSONPayload);
+  rpc Exec(ExecRequest) returns (ExecResponse);
+  rpc OpenPTY(stream PTYClientFrame) returns (stream PTYServerFrame);
+  rpc FSList(FSPathRequest) returns (JSONPayload);
+  rpc FSStat(FSPathRequest) returns (JSONPayload);
+  rpc FSReadFile(FSPathRequest) returns (FSReadResponse);
+  rpc FSWriteFile(FSWriteRequest) returns (Empty);
+  rpc FSMkdirAll(FSPathRequest) returns (Empty);
+  rpc Teardown(JSONPayload) returns (stream LogEvent);
+  rpc DiscoverOrphans(Empty) returns (JSONPayload);
+}

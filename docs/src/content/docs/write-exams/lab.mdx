@@ -1,0 +1,281 @@
+---
+title: Build the lab
+description: Build the lab with shell scripts, Docker Compose or Terraform, add machines, web tabs and an editor, and run setup hooks.
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+import webYaml from '../../../../examples/web-warmup/exam.yaml?raw';
+import webCompose from '../../../../examples/web-warmup/infra/compose.yaml?raw';
+import webHook from '../../../../examples/web-warmup/hooks/wait-for-web.sh?raw';
+import webSolve from '../../../../examples/web-warmup/solutions/solve-all.sh?raw';
+
+export const webProfile = webYaml.slice(webYaml.indexOf('infrastructure:'), webYaml.indexOf('\ndomains:'));
+
+This page is for exam authors. It explains how to describe the lab in `exam.yaml`: the driver that builds it, the machines in it, and anything that must happen before the clock starts. Read [How exam packs work](/urumi/write-exams/how-packs-work/#where-the-lab-runs) first to choose a driver.
+
+## Profiles and targets
+
+The lab goes under `infrastructure`. Each profile names a `driver`, its `config`, and its `targets`: the machines people work on.
+
+```yaml
+infrastructure:
+  defaultProfile: local
+  profiles:
+    local:
+      driver: exec
+      config: { ... }           # depends on the driver
+      outputs: ["workdir"]      # values the lab produces
+      topologyFile: ./INFRA.md  # the Lab Brief
+      targets:
+        - id: shell
+          label: "Your shell"
+          default: true
+          transport:
+            type: local-pty
+          capabilities:
+            terminal: true
+```
+
+### How Urumi reaches a target
+
+| `transport.type` | Used with | Fields |
+| --- | --- | --- |
+| `local-pty` | `exec`, `terraform` | `shell` (default `/bin/sh`), `workdir` |
+| `docker-exec` | `docker-compose` | `service` (default: the target's `id`), `shell`, `workdir`, `port`, `path` |
+| `ssh` | `terraform` | `host`, `user` (default `root`), `port` (default 22), `shell`, `workdir` |
+| `http-proxy` | `docker-compose` | `service`, `port`, `path`. For a web interface with no terminal. |
+
+### What people can do on a target
+
+| `capabilities` | What it adds |
+| --- | --- |
+| `terminal: true` | Terminals on this target. Opt-in (`false` if omitted). At least one target in a profile must set `terminal: true`, unless every target uses `transport.type: http-proxy`. |
+| `webTab: true` | **Open web tab** in the Environment panel, for targets with a web address. |
+| `editor.enabled: true` | The file tree and editor. `editor.rootPath` is the folder it shows. |
+
+Set `default: true` on one target to choose which machine opens first in the terminal and editor. Without `default: true`, Urumi opens the first declared target that supports each capability.
+
+<Aside type="caution" title="Set rootPath carefully">
+`editor.rootPath` supports template values such as `${{ .session.workspace }}`, `${{ .vars.WORKSPACE }}`, or `${{ .outputs.workdir }}`, rendered after provisioning. If you leave it out, the editor shows the whole file system of the target. For an `exec` lab, that is the person's own computer, so `urumi pack validate` warns about it. Always scope `rootPath` to the session workspace (for example `${{ .vars.WORKSPACE }}`).
+</Aside>
+
+## Outputs
+
+Outputs are values the lab produces, such as a folder, a port or a password. Questions, the Lab Brief and checks use them as `${{ .outputs.name }}`, and scripts get them as environment variables such as `URUMI_OUTPUT_NAME`.
+
+List every output you use in the profile's `outputs`. `pack validate` checks templates against every profile's declared outputs.
+
+## Shell scripts: exec
+
+The `exec` driver runs your scripts on the person's computer. It is the quickest way to build a lab, and it needs nothing installed. [Write your first exam pack](/urumi/write-exams/first-pack/) uses it.
+
+```yaml
+driver: exec
+config:
+  up: ./infra/up.sh            # required: build the lab
+  targets: ./infra/targets.sh  # print the targets and outputs as JSON
+  status: ./infra/status.sh    # optional
+  down: ./infra/down.sh        # remove the lab
+```
+
+- A value that starts with `./` runs that file from the pack folder. Anything else runs as a shell command.
+- Scripts get `URUMI_SESSION_ID`, `URUMI_PACK_ID` and `URUMI_PACK_DIR`. Use the session ID in every folder or name you create, so that two attempts never clash.
+- `targets.sh` prints JSON with `outputs`, and can add `targets` with a `host`, `ports`, `urls` and `metadata` for each target ID:
+
+  ```json
+  {
+    "outputs": { "workdir": "/tmp/shell-warmup-sess-123" },
+    "targets": { "shell": { "host": "127.0.0.1" } }
+  }
+  ```
+
+<Aside type="caution">
+Everything in an exec lab runs as the person, with their files and credentials, and nothing automatically kills background processes your scripts spawn. Make `down.sh` remove everything `up.sh` made so submit and `urumi cleanup` can clean up unfinished sessions reliably, and say in your Lab Brief how to clean up by hand if that fails.
+</Aside>
+
+### Environment isolation, session folders and `vars`
+
+Local labs run on the host without containers, so Urumi lets each profile isolate the session environment, assign per-session folders, and share prompts across profiles:
+
+```yaml
+infrastructure:
+  profiles:
+    docker:
+      driver: docker-compose
+      vars:
+        WORKSPACE: /workspace
+    local:
+      driver: exec
+      vars:
+        WORKSPACE: "${{ .session.workspace }}"
+      env:
+        inherit: allowlist          # all (default) | allowlist
+        allow: ["PATH", "LANG", "TERM", "TMPDIR"]
+        set:
+          HOME: "${{ .session.home }}"
+          AWS_ENDPOINT_URL: "http://127.0.0.1:${{ .outputs.api_port }}"
+      targets:
+        - id: workstation
+          label: "Local Workstation"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/sh"]
+            workdir: "${{ .vars.WORKSPACE }}"
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: "${{ .vars.WORKSPACE }}"
+```
+
+- **Per-session folders**: `${{ .session.workspace }}` (`<StateDir>/workspace`) and `${{ .session.home }}` (`<StateDir>/home`) are created with mode `0700` before `pre_start` and exported to scripts and hooks as `URUMI_SESSION_WORKSPACE` and `URUMI_SESSION_HOME`. They are deleted after a successful teardown, and kept when teardown fails, during keep-alive practice sessions, or under `pack test --keep-on-fail`.
+- **`vars`**: Static per-profile values available as `${{ .vars.NAME }}` and exported to hooks and `solve-all.sh` (hooks can override via `$URUMI_ENV_FILE`). Sharing `${{ .vars.WORKSPACE }}` lets the same prompts and checks work identically under `docker` and `local`.
+- **`env`**: Set `inherit: allowlist` to strip the user's host environment down to `allow`, set `HOME: "${{ .session.home }}"` so host dotfiles (`~/.aws/credentials`, `~/.terraformrc`) aren't loaded, and set lab endpoints in `set`. Urumi warns in `pack validate` if `allowlist` omits `PATH`.
+- **Two-pass rendering**: Values depending only on `.session` and `.vars` are rendered in Pass 1 (before `pre_start`, `up`, and `targets`); values referencing `.outputs` or `.targets` remain unset during Pass 1 (never empty strings) and are rendered in Pass 2 before `post_start`, terminals, checks, `solve-all.sh`, `pre_stop`, `down`, and `post_stop`. Target `workdir`, `shell[]`, and `editor.rootPath` are rendered in Pass 2 and saved in session topology.
+- **Compose and Terraform**: the allowlist also covers the variables these tools see, so `${NAME}` in a Compose file is empty unless you allow or set `NAME`. The settings they need to run, such as `PATH`, `DOCKER_*` and proxies, always pass through.
+- **Not a sandbox**: an allowlist hides variables, not files. Commands still run as the person and can read their files.
+- **Precedence** (lowest to highest): inherited/allowlisted host variables, `env.set`, hook variables (`$URUMI_ENV_FILE`), `envFrom` during grading, `URUMI_*`.
+
+<Aside type="caution" title="This is not a sandbox">
+A local lab still runs as the user and can read any file the user can. `env` allowlists and per-session folders prevent accidents such as leaking personal cloud credentials or colliding across concurrent sessions—they do not contain an untrusted pack.
+</Aside>
+
+### Supervised local processes
+
+If a local lab needs a background service (such as `gopherstack`, a mock API server, or a local database binary), declare it under `processes` instead of spawning background daemons from `infra/up.sh`:
+
+```yaml
+infrastructure:
+  profiles:
+    local:
+      driver: exec
+      env:
+        inherit: allowlist
+        allow: ["PATH", "LANG", "TERM", "TMPDIR"]
+        set:
+          HOME: "${{ .session.home }}"
+          AWS_ENDPOINT_URL: "http://127.0.0.1:${{ .outputs.gopherstack_http_port }}"
+      processes:
+        - name: gopherstack
+          command: ["gopherstack", "--port", "${{ .ports.http }}"]
+          ports: ["http"]
+          workdir: "${{ .session.workspace }}"
+          target: dashboard
+          port: http
+          healthcheck:
+            http: "http://127.0.0.1:${{ .ports.http }}/_gopherstack/health"
+            interval: "500ms"
+            timeout: "30s"
+          stop:
+            signal: TERM
+            timeout: "10s"
+```
+
+- **Lifecycle order**: `pre_start` hooks → `processes` (started sequentially, each waiting for its `healthcheck`, or a 1-second stay-alive check if omitted) → `up.sh` (`Provision`) → `post_start` hooks. Teardown runs in reverse order: `pre_stop` → `down.sh` → `processes` (stopped in reverse start order via `stop.signal`, then `SIGKILL` after `stop.timeout`) → `post_stop`.
+- **Dynamic loopback ports & web tabs**: For each item in `ports`, Urumi allocates an unused `127.0.0.1` port (`${{ .ports.<name> }}` inside that process entry, and `${{ .outputs.<process>_<port>_port }}` plus `URUMI_OUTPUT_<PROCESS>_<PORT>_PORT` everywhere else). Set `target` and `port` on a process to populate an `http-proxy` target's URL automatically without making `transport.port` a template.
+- **Process supervision & crash handling**: Each session runs under `urumi internal-supervise` in its own session and per-process group, watching its control pipe so all child process trees still stop cleanly even after `SIGKILL` (`kill -9`) or terminal window close. If a lab binary exits mid-attempt, Urumi records the exit in SQLite (`session_processes`) and shows a workbench warning without restarting it automatically so in-memory lab state is never silently reset. Logs go to `<StateDir>/logs/<name>.log` (capped at 10 MB per process) and stream to **Building the Lab**.
+- **Foreground requirement & kept labs**: Keep every command in `processes` in the foreground without daemonizing (or use `["sh", "-c", "..."]` if a shell is needed). Processes normally stop when Urumi exits. If the candidate keeps the lab after a practice run, or you use `--keep-on-fail`, Urumi detaches them instead, so they go on running. **Stop lab** or `urumi cleanup --include-kept` stops a kept lab's processes; `urumi cleanup` stops those left by `--keep-on-fail`.
+- **Windows**: Supervised `processes` run on Windows too. Urumi asks them to stop with Ctrl+Break, which most runtimes report as an interrupt, and ends them after `stop.timeout`. Stopping a kept lab after Urumi has restarted ends them at once. Pack scripts need `sh` on `PATH`, such as the one from Git for Windows. A `local-pty` shell given as a Unix path, such as `/bin/sh`, is looked up by name on `PATH`.
+
+## Containers: docker-compose
+
+The `docker-compose` driver starts your Compose file with `docker compose up -d`, and removes the containers and their volumes at the end. The person needs Docker with Compose v2.
+
+Here is a complete lab from the **Web Warm-up** example in [`docs/examples/web-warmup`](https://github.com/Ranjandas/urumi/tree/main/docs/examples/web-warmup). It runs a small web server, and the task is to give it a home page.
+
+<Code code={webCompose} lang="yaml" title="web-warmup/infra/compose.yaml" />
+
+<Code code={webProfile} lang="yaml" title="web-warmup/exam.yaml (part)" />
+
+| `config` | What it does |
+| --- | --- |
+| `file` | The Compose file. Required. |
+| `build` | `true` to build images first. |
+| `pullPolicy` | Passed to `docker compose up --pull`, such as `missing` or `always`. |
+
+How the parts fit:
+
+- Each attempt is a Compose project called `urumi-` and the session ID. The output `compose_project` holds the name.
+- Urumi labels the project's containers, networks and volumes, and removes them after the attempt together with any images built for it.
+- A target's host is its service name.
+- If a target sets `transport.port`, and the Compose file publishes that port, Urumi adds the outputs `<id>_port` and `<id>_url`, here `web_port` and `web_url`. Use them for `http` checks and web tabs, because those run from the person's computer, not inside Docker. Publish to `127.0.0.1` with no fixed host port, as above, so attempts never clash.
+- `docker compose up -d` doesn't wait for your services to be ready. Use a `post_start` hook that waits, like this one:
+
+<Code code={webHook} lang="sh" title="web-warmup/hooks/wait-for-web.sh" />
+
+The solution script works from outside the container:
+
+<Code code={webSolve} lang="sh" title="web-warmup/solutions/solve-all.sh" />
+
+Don't mount the pack folder into a container, and don't copy `exam.yaml`, `graders/` or `solutions/` into an image. Checks reach into containers through the driver, so they don't need the files there.
+
+## Cloud and other resources: terraform
+
+The `terraform` driver uses OpenTofu if `tofu` is installed, otherwise Terraform. For each attempt, Urumi copies the folder to a working folder of its own and runs `init`, `apply` and `output`. At the end it runs `destroy`.
+
+```yaml
+driver: terraform
+config:
+  dir: ./infra          # the default
+  binary: tofu          # optional: the program to use
+outputMapping:
+  targets.server.host: server_ip
+  targets.server.user: ssh_user
+  targets.server.sshPrivateKey: ssh_private_key
+```
+
+- Every Terraform output becomes an Urumi output.
+- `outputMapping` sets a target's `host`, `publicHost`, `user`, `sshPrivateKey` or `sshHostKey` from an output. You can also return an output called `urumi_targets`, a map from target ID to `host`, `publicHost`, `user`, `port` and `sshHostKey`.
+- Urumi remembers each target's SSH host key on the first connection. If your Terraform creates the key, map its public half (`ssh-ed25519 AAAA...`) to `sshHostKey`, and the first connection is checked too. If the key changes later, for example because a task rebuilds the machine, the terminal and editor stop and ask the person whether to trust the new one.
+- Urumi passes no variables. Terraform reads the person's own environment, such as `TF_VAR_` variables and cloud credentials. With `env.inherit: allowlist` it gets only the variables you allow or set, so list the credentials it needs. Workspaces (`TF_WORKSPACE`) and extra arguments (`TF_CLI_ARGS`) never apply.
+- Urumi remembers which program built a lab and removes the lab with the same one.
+
+Cloud labs cost money and use the person's own account. Say so with `settings.preflight.costWarning`, and list the credentials needed in `settings.preflight.envVars`, so the exam page shows a machine check for each.
+
+## Hooks
+
+Hooks run commands at four points: `pre_start` before the lab is built, `post_start` after it is built, `pre_stop` before it is removed and `post_stop` after.
+
+```yaml
+hooks:
+  post_start:
+    - name: "Load sample data"
+      run: ./hooks/load-data.sh
+      where: host        # host (default) or target
+      timeout: 60s       # the default
+      retries: 2
+      continueOnError: false
+```
+
+- A host hook runs on the person's computer. It gets `URUMI_PHASE`, `URUMI_SESSION_ID`, `URUMI_PACK_DIR` and every output as `URUMI_OUTPUT_<NAME>`.
+- A host hook can write `KEY=VALUE` lines to the file named in `URUMI_ENV_FILE`. They become template values, `${{ .vars.KEY }}`.
+- A host hook can write JSON or `KEY=VALUE` lines to the file named in `URUMI_OUTPUT_FILE`. They become outputs. List them in `outputs`.
+- A target hook (`where: target`, with `target`) runs inside the lab, with the same environment variables.
+
+## The Lab Brief
+
+`topologyFile` names a Markdown file that appears in the **Lab Brief** tab and the Environment panel. Describe the machines, where to work and anything people need to know. It can use template values. Keep the Markdown simple, as for [questions](/urumi/write-exams/questions/#the-question-text).
+
+## Machine checks
+
+The exam page checks the person's computer before they can start. Each driver checks what it needs: Docker and Compose for `docker-compose`, OpenTofu or Terraform for `terraform`, and the scripts for `exec`. Add what else your lab needs under `settings.preflight`:
+
+```yaml
+settings:
+  preflight:
+    binaries:
+      - name: kubectl
+        minVersion: "1.30"
+        versionArgs: ["version", "--client"]   # default: ["--version"]
+      - name: jq
+        required: false                        # warn, but don't block
+    envVars: ["AWS_PROFILE"]
+    resources:
+      minMemoryMB: 4096
+      minDiskMB: 2048
+```
+
+- A missing program, a program older than `minVersion`, or a missing variable blocks the exam. Set `required: false` on a program to show a warning instead. If Urumi can't read a program's version, it shows a warning.
+- `versionArgs` only accepts words that ask for a version, because Urumi runs these checks before the person decides to start.
+- `resources` only show warnings. Memory is the computer's total memory, or Docker's limit for `docker-compose` profiles. Disk space is what is free where Urumi keeps its sessions.

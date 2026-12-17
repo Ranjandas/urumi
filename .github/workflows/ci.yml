@@ -1,0 +1,174 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # The release workflow runs all of these jobs before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Docker Hub can refuse the login that comes with the runner, which fails
+      # every pull. The tests only need public images, so pull without a login.
+      - name: Use Docker Hub without a login
+        run: docker logout
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Build
+        run: |
+          go build -o ./bin/urumi ./cmd/urumi
+          go build -o ./bin/urumi-driver-kind ./cmd/urumi-driver-kind
+      - name: Validate smoke & dogfooding exam packs
+        run: |
+          ./bin/urumi pack validate ./packs/smoke-local
+          ./bin/urumi pack validate ./packs/linux-ops-mini
+          ./bin/urumi pack validate ./packs/kubernetes-ops-mini
+          ./bin/urumi pack validate ./skills/urumi-exam-author/references/starter-pack
+          ./bin/urumi pack validate ./docs/examples/shell-warmup
+          ./bin/urumi pack validate ./docs/examples/web-warmup
+      - name: Test smoke & starter exam packs end-to-end
+        run: |
+          ./bin/urumi pack test ./packs/smoke-local --trust --profile exec
+          ./bin/urumi pack test ./packs/smoke-local --trust --profile docker
+          ./bin/urumi pack test ./skills/urumi-exam-author/references/starter-pack --trust
+      - name: Test the example packs used in the docs
+        run: |
+          ./bin/urumi pack test ./docs/examples/shell-warmup --trust
+          ./bin/urumi pack test ./docs/examples/web-warmup --trust
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.11
+          tofu_wrapper: false
+      - name: Test the terraform driver with a real OpenTofu
+        run: ./bin/urumi pack test ./internal/packtest/testdata/tofu-ssh --trust
+      - name: Test the Linux exam end-to-end
+        run: ./bin/urumi pack test ./packs/linux-ops-mini --trust
+      - name: Test the Kubernetes exam end-to-end
+        run: ./bin/urumi pack test ./packs/kubernetes-ops-mini --trust
+
+  vulnerabilities:
+    name: Known Vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check the code that Urumi calls
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  supervisor-macos:
+    name: Supervisor & Lifecycle Tests (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Vet
+        run: go vet ./...
+      - name: Test supervisor & lifecycle
+        run: go test -race -v ./internal/supervisor/... ./internal/store/... ./internal/engine/... ./internal/pack/... ./internal/packtest/... ./internal/server/...
+
+  supervisor-windows:
+    name: Supervisor & Terminal Tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./internal/supervisor/... ./internal/runcmd ./internal/winjob ./internal/driver ./internal/terminal ./pkg/driver/...
+      - name: Test supervisor & terminals
+        run: go test -v ./internal/supervisor/... ./internal/runcmd ./internal/terminal ./pkg/driver
+
+  trial-release:
+    name: Trial Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build the release files without publishing them
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish,sbom
+        env:
+          HOMEBREW_TAP_TOKEN: ""
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial-release
+          path: |
+            dist/urumi*.tar.gz
+            dist/checksums.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  install-script:
+    name: Install Script (${{ matrix.os }})
+    needs: trial-release
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trial-release
+          path: ${{ runner.temp }}/release
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: shellcheck --severity=warning docs/public/install.sh scripts/test-install.sh
+      - name: Test
+        run: scripts/test-install.sh "$RUNNER_TEMP/release"
+
+  web:
+    name: Frontend Typecheck & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check the third-party notices
+        run: go run ./scripts/notices -check
+      - name: Typecheck
+        run: pnpm -r typecheck
+      - name: Test
+        run: pnpm --filter web test
+      - name: Build
+        run: pnpm -r build

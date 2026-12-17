@@ -1,0 +1,248 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/store"
+)
+
+const keptLabExamYAML = `apiVersion: urumi.dev/v1
+kind: ExamPack
+metadata:
+  id: kept-lab
+  title: Kept lab
+  version: "1.0.0"
+settings:
+  duration: "5m"
+  passingScore: 70
+infrastructure:
+  defaultProfile: local
+  profiles:
+    local:
+      driver: exec
+      config:
+        up: "./up.sh"
+        down: "./down.sh"
+      targets:
+        - id: host
+          label: Host
+          default: true
+          transport:
+            type: local-pty
+      hooks:
+        post_stop:
+          - name: Record stop
+            run: "./stop.sh"
+            where: host
+domains:
+  - id: d1
+    title: Domain
+questions:
+  - id: q1
+    title: Q1
+    type: single_choice
+    domain: d1
+    weight: 1
+    promptFile: ./q1.md
+    options:
+      - id: a
+        text: A
+      - id: b
+        text: B
+    correct: [a]
+`
+
+func TestCleanupLeavesKeptLabsUnlessIncluded(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	// cleanup searches the whole machine for Docker labs. Hide Docker so that this test can never
+	// find, let alone remove, a real one.
+	t.Setenv("PATH", filepath.Join(tmp, "no-programs"))
+	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(tmp, "no-docker.sock"))
+	dbPath := filepath.Join(tmp, "urumi.db")
+	marks := filepath.Join(tmp, "marks")
+	if err := os.MkdirAll(marks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// A minimal exec pack whose down script and stop hook each record that they ran.
+	packDir := filepath.Join(tmp, "pack")
+	writeFile := func(rel, content string) {
+		t.Helper()
+		p := filepath.Join(packDir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("down.sh", "#!/bin/sh\n: > \""+marks+"/down-$URUMI_SESSION_ID\"\n")
+	writeFile("stop.sh", "#!/bin/sh\n: > \""+marks+"/hook-$URUMI_SESSION_ID\"\n")
+	writeFile("up.sh", "#!/bin/sh\n:\n")
+	writeFile("q1.md", "Pick A.\n")
+	writeFile("exam.yaml", keptLabExamYAML)
+
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for id, state := range map[string]engine.SessionState{"crashed": engine.StateActive, "kept": engine.StateKept} {
+		if err := st.CreateSession(ctx, &store.SessionRecord{
+			ID: id, PackID: "kept-lab", PackVersion: "1.0.0", PackDir: packDir,
+			Profile: "local", Driver: "exec", Mode: "practice", State: string(state),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := newCleanupCmd()
+		var out, errOut bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&errOut)
+		cmd.SetArgs(append(args, "--db", dbPath))
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("cleanup %v: %v\n%s%s", args, err, out.String(), errOut.String())
+		}
+		return out.String()
+	}
+	wantState := func(id string, want engine.SessionState) {
+		t.Helper()
+		rec, err := st.GetSession(ctx, id)
+		if err != nil || rec.State != string(want) {
+			t.Fatalf("session %s: want state %s, got %+v err=%v", id, want, rec, err)
+		}
+	}
+	ran := func(name string) bool {
+		_, err := os.Stat(filepath.Join(marks, name))
+		return err == nil
+	}
+
+	out := run("--dry-run")
+	strandedPart, keptPart, ok := strings.Cut(out, "Leaving 1 lab(s) you chose to keep")
+	if !ok || !strings.Contains(strandedPart, "- crashed ") || strings.Contains(strandedPart, "- kept ") || !strings.Contains(keptPart, "- kept ") {
+		t.Fatalf("expected kept lab in its own section, got:\n%s", out)
+	}
+
+	run("--yes")
+	wantState("crashed", engine.StateCompleted)
+	wantState("kept", engine.StateKept)
+	if ran("down-kept") || ran("hook-kept") {
+		t.Fatal("cleanup --yes tore down a kept lab")
+	}
+
+	var got struct {
+		Labs     []engine.StrandedLab `json:"labs"`
+		KeptLabs []engine.StrandedLab `json:"keptLabs"`
+	}
+	if err := json.Unmarshal([]byte(run("--dry-run", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Labs) != 0 || len(got.KeptLabs) != 1 || got.KeptLabs[0].SessionID != "kept" {
+		t.Fatalf("unexpected JSON: %+v", got)
+	}
+
+	run("--yes", "--include-kept")
+	wantState("kept", engine.StateCompleted)
+	if !ran("down-kept") || !ran("hook-kept") {
+		t.Fatal("expected the down script and stop hook to run for the kept lab")
+	}
+}
+
+func TestCleanupLeavesRunningExams(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("PATH", filepath.Join(tmp, "no-programs"))
+	t.Setenv("DOCKER_HOST", "unix://"+filepath.Join(tmp, "no-docker.sock"))
+	dbPath := filepath.Join(tmp, "urumi.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	packDir := filepath.Join(tmp, "pack")
+	for rel, content := range map[string]string{
+		"down.sh":   "#!/bin/sh\nexit 0\n",
+		"stop.sh":   "#!/bin/sh\nexit 0\n",
+		"up.sh":     "#!/bin/sh\nexit 0\n",
+		"q1.md":     "Pick A.\n",
+		"exam.yaml": keptLabExamYAML,
+	} {
+		p := filepath.Join(packDir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	pid, start := engine.CurrentOwner()
+	if pid == 0 {
+		t.Fatal("no owner identity for this process")
+	}
+	for id, owner := range map[string]struct {
+		pid   int
+		start string
+	}{
+		"live":   {pid, start},
+		"reused": {pid, "another start time"},
+		"dead":   {1 << 30, start},
+		"old":    {},
+	} {
+		if err := st.CreateSession(ctx, &store.SessionRecord{
+			ID: id, PackID: "kept-lab", PackVersion: "1.0.0", PackDir: packDir, Profile: "local", Driver: "exec", Mode: "exam",
+			State: string(engine.StateActive), OwnerPID: owner.pid, OwnerStartTime: owner.start,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := newCleanupCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs(append(args, "--db", dbPath))
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("cleanup %v: %v\n%s", args, err, out.String())
+		}
+		return out.String()
+	}
+	state := func(id string) string {
+		t.Helper()
+		rec, err := st.GetSession(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.State
+	}
+
+	out := run("--yes")
+	if state("live") != string(engine.StateActive) || !strings.Contains(out, fmt.Sprintf("live (driver=exec, state=active, used by process %d)", pid)) {
+		t.Errorf("live exam is %q, output:\n%s", state("live"), out)
+	}
+	for _, id := range []string{"reused", "dead", "old"} {
+		if got := state(id); got != string(engine.StateCompleted) {
+			t.Errorf("session %s is %q, want it cleaned", id, got)
+		}
+	}
+	run("--yes", "--force")
+	if got := state("live"); got != string(engine.StateCompleted) {
+		t.Errorf("after --force the exam is %q", got)
+	}
+}

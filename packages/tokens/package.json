@@ -1,0 +1,21 @@
+{
+  "name": "@urumi/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./css": "./index.css",
+    "./tokens.css": "./tokens.css",
+    "./fonts.css": "./fonts.css",
+    "./tailwind.css": "./tailwind.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "echo '@urumi/tokens ready'"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

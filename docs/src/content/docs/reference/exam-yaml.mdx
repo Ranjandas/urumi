@@ -1,0 +1,236 @@
+---
+title: exam.yaml reference
+description: Every field in an exam pack's exam.yaml, what it does and whether it is required.
+---
+
+This page is for exam authors who need the details of a field. It lists every field in the `urumi.dev/v1` format. To learn how the parts fit together, start with [How exam packs work](/urumi/write-exams/how-packs-work/).
+
+Fields marked **Required** must be set. A duration is written like `90m`, `1h30m` or `45s`. A path is relative to the pack folder and starts with `./`. The format is also published as a JSON schema in the repository at [`pkg/schema/exam.v1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/exam.v1.schema.json).
+
+## Top level
+
+{/* schema: root */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `apiVersion` | text | **Required.** Always `urumi.dev/v1`. |
+| `kind` | text | **Required.** Always `ExamPack`. |
+| `infrastructure.defaultProfile` | text | **Required.** The profile used unless the person picks another. |
+| `infrastructure.profiles` | map of [profiles](#profiles) | **Required.** The ways to build the lab, by name. |
+| `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for every check in the exam. |
+| `questions` | list of [questions](#questions) | **Required.** At least one. |
+| `domains[].id` | ID | **Required.** A topic's ID. At least one topic. |
+| `domains[].title` | text | **Required.** The topic's name in the score report. |
+
+An ID uses lower case letters, numbers and dashes, and starts with a letter or number.
+
+## metadata
+
+{/* schema: root */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `metadata.id` | ID | **Required.** The pack's ID. Must be unique in a library. |
+| `metadata.title` | text | **Required.** The name shown in the library. |
+| `metadata.version` | text | **Required.** The pack's version, such as `1.2.0`. |
+| `metadata.minAppVersion` | text | The oldest Urumi version that can run the pack, such as `1.0.0`. |
+| `metadata.track` | text | A label shown on the pack, such as `Linux` or `Terraform`. |
+| `metadata.difficulty` | text | `foundational`, `intermediate` or `advanced`. |
+| `metadata.authors[].name` | text | **Required** for each author. |
+| `metadata.authors[].url` | text | A link for the author. |
+| `metadata.unlisted` | true or false | Leaves the pack out when Urumi lists the exams in a repository or folder. People can still add it by its folder. |
+| `metadata.license` | text | The pack's licence, such as `CC-BY-4.0`. |
+| `metadata.tags` | list of text | Words to describe the pack. |
+| `metadata.summary` | text | One or two sentences shown on the exam page. |
+| `metadata.rules` | list of text | Shown under **Rules** on the exam page. |
+| `metadata.references[].title` | text | **Required** for each reference. A link shown under **Rules**. |
+| `metadata.references[].url` | text | **Required** for each reference. |
+
+## settings
+
+{/* schema: root */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `settings.duration` | duration | **Required.** The time limit. |
+| `settings.passingScore` | number | **Required.** The pass mark, as a percentage. |
+| `settings.modes.exam.enabled` | true or false | Allow exam mode. Default `true`. |
+| `settings.modes.exam.allowPause` | true or false | Allow breaks in exam mode. Default `false`. |
+| `settings.modes.exam.maxBreaks` | number | How many breaks are allowed. |
+| `settings.modes.exam.maxBreakDuration` | duration | How long each break can last. |
+| `settings.modes.practice.enabled` | true or false | Allow practice mode. Default `true`. |
+| `settings.modes.practice.allowLiveCheck` | true or false | Show **Run check** in practice mode. Default `true`. |
+| `settings.modes.practice.allowHints` | true or false | Show hints in practice mode. Default `true`. |
+| `settings.modes.practice.allowKeepAliveOnFinish` | true or false | Offer to keep the lab running after a practice run. Default `true`. |
+| `settings.preflight.envVars` | list of text | Environment variables that must be set where Urumi was started. A missing one blocks the exam. |
+| `settings.preflight.costWarning` | text | A warning that the lab may cost money, shown on the exam page. |
+| `settings.preflight.binaries[].name` | text | A program the lab needs on the person's `PATH`. |
+| `settings.preflight.binaries[].minVersion` | text | The oldest version that works, such as `1.10` or `1.10.5`. |
+| `settings.preflight.binaries[].versionArgs` | list of text | How to ask the program for its version. Default `["--version"]`. Only `version`, `-version`, `--version`, `-v`, `-V`, `--client` and `--short` are allowed. |
+| `settings.preflight.binaries[].required` | true or false | Whether a missing or older program blocks the exam. With `false` it only shows a warning. Default `true`. |
+| `settings.preflight.resources.minMemoryMB` | number | Memory the lab needs, in MB. Less shows a warning. |
+| `settings.preflight.resources.minDiskMB` | number | Free disk space the lab needs, in MB. Less shows a warning. |
+
+## Profiles
+
+Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-exams/lab/).
+
+{/* schema: profile */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `driver` | text | **Required.** `exec`, `docker-compose`, `terraform` or the name of a plugin driver. |
+| `config` | map | Settings for the driver. See [Drivers](/urumi/extend/drivers/). |
+| `vars` | map | Static profile variables available as `${{ .vars.NAME }}` and exported to hooks and `solve-all.sh`. Hook `$URUMI_ENV_FILE` overrides win. |
+| `env.inherit` | text | Environment inheritance for local processes: `all` (default) or `allowlist`. `allowlist` starts empty and copies only `env.allow`. |
+| `env.allow` | list of text | Host variable names copied when `env.inherit` is `allowlist` (commonly includes `PATH`, `LANG`, `TERM`, `TMPDIR`). |
+| `env.set` | map | Variables added to local processes, terminals, hooks, checks, and `solve-all.sh`. Values may be templates (`${{ .session.home }}`, `${{ .outputs.NAME }}`). |
+| `processes` | list of [processes](#processes) | Foreground local lab processes started and supervised by Urumi. |
+| `outputs` | list of text | The outputs that templates may use. |
+| `outputMapping` | map | For `terraform`: set target fields from outputs, such as `targets.server.host: server_ip`. |
+| `topologyFile` | path | The Markdown file shown as the Lab Brief. |
+| `targets` | list of [targets](#targets) | **Required.** At least one. |
+| `hooks.pre_start` | list of [hooks](#hooks) | Run before the lab is built. |
+| `hooks.post_start` | list of [hooks](#hooks) | Run after the lab is built. |
+| `hooks.pre_stop` | list of [hooks](#hooks) | Run before the lab is removed. |
+| `hooks.post_stop` | list of [hooks](#hooks) | Run after the lab is removed. |
+
+## Targets
+
+{/* schema: target */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `id` | ID | **Required.** Questions and checks use it. |
+| `label` | text | **Required.** The name shown in the workbench. |
+| `default` | true or false | Marks the main target opened first in the terminal and editor. At most one per profile. |
+| `transport.type` | text | **Required.** `local-pty`, `docker-exec`, `ssh` or `http-proxy`. |
+| `transport.service` | text | For `docker-exec` and `http-proxy`: the Compose service. Default: the target's `id`. |
+| `transport.host` | text | For `ssh`: the address, if the driver doesn't provide one. |
+| `transport.user` | text | For `ssh`: the user. Default `root`. |
+| `transport.port` | number | For `ssh`: the SSH port, default 22. For Compose targets: the web port inside the container. |
+| `transport.path` | text | For web targets: the path to open, default `/`. |
+| `transport.shell` | list of text | The shell for terminals. Default `/bin/sh`. Entries support templates such as `${{ .vars.NAME }}`. |
+| `transport.workdir` | text | The folder terminals start in. Supports templates (`${{ .session.workspace }}`, `${{ .vars.NAME }}`, `${{ .outputs.NAME }}`). |
+| `capabilities.terminal` | true or false | Allow terminals. Opt-in (default `false`); at least one target in a profile must set `true` unless all targets are `http-proxy`. |
+| `capabilities.webTab` | true or false | Allow **Open web tab**. |
+| `capabilities.editor.enabled` | true or false | Show the file tree and editor. |
+| `capabilities.editor.rootPath` | text | The folder the editor shows. Supports templates (`${{ .session.workspace }}`, `${{ .vars.NAME }}`, `${{ .outputs.NAME }}`). It can't point into `graders/` or `solutions/`. |
+
+## Processes
+
+Supervised local lab processes under `infrastructure.profiles.<name>.processes`. Supported on macOS and Linux.
+
+{/* schema: process */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `name` | ID | **Required.** Unique process name in the profile (`[a-zA-Z0-9_-]`, excluding `__supervisor__`). Logs go to `<StateDir>/logs/<name>.log`. |
+| `command` | list of text | **Required.** Command and arguments executed directly without a shell. Supports `${{ .ports.<name> }}`, `${{ .session.* }}`, `${{ .vars.* }}`, and `${{ .outputs.* }}`. |
+| `ports` | list of ID | Port names allocated on `127.0.0.1` for this process. Exposed inside `command`/`env`/`healthcheck` as `${{ .ports.<name> }}` and everywhere else as `<process>_<port>_port`. |
+| `workdir` | text | Working folder for the process. Defaults to `${{ .session.workspace }}`. Supports templates. |
+| `env` | map | Additional environment variables merged on top of the profile's `env` policy for this process. Values are templates. |
+| `target` | ID | Optional target ID whose `ports` and `urls.web` / `urls.<port>` Urumi fills automatically from this process's allocated port. |
+| `port` | ID | Port name in `ports` to bind onto `target`. Required when `target` is set unless `ports` has exactly one item. |
+| `healthcheck.http` | text | URL polled until an HTTP `2xx` or `3xx` response is received. Supports `${{ .ports.<name> }}`. |
+| `healthcheck.tcp` | ID | Named port in `ports` polled with TCP connects on `127.0.0.1`. |
+| `healthcheck.command` | list of text | Readiness check command run with the process's isolated environment until exit code `0`. |
+| `healthcheck.interval` | duration | Delay between readiness probes. Default `500ms`. |
+| `healthcheck.timeout` | duration | Maximum wait for readiness before failing provisioning. Default `30s`. |
+| `stop.signal` | text | Graceful stop signal sent to the process group: `TERM` (default), `INT`, `HUP`, or `KILL`. Windows has no such signals: there, all except `KILL` send Ctrl+Break. |
+| `stop.timeout` | duration | Grace period after `stop.signal` before `SIGKILL` is sent to the process group. Default `10s`. |
+
+## Hooks
+
+{/* schema: hook */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `name` | text | **Required.** Shown while the lab is built. |
+| `run` | text | **Required.** A file in the pack starting with `./`, or a shell command. |
+| `where` | text | `host` (default) or `target`. |
+| `target` | text | The target, when `where` is `target`. |
+| `timeout` | duration | Default `60s`. |
+| `retries` | number | Extra tries after a failure. Default 0. |
+| `continueOnError` | true or false | Carry on if the hook fails. Default `false`. |
+
+## Questions
+
+See [Write questions](/urumi/write-exams/questions/).
+
+{/* schema: question */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `id` | ID | **Required.** Unique in the pack. |
+| `type` | text | **Required.** `lab`, `single_choice`, `multi_choice` or `short_answer`. |
+| `domain` | ID | **Required.** One of the `domains`. |
+| `title` | text | **Required.** |
+| `weight` | number | **Required.** The question's points. More than 0. |
+| `promptFile` | path | **Required.** The question text, in Markdown. |
+| `target` | ID | The target the question is about, and the default for its checks. |
+| `connectionHint` | text | A line shown under the title. |
+| `solutionFile` | path | A worked answer kept with the pack. Urumi checks it exists but doesn't show it. |
+| `hints` | list of text | Shown in practice mode. |
+| `steps` | list of text | A checklist for the person. Not scored. |
+| `options[].id` | text | **Required** for each option of a choice question. |
+| `options[].text` | text | **Required** for each option. |
+| `answer.correct` | list of option IDs | The right options. Exactly one for `single_choice`. |
+| `answer.accepted` | list of text | The accepted answers for `short_answer`. |
+| `answer.caseSensitive` | true or false | Make `short_answer` care about capital letters. Default `false`. |
+| `answer.explanation` | text | Shown in the score report. |
+| `grading.timeout` | duration | A time limit for the question's checks. |
+| `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for this question's checks. |
+| `grading.checks` | list of [checks](#checks) | Required for `lab` questions. |
+
+## Checks
+
+Which fields a check uses depends on its probe. See the [Checks reference](/urumi/reference/checks/).
+
+{/* schema: check */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `id` | ID | **Required.** Unique in the question. |
+| `description` | text | Shown with the result. |
+| `weight` | number | **Required.** The check's share of the question. More than 0. |
+| `probe` | text | **Required.** `command`, `file`, `http`, `port`, `tcp`, `dns`, `service`, `process`, `package`, `user`, `group`, `env` or `script`. |
+| `assert` | map | **Required.** What must be true. |
+| `target` | ID | The target to run on. Default: the question's target. |
+| `where` | text | `host` to run on the computer running Urumi, or `target`. |
+| `workdir` | text | The folder to run in. |
+| `cmd` | text | For `command`: the command. |
+| `path` | text | For `file`: the file. |
+| `url` | text | For `http`: the address. |
+| `method` | text | For `http`: default `GET`. |
+| `headers` | map | For `http`: request headers. |
+| `body` | text | For `http`: the request body. |
+| `host` | text | For `port` and `tcp`: the address. Default: the target's host, or `127.0.0.1`. |
+| `port` | number | For `port` and `tcp`. |
+| `protocol` | text | For `port` and `tcp`: `tcp` (default; UDP is not supported). |
+| `name` | text | For `dns`, `service`, `process`, `package`, `user`, `group` and `env`: what to look up. |
+| `recordType` | text | For `dns`: `A` (default), `AAAA`, `CNAME`, `TXT` or `SRV`. |
+| `run` | text | For `script`: the script to run. |
+| `sourceFiles` | list of text | For `command` and `script`: files to load with `.` before running, if they exist. |
+| `loginShell` | true or false | For `command` and `script`: run in a login shell. |
+| `parse` | text | Read the output as `json`, `yaml`, `toml`, `hcl`, `ini` or `lines`. |
+| `envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for this check only. |
+
+## envFrom sources
+
+See [Passwords and other secrets](/urumi/write-exams/checks/#passwords-and-other-secrets).
+
+{/* schema: envSource */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `type` | text | **Required.** `host_env`, `file`, `dotenv`, `json`, `yaml` or `command`. |
+| `where` | text | `host` (default) or `target`. |
+| `target` | ID | The target, when `where` is `target`. |
+| `names` | list of text | For `host_env`: the variables to copy. |
+| `path` | text | For `file`, `dotenv`, `json` and `yaml`: the file to read. |
+| `cmd` | text | For `command`: the command to run. |
+| `as` | text | The variable name for a single value. |
+| `extract` | map | For `json`, `yaml` and `command`: variable names and the path of each value, such as `VAULT_TOKEN: root_token`. |
+| `secret` | true or false | Hide the value as `[REDACTED]` in results. Default `true`. |
+| `optional` | true or false | Carry on if the value is missing. Default `false`. |

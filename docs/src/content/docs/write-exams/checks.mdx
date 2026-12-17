@@ -1,0 +1,214 @@
+---
+title: Write checks
+description: Score lab tasks with checks that read files, run commands, call web pages and test ports, with partial credit and secrets.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for exam authors. It shows how to write the checks that score a lab task. Every example on this page passes `urumi pack test`. For every field and option, see the [Checks reference](/urumi/reference/checks/).
+
+## How a check works
+
+A check has three parts: what to look at (the **probe**), where to look, and what must be true (the **assert**).
+
+```yaml
+grading:
+  checks:
+    - id: config-file
+      description: "app.conf sets the port to 8080"
+      weight: 1
+      probe: file
+      path: "${{ .outputs.workdir }}/app.conf"
+      assert:
+        exists: true
+        type: file
+        content:
+          contains: "port = 8080"
+```
+
+1. The `file` probe reads the file and produces values such as `exists`, `type`, `mode` and `content`.
+2. Each line under `assert` tests one of those values. A plain value, such as `exists: true`, must be equal. A map, such as `contains: "port = 8080"`, uses a **matcher**.
+3. The check passes only if every line passes.
+
+`description` is what the person sees next to the result, in practice mode and in the score report. Write it as the thing that should be true.
+
+## Partial credit
+
+A question's points are shared between its checks by `weight`. With checks weighted 1, 1 and 2, passing the first two gives half the points. Use several small checks rather than one big one, so that people get credit for what they got right and can see what they missed.
+
+## Where a check runs
+
+- By default, a check runs on the question's `target`, through the lab's driver. For a Docker Compose lab, that is inside the container.
+- Set `target` on the check to use another machine.
+- Set `where: host` to run it on the computer running Urumi. Use this for scripts in your pack and for files your hooks wrote.
+
+The `http`, `port` and `dns` probes always run from the computer running Urumi. In a Docker Compose lab, give the service a `transport.port` so that Urumi publishes it, and use the address in the outputs. See [Build the lab](/urumi/write-exams/lab/#containers-docker-compose).
+
+## Common checks
+
+### A file's content
+
+Use `content` with `contains` or `matches` (a regular expression). See the example at the top of this page.
+
+### File permissions
+
+```yaml
+- id: script-mode
+  weight: 1
+  probe: file
+  path: "${{ .outputs.workdir }}/run.sh"
+  assert:
+    mode: "0755"
+```
+
+### A command's output
+
+```yaml
+- id: script-runs
+  weight: 2
+  probe: command
+  workdir: "${{ .outputs.workdir }}"
+  cmd: "./hello.sh"
+  assert:
+    exit_code: 0
+    stdout:
+      contains: "Hello, Urumi"
+```
+
+The command runs with `sh -c`. Set `workdir` to run it in a folder.
+
+### Values inside JSON, YAML and other files
+
+Set `parse` to read the output or file as `json`, `yaml`, `toml`, `hcl`, `ini` or `lines`. Then point at a value with a dotted path:
+
+```yaml
+- id: json-config
+  weight: 1
+  probe: command
+  workdir: "${{ .outputs.workdir }}"
+  cmd: "cat settings.json"
+  parse: json
+  assert:
+    exit_code: 0
+    parsed.server.port: 8080
+    parsed.server.tags[0]: "web"
+    parsed.server.tags:
+      length:
+        gte: 2
+```
+
+With `parse: lines`, the value is a list of lines. Use `some` or `every` to test them:
+
+```yaml
+- id: lines
+  weight: 1
+  probe: file
+  path: "${{ .outputs.workdir }}/users.txt"
+  parse: lines
+  assert:
+    content:
+      some:
+        eq: "alice"
+```
+
+### A web page
+
+```yaml
+- id: web-page
+  description: "The web server answers on its port"
+  weight: 2
+  probe: http
+  url: "http://127.0.0.1:${{ .outputs.web_port }}/index.html"
+  assert:
+    status: 200
+    body:
+      contains: "Hello"
+```
+
+### A port
+
+```yaml
+- id: web-port
+  weight: 1
+  probe: port
+  port: 18089
+  assert:
+    listening: true
+```
+
+### More than one rule
+
+Combine rules with `any_of`, `all_of` and `not`, or write one expression with `cel`:
+
+```yaml
+- id: json-cel
+  weight: 1
+  probe: command
+  workdir: "${{ .outputs.workdir }}"
+  cmd: "cat settings.json"
+  parse: json
+  assert:
+    cel: "parsed.server.port == 8080 && size(parsed.server.tags) >= 2"
+```
+
+### Your own script
+
+When no probe fits, write a script. It must print one line of JSON with `passed`, and can add a `message`.
+
+```yaml
+- id: grader-script
+  weight: 1
+  probe: script
+  where: host
+  workdir: "${{ .outputs.workdir }}"
+  run: ./graders/check-users.sh
+  assert:
+    passed: true
+```
+
+```sh title="graders/check-users.sh"
+#!/bin/sh
+# Runs in the lab folder, because the check sets workdir.
+if grep -qx alice users.txt 2>/dev/null; then
+  echo '{"passed": true, "message": "alice is listed"}'
+else
+  echo '{"passed": false, "message": "alice is missing"}'
+fi
+```
+
+Keep scripts in `graders/`, and run them with `where: host` so that they stay out of the lab.
+
+## Passwords and other secrets
+
+Some checks need a value that only exists once the lab is built, such as a generated password. Load it with `envFrom`, and Urumi passes it to the check as an environment variable.
+
+```yaml
+grading:
+  envFrom:
+    - type: file
+      path: "${{ .outputs.workdir }}/.api-token"
+      as: API_TOKEN
+      optional: true
+```
+
+```yaml
+- id: token
+  weight: 1
+  probe: command
+  where: host
+  cmd: 'test "$API_TOKEN" = "s3cr3t-token" && echo "token is $API_TOKEN"'
+  assert:
+    exit_code: 0
+```
+
+Values loaded with `envFrom` are treated as secrets unless you set `secret: false`. Urumi replaces them with `[REDACTED]` wherever a result is shown or saved.
+
+You can put `envFrom` on the whole exam, on a question under `grading`, or on one check. [Checks reference](/urumi/reference/checks/#envfrom) lists every source type.
+
+## Make sure a check can fail
+
+A check that passes on an untouched lab gives away free points. `urumi pack test` scores the untouched lab first, warns on any individual check that already passes at baseline (and lists them under `baselinePassingChecks` in `--json` output), and fails if that lab would pass the exam or passes every lab task. Test each new check in practice mode too: select **Run check** before and after you do the task.
+
+<Aside type="tip">
+When a check fails and you don't know why, select **Run check** in practice mode. Each check shows what it **Ran**, what it **Expected** and what it **Got**.
+</Aside>

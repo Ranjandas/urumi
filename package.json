@@ -1,0 +1,9 @@
+{
+  "name": "urumi-monorepo",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm -r build"
+  }
+}

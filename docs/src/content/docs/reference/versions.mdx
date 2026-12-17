@@ -1,0 +1,49 @@
+---
+title: Versions and compatibility
+description: How Urumi, exam packs, catalogs, reports and plugins are versioned, and how to check what you have.
+---
+
+This page is for anyone who needs to know which versions work together.
+
+## What has a version
+
+| Part | Version | What it means |
+| --- | --- | --- |
+| Urumi | `1.0.0` | The program. It follows [semantic versioning](https://semver.org/): a change to the first number can break things. |
+| Exam packs | `urumi.dev/v1` | The format of `exam.yaml`, in `apiVersion`. |
+| Catalogs | `catalog.v1` | The format of a catalog file, in `schemaVersion`. |
+| Score reports | `report.v1` | The format of an exported JSON report. |
+| Driver plugins | `driver.v0` | How Urumi talks to a plugin driver. |
+
+Each pack also has its own `metadata.version`, set by its author.
+
+## Packs that need a newer Urumi
+
+A pack can set `metadata.minAppVersion`. Urumi refuses to add, update or start a pack that needs a newer version than you have. Update Urumi to use it:
+
+```sh
+brew upgrade urumi
+```
+
+`urumi pack validate` checks whether a pack uses features that are newer than its `metadata.minAppVersion`, and warns if it is missing or too low.
+
+Everything in the `urumi.dev/v1` format works from `1.0.0`. Later versions list here what they add.
+
+## Check your version
+
+```sh
+urumi version
+```
+
+```text
+Urumi:         v1.0.0
+Commit:           6e64e88
+Built:            2026-12-16T04:19:49Z
+Go:               go1.26.0
+Platform:         linux/amd64
+Plugin Protocol:  driver.v0
+Schemas:          exam=urumi.dev/v1, catalog=catalog.v1, report=report.v1
+Drivers:          docker-compose v1.0.0 (builtin), exec v1.0.0 (builtin), terraform v1.0.0 (builtin)
+```
+
+In the app, select the version number at the top of the library or the workbench to open **About Urumi**, which shows the same details.

@@ -1,0 +1,316 @@
+/*
+ * Urumi design tokens.
+ *
+ * Three themes, each with a light and a dark version. `data-theme` picks light or dark and `data-palette` picks the
+ * theme; Vilakku is the default. The other two list only the values that differ from Vilakku.
+ */
+
+/* The same in every theme. */
+:root {
+  --grip: #D63A27;
+  --gripdeep: #7A1A10;
+  --shade: #14110F;
+  --urgent: #B3261A;
+  --flagline: #6F4600;
+  --flagf: #EDAE2F;
+}
+
+/* ---------- Vilakku: indigo and brass, an oil lamp at night ---------- */
+
+:root,
+[data-theme="light"] {
+  /* Page and text */
+  --ground: #F5F6F8;
+  --surface: #FFFFFF;
+  --well: #E9EBF0;
+  --line: #D7DBE3;
+  --line2: #9FA6B5;
+  --ink: #161B29;
+  --ink2: #434A5C;
+  --ink3: #5F677A;
+
+  /* Buttons, selections and links */
+  --fill: #2C3F75;
+  --fill2: #1E2C56;
+  --onfill: #FFFFFF;
+  --accent: #2C3F75;
+  --tint: #E2E8F7;
+
+  /* Status */
+  --pass: #1B6B40;
+  --passt: #DDF0E1;
+  --fail: #B3261A;
+  --failt: #FBE3DD;
+  --flag: #6F4600;
+  --flagt: #FBEBC8;
+
+  /* Code */
+  --sk: #2C3F75;
+  --ss: #1B6B40;
+  --sn: #8A4B00;
+  --sc: #75675B;
+  --sp: #161B29;
+  --st: #6B3A86;
+
+  /* The large brand panels */
+  --hero: #18223F;
+  --onhero: #FFFFFF;
+  --heroink: #E1E7F5;
+  --heropass: #A5E3A9;
+  --heropasst: #15331D;
+  --herofail: #FFA899;
+  --herofail2: #FFC0B4;
+  --herofailt: #4B1E17;
+  --heroflag: #FBEBC8;
+  --heroflagt: #40300F;
+  --herowarn: #EDAE2F;
+  --heroaccent: #A9BDF5;
+
+  /* Brass fittings of the logo, on the page and on the brand panels */
+  --brass: #C98A12;
+  --herobrass: #EDAE2F;
+
+  /* Terminal */
+  --term: #FAFBFD;
+  --tbar: #EDF0F6;
+  --tline: #CDD4E2;
+  --tink: #161B29;
+  --tdim: #566079;
+  --tscroll: #A3ACC0;
+  --tsel: #CBD7F4;
+  --tmark: #8A5A00;
+  --tpass: #1B6B40;
+  --tfail: #B3261A;
+
+  /* Topics in charts */
+  --topic1: #EDAE2F;
+  --topic2: #6FB7E0;
+  --topic3: #F3E6C8;
+  --topic4: #7CC79A;
+  --topic5: #E58A6B;
+  --topic6: #C5A9EA;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Page and text */
+  --ground: #0B0F19;
+  --surface: #121829;
+  --well: #1F2740;
+  --line: #2E3856;
+  --line2: #5A678C;
+  --ink: #F0F3FA;
+  --ink2: #C8D0E2;
+  --ink3: #96A1BC;
+
+  /* Buttons, selections and links */
+  --fill: #3A5197;
+  --fill2: #2C3F75;
+  --onfill: #FFFFFF;
+  --accent: #A9BDF5;
+  --tint: #22305C;
+
+  /* Status */
+  --pass: #8FD9A0;
+  --passt: #17361F;
+  --fail: #FF9E8C;
+  --failt: #4B1E17;
+  --flag: #FFD072;
+  --flagt: #40300F;
+
+  /* Code */
+  --sk: #A9BDF5;
+  --ss: #8FD9A0;
+  --sn: #FFC27A;
+  --sc: #8C97B3;
+  --sp: #F0F3FA;
+  --st: #D9B3EE;
+
+  /* The large brand panels */
+  --hero: #18223F;
+  --onhero: #FFFFFF;
+  --heroink: #E1E7F5;
+  --heropass: #A5E3A9;
+  --heropasst: #15331D;
+  --herofail: #FFA899;
+  --herofail2: #FFC0B4;
+  --herofailt: #4B1E17;
+  --heroflag: #FBEBC8;
+  --heroflagt: #40300F;
+  --herowarn: #EDAE2F;
+  --heroaccent: #A9BDF5;
+
+  /* Brass fittings of the logo, on the page and on the brand panels */
+  --brass: #EDAE2F;
+  --herobrass: #EDAE2F;
+
+  /* Terminal */
+  --term: #0D1322;
+  --tbar: #18203A;
+  --tline: #33405F;
+  --tink: #E9EDF6;
+  --tdim: #9AA5BF;
+  --tscroll: #5A678C;
+  --tsel: #34497F;
+  --tmark: #EDAE2F;
+  --tpass: #8FD9A0;
+  --tfail: #FFA899;
+
+  /* Topics in charts */
+  --topic1: #EDAE2F;
+  --topic2: #6FB7E0;
+  --topic3: #F3E6C8;
+  --topic4: #7CC79A;
+  --topic5: #E58A6B;
+  --topic6: #C5A9EA;
+
+  color-scheme: dark;
+}
+
+/* ---------- Kasavu: cream cloth with a gold border ---------- */
+
+[data-theme="light"][data-palette="kasavu"] {
+  --ground: #FBF8F1;
+  --well: #F1EADB;
+  --line: #E3DAC6;
+  --line2: #B5A98F;
+  --ink: #1C1A18;
+  --ink2: #4C4843;
+  --ink3: #69645D;
+  --fill: #2A2724;
+  --fill2: #141210;
+  --accent: #7A5200;
+  --tint: #F6EACB;
+  --sk: #7A5200;
+  --sp: #1C1A18;
+  --hero: #F4EAD2;
+  --onhero: #2A2119;
+  --heroink: #3E342A;
+  --heropass: #1B6B40;
+  --heropasst: #D5EBD7;
+  --herofail: #A92217;
+  --herofail2: #8E1B11;
+  --herofailt: #FBE3DD;
+  --heroflag: #5E3C00;
+  --heroflagt: #FBE3A8;
+  --herowarn: #8A5A00;
+  --heroaccent: #7A5200;
+  --herobrass: #C98A12;
+  --term: #FFFCF4;
+  --tbar: #F5EDDA;
+  --tline: #DDD0B4;
+  --tink: #2A2119;
+  --tdim: #6A5C48;
+  --tscroll: #B5A98F;
+  --tsel: #F0DCA8;
+  --topic1: #B27300;
+  --topic2: #2F7D6B;
+  --topic3: #B5482F;
+  --topic4: #3F6FA8;
+  --topic5: #8A5590;
+  --topic6: #6B7A1E;
+}
+
+[data-theme="dark"][data-palette="kasavu"] {
+  --ground: #171006;
+  --surface: #23180B;
+  --well: #37280F;
+  --line: #543D1C;
+  --line2: #86723F;
+  --ink: #F8F2E4;
+  --ink2: #DACFB9;
+  --ink3: #AFA28A;
+  --fill: #E3B04B;
+  --fill2: #F0C568;
+  --onfill: #221A08;
+  --accent: #F0C568;
+  --tint: #503714;
+  --sk: #F0BE5A;
+  --sc: #9A897B;
+  --sp: #F8F2E4;
+  --hero: #4C3110;
+  --heroink: #F8EBCB;
+  --heropass: #B4EBB8;
+  --herofail: #FFB9AD;
+  --heroaccent: #F0BE5A;
+  --term: #150F05;
+  --tbar: #2C1F0C;
+  --tline: #54431D;
+  --tink: #F8F0DC;
+  --tdim: #B9A983;
+  --tscroll: #7D683A;
+  --tsel: #5E4812;
+  --topic2: #6FB7A6;
+  --topic4: #E58A6B;
+  --topic5: #8DBBE3;
+  --topic6: #B9C97A;
+}
+
+/* ---------- Kanmashi: charcoal and brass, after the kohl made from lamp soot ---------- */
+
+[data-theme="light"][data-palette="kanmashi"] {
+  --ground: #F6F5F2;
+  --well: #ECEAE5;
+  --line: #DBD8D1;
+  --line2: #A9A49A;
+  --ink: #1C1A18;
+  --ink2: #4C4843;
+  --ink3: #69645D;
+  --fill: #2A2724;
+  --fill2: #141210;
+  --accent: #7A5200;
+  --tint: #F6EACB;
+  --sk: #7A5200;
+  --sp: #1C1A18;
+  --hero: #232120;
+  --heroink: #EFE9DE;
+  --heroaccent: #F0BE5A;
+  --term: #FAFAF8;
+  --tbar: #EFEDE8;
+  --tline: #D3CFC7;
+  --tink: #1C1A18;
+  --tdim: #625D56;
+  --tscroll: #A9A49A;
+  --tsel: #E6DCC0;
+  --topic2: #6FB7A6;
+  --topic4: #E58A6B;
+  --topic5: #8DBBE3;
+  --topic6: #B9C97A;
+}
+
+[data-theme="dark"][data-palette="kanmashi"] {
+  --ground: #100F0E;
+  --surface: #191817;
+  --well: #282624;
+  --line: #3A3734;
+  --line2: #69645E;
+  --ink: #F5F2ED;
+  --ink2: #D2CEC7;
+  --ink3: #A39E96;
+  --fill: #5A554E;
+  --fill2: #47433D;
+  --accent: #F0BE5A;
+  --tint: #3B2C0E;
+  --sk: #F0BE5A;
+  --sc: #9A897B;
+  --sp: #F8F0E6;
+  --hero: #232120;
+  --heroink: #EFE9DE;
+  --heroaccent: #F0BE5A;
+  --term: #131314;
+  --tbar: #1E1E20;
+  --tline: #3B3B3F;
+  --tink: #F1EFEA;
+  --tdim: #A9A6A1;
+  --tscroll: #6A6863;
+  --tsel: #4C4636;
+  --topic2: #6FB7A6;
+  --topic4: #E58A6B;
+  --topic5: #8DBBE3;
+  --topic6: #B9C97A;
+}
+
+[data-surface="hero"] {
+  --brass: var(--herobrass);
+}

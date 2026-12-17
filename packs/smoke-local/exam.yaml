@@ -1,0 +1,174 @@
+apiVersion: urumi.dev/v1
+kind: ExamPack
+
+metadata:
+  id: smoke-local
+  title: "Urumi CI Smoke Trial"
+  version: "1.0.2"
+  minAppVersion: "1.0.0"
+  track: "Smoke"
+  difficulty: foundational
+  authors:
+    - name: "Urumi Maintainers"
+      url: "https://github.com/Ranjandas/urumi"
+  tags: ["smoke", "ci", "exec", "docker-compose"]
+  summary: "Minimal fast-boot reference exam pack used to verify provisioning, topology rendering, PTY, TargetFS, envFrom secret redaction, hybrid grading, and cleanup."
+  rules:
+    - "Complete both the hands-on file artifact task and the conceptual question within 15 minutes."
+    - "Practice mode allows live verification via Run check."
+
+settings:
+  duration: "15m"
+  passingScore: 70
+  modes:
+    exam:
+      enabled: true
+      allowPause: true
+      maxBreaks: 1
+      maxBreakDuration: "5m"
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+      allowKeepAliveOnFinish: true
+  preflight:
+    resources:
+      minMemoryMB: 256
+      minDiskMB: 128
+
+infrastructure:
+  defaultProfile: exec
+  profiles:
+    exec:
+      driver: exec
+      config:
+        up: "./infra/up.sh"
+        status: "./infra/status.sh"
+        targets: "./infra/targets.sh"
+        down: "./infra/down.sh"
+      vars:
+        WORKSPACE: "${{ .session.workspace }}"
+      env:
+        inherit: allowlist
+        allow: ["PATH", "LANG", "TERM", "TMPDIR"]
+        set:
+          HOME: "${{ .session.home }}"
+      outputs: ["workdir", "expected_marker"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: workstation
+          label: "Local Smoke Workstation"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/sh"]
+            workdir: "${{ .vars.WORKSPACE }}"
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: "${{ .vars.WORKSPACE }}"
+      hooks:
+        post_start:
+          - name: "Seed smoke workspace and secret"
+            run: "./hooks/post-start.sh"
+            where: host
+            timeout: "15s"
+    docker:
+      driver: docker-compose
+      config:
+        file: "./infra/docker-compose.yaml"
+        pullPolicy: missing
+      vars:
+        WORKSPACE: "/workspace"
+      outputs: ["workdir", "expected_marker"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: workstation
+          label: "Smoke Container"
+          default: true
+          transport:
+            type: docker-exec
+            service: workstation
+            shell: ["/bin/sh"]
+            workdir: "${{ .vars.WORKSPACE }}"
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: "${{ .vars.WORKSPACE }}"
+      hooks:
+        post_start:
+          - name: "Seed container workspace"
+            run: "./hooks/post-start-docker.sh"
+            where: host
+            timeout: "30s"
+
+domains:
+  - id: fundamentals
+    title: "Workbench & Verification"
+
+grading:
+  envFrom:
+    - type: file
+      where: host
+      path: "${{ .outputs.workdir }}/.smoke-secret"
+      as: "SMOKE_SECRET"
+      secret: true
+      optional: true
+
+questions:
+  - id: q01-create-artifact
+    type: lab
+    domain: fundamentals
+    title: "Create Verified Smoke Artifact"
+    weight: 70
+    target: workstation
+    connectionHint: "Work inside `${{ .outputs.workdir }}` and write `${{ .outputs.expected_marker }}` to `artifact.txt`."
+    promptFile: ./questions/q01-create-artifact.md
+    solutionFile: ./questions/q01-create-artifact.solution.md
+    hints:
+      - "Use `printf '%s\\n' '${{ .outputs.expected_marker }}' > ${{ .outputs.workdir }}/artifact.txt` or save via the Editor tab."
+    steps:
+      - "Inspect the seeded `README.txt` in `${{ .outputs.workdir }}`."
+      - "Create `artifact.txt` containing `${{ .outputs.expected_marker }}`."
+    grading:
+      timeout: "15s"
+      checks:
+        - id: artifact-exists
+          description: "artifact.txt exists and matches expected marker"
+          weight: 50
+          probe: file
+          target: workstation
+          path: "${{ .outputs.workdir }}/artifact.txt"
+          assert:
+            exists: true
+            content:
+              contains: "${{ .outputs.expected_marker }}"
+        - id: secret-redaction-probe
+          description: "Marker verification command exits 0 with secret available in grading env"
+          weight: 20
+          probe: command
+          target: workstation
+          cmd: "cat ${{ .outputs.workdir }}/artifact.txt"
+          assert:
+            exit_code: { eq: 0 }
+            stdout:
+              contains: "${{ .outputs.expected_marker }}"
+
+  - id: q02-concept-mcq
+    type: single_choice
+    domain: fundamentals
+    title: "Grader Isolation Guarantee"
+    weight: 30
+    promptFile: ./questions/q02-concept-mcq.md
+    options:
+      - id: a
+        text: "Grading checks are mounted read-write inside `/etc/urumi` on the candidate workstation."
+      - id: b
+        text: "Grading checks and solutions stay strictly on the host engine outside target mounts."
+      - id: c
+        text: "Secret `envFrom` bindings are printed in plain text inside PDF reports."
+    answer:
+      correct: ["b"]
+      explanation: "Urumi keeps `exam.yaml`, `graders/`, and `solutions/` strictly on the host and automatically scrubs `secret: true` `envFrom` bindings."

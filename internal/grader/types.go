@@ -1,0 +1,152 @@
+package grader
+
+import (
+	"strings"
+	"time"
+)
+
+// CheckStatus classifies the execution outcome of a grading check or question.
+type CheckStatus string
+
+const (
+	CheckStatusPassed CheckStatus = "passed"
+	CheckStatusFailed CheckStatus = "failed"
+	CheckStatusError  CheckStatus = "error"
+)
+
+func statusForPassed(passed bool) CheckStatus {
+	if passed {
+		return CheckStatusPassed
+	}
+	return CheckStatusFailed
+}
+
+// CheckResult captures the execution outcome and diagnostics for a single grading check.
+type CheckResult struct {
+	CheckID     string      `json:"checkId"`
+	Description string      `json:"description,omitempty"`
+	Status      CheckStatus `json:"status,omitempty"`
+	Passed      bool        `json:"passed"`
+	Score       float64     `json:"score"`
+	MaxScore    float64     `json:"maxScore"`
+	Ran         string      `json:"ran,omitempty"`
+	Expected    string      `json:"expected,omitempty"`
+	Got         string      `json:"got,omitempty"`
+	Error       string      `json:"error,omitempty"`
+	DurationMs  int64       `json:"durationMs"`
+}
+
+// EffectiveStatus returns Status when set, or infers it for persisted pre-status reports.
+func (c CheckResult) EffectiveStatus() CheckStatus {
+	switch c.Status {
+	case CheckStatusPassed, CheckStatusFailed, CheckStatusError:
+		return c.Status
+	}
+	if c.Passed {
+		return CheckStatusPassed
+	}
+	if strings.TrimSpace(c.Error) != "" {
+		return CheckStatusError
+	}
+	return CheckStatusFailed
+}
+
+// QuestionResult captures grading results and check breakdowns for one question.
+type QuestionResult struct {
+	QuestionID       string        `json:"questionId"`
+	Title            string        `json:"title"`
+	Type             string        `json:"type"`
+	Domain           string        `json:"domain"`
+	Status           CheckStatus   `json:"status,omitempty"`
+	Passed           bool          `json:"passed"`
+	Incomplete       bool          `json:"incomplete,omitempty"`
+	ErrorCount       int           `json:"errorCount,omitempty"`
+	Score            float64       `json:"score"`
+	MaxScore         float64       `json:"maxScore"`
+	SuggestedTimeSec int           `json:"suggestedTimeSec,omitempty"`
+	TimeSpentSec     int           `json:"timeSpentSec,omitempty"`
+	Explanation      string        `json:"explanation,omitempty"`
+	Checks           []CheckResult `json:"checks,omitempty"`
+}
+
+// IsIncomplete reports whether any check in this question errored instead of completing.
+func (q QuestionResult) IsIncomplete() bool {
+	if q.Incomplete || q.ErrorCount > 0 || q.Status == CheckStatusError {
+		return true
+	}
+	for _, c := range q.Checks {
+		if c.EffectiveStatus() == CheckStatusError {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectiveStatus returns the rolled-up status of this question.
+func (q QuestionResult) EffectiveStatus() CheckStatus {
+	if q.IsIncomplete() {
+		return CheckStatusError
+	}
+	if q.Passed || q.Status == CheckStatusPassed {
+		return CheckStatusPassed
+	}
+	return CheckStatusFailed
+}
+
+// DomainScore aggregates earned and maximum points for a single exam domain.
+type DomainScore struct {
+	DomainID   string  `json:"domainId"`
+	Title      string  `json:"title"`
+	Score      float64 `json:"score"`
+	MaxScore   float64 `json:"maxScore"`
+	Percentage float64 `json:"percentage"`
+}
+
+// ExamReport is the canonical report.v1 grading artifact for a completed session.
+type ExamReport struct {
+	SchemaVersion string `json:"schemaVersion"`
+	SessionID     string `json:"sessionId,omitempty"`
+	PackID        string `json:"packId"`
+	PackTitle     string `json:"packTitle"`
+	// PackHash identifies the pack files that the exam started with.
+	PackHash     string           `json:"packHash,omitempty"`
+	Mode         string           `json:"mode,omitempty"`
+	PassingScore float64          `json:"passingScore"`
+	Passed       bool             `json:"passed"`
+	Incomplete   bool             `json:"incomplete,omitempty"`
+	ErrorCount   int              `json:"errorCount,omitempty"`
+	Score        float64          `json:"score"`
+	MaxScore     float64          `json:"maxScore"`
+	Percentage   float64          `json:"percentage"`
+	Domains      []DomainScore    `json:"domains"`
+	Questions    []QuestionResult `json:"questions"`
+	GeneratedAt  time.Time        `json:"generatedAt"`
+}
+
+// EffectiveErrorCount returns the number of checks that errored across the report.
+func (r *ExamReport) EffectiveErrorCount() int {
+	if r == nil {
+		return 0
+	}
+	if r.ErrorCount > 0 {
+		return r.ErrorCount
+	}
+	n := 0
+	for _, q := range r.Questions {
+		if q.ErrorCount > 0 {
+			n += q.ErrorCount
+			continue
+		}
+		for _, c := range q.Checks {
+			if c.EffectiveStatus() == CheckStatusError {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// IsIncomplete reports whether one or more checks could not run due to errors.
+func (r *ExamReport) IsIncomplete() bool {
+	return r != nil && (r.Incomplete || r.EffectiveErrorCount() > 0)
+}

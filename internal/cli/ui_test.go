@@ -1,0 +1,343 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	intdriver "github.com/Ranjandas/urumi/internal/driver"
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/server"
+	"github.com/Ranjandas/urumi/internal/store"
+	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
+)
+
+func TestReportUnfinishedSessionsDoesNotMutate(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "urumi.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	rows := []store.SessionRecord{
+		{ID: "sess-active", PackID: "p1", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateActive)},
+		{ID: "sess-orphan", PackID: "p2", PackVersion: "1.0.0", Profile: "docker", Driver: "docker-compose", Mode: "exam", State: string(engine.StateOrphaned)},
+		{ID: "sess-done", PackID: "p3", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateCompleted)},
+		{ID: "sess-abandoned", PackID: "p4", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateAbandoned)},
+		{ID: "sess-kept", PackID: "p5", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "practice", State: string(engine.StateKept)},
+	}
+	for i := range rows {
+		if err := st.CreateSession(ctx, &rows[i]); err != nil {
+			t.Fatalf("CreateSession %s: %v", rows[i].ID, err)
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := reportUnfinishedSessions(ctx, st, &buf); err != nil {
+		t.Fatalf("reportUnfinishedSessions: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "2 unfinished session(s)") {
+		t.Fatalf("expected 2 unfinished session count, got %q", out)
+	}
+	if !strings.Contains(out, "sess-active") || !strings.Contains(out, "sess-orphan") {
+		t.Fatalf("expected unfinished session IDs in notice, got %q", out)
+	}
+	if strings.Contains(out, "sess-done") || strings.Contains(out, "sess-abandoned") {
+		t.Fatalf("did not expect terminal session IDs in notice, got %q", out)
+	}
+	if !strings.Contains(out, "urumi cleanup --dry-run") || !strings.Contains(out, "urumi cleanup") {
+		t.Fatalf("expected urumi cleanup hint in notice, got %q", out)
+	}
+
+	if !strings.Contains(out, "1 lab(s) you chose to keep") || !strings.Contains(out, "urumi cleanup --include-kept") {
+		t.Fatalf("expected a separate notice for the kept lab, got %q", out)
+	}
+
+	// Sessions must remain untouched.
+	for _, id := range []string{"sess-active", "sess-orphan"} {
+		rec, err := st.GetSession(ctx, id)
+		if err != nil {
+			t.Fatalf("GetSession %s: %v", id, err)
+		}
+		if id == "sess-active" && rec.State != string(engine.StateActive) {
+			t.Fatalf("expected sess-active untouched, got %s", rec.State)
+		}
+		if id == "sess-orphan" && rec.State != string(engine.StateOrphaned) {
+			t.Fatalf("expected sess-orphan untouched, got %s", rec.State)
+		}
+	}
+}
+
+type blockingTeardownDriver struct {
+	started chan struct{}
+	unblock chan struct{}
+}
+
+func (d *blockingTeardownDriver) Metadata(context.Context) (pkgdriver.DriverMetadata, error) {
+	return pkgdriver.DriverMetadata{Name: "blocking", Version: "1.0.0", Builtin: true}, nil
+}
+
+func (d *blockingTeardownDriver) Preflight(context.Context, pkgdriver.DriverConfig) ([]pkgdriver.PreflightResult, error) {
+	return nil, nil
+}
+
+func (d *blockingTeardownDriver) Provision(_ context.Context, _ pkgdriver.SessionContext, cfg pkgdriver.DriverConfig, _ pkgdriver.LogSink) (*pkgdriver.ProvisionResult, error) {
+	targets := make(map[string]pkgdriver.TargetEndpoint, len(cfg.Targets))
+	for _, spec := range cfg.Targets {
+		targets[spec.ID] = pkgdriver.TargetEndpoint{
+			ID:           spec.ID,
+			Label:        spec.Label,
+			Default:      spec.Default,
+			Host:         "127.0.0.1",
+			Transport:    spec.Transport,
+			Capabilities: spec.Capabilities,
+		}
+	}
+	return &pkgdriver.ProvisionResult{Targets: targets}, nil
+}
+
+func (d *blockingTeardownDriver) Status(context.Context, pkgdriver.SessionContext) (*pkgdriver.EnvironmentStatus, error) {
+	return &pkgdriver.EnvironmentStatus{Ready: true, Phase: "ready"}, nil
+}
+
+func (d *blockingTeardownDriver) Targets(context.Context, pkgdriver.SessionContext) ([]pkgdriver.TargetEndpoint, error) {
+	return nil, nil
+}
+
+func (d *blockingTeardownDriver) Exec(context.Context, pkgdriver.TargetEndpoint, pkgdriver.ExecRequest) (*pkgdriver.ExecResult, error) {
+	return &pkgdriver.ExecResult{}, nil
+}
+
+func (d *blockingTeardownDriver) OpenPTY(context.Context, pkgdriver.TargetEndpoint, pkgdriver.PTYOptions) (pkgdriver.PTYSession, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (d *blockingTeardownDriver) FileSystem(context.Context, pkgdriver.TargetEndpoint) (pkgdriver.TargetFS, error) {
+	return nil, errors.New("not implemented")
+}
+
+func (d *blockingTeardownDriver) Teardown(ctx context.Context, _ pkgdriver.SessionContext, _ pkgdriver.LogSink) error {
+	select {
+	case <-d.started:
+	default:
+		close(d.started)
+	}
+	select {
+	case <-d.unblock:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
+func (d *blockingTeardownDriver) DiscoverOrphans(context.Context) ([]pkgdriver.OrphanResource, error) {
+	return nil, nil
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func TestRunUIServerTwoStageCtrlC(t *testing.T) {
+	ctx := context.Background()
+
+	// Case 1: Single Ctrl+C tears down active smoke-local lab and marks it abandoned.
+	tmp1 := t.TempDir()
+	st1, err := store.Open(filepath.Join(tmp1, "urumi.db"))
+	if err != nil {
+		t.Fatalf("store1: %v", err)
+	}
+	defer st1.Close()
+
+	reg1 := pkgdriver.NewRegistry()
+	_ = reg1.Register(intdriver.NewExecDriver())
+	srv1, err := server.New(server.Config{
+		Addr:     "127.0.0.1:0",
+		Store:    st1,
+		Drivers:  reg1,
+		PackDirs: []string{filepath.Join("..", "..", "packs")},
+		StateDir: filepath.Join(tmp1, "sessions"),
+		UIFS:     fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+	})
+	if err != nil {
+		t.Fatalf("server1.New: %v", err)
+	}
+	baseURL1, err := srv1.Start(context.Background())
+	if err != nil {
+		t.Fatalf("server1.Start: %v", err)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, baseURL1+"/api/sessions", strings.NewReader(`{"packId":"smoke-local","profile":"exec","mode":"exam","trustSource":true}`))
+	req.Header.Set("Authorization", "Bearer "+srv1.Token())
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("create session1: %v", err)
+	}
+	var out1 struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&out1)
+	resp.Body.Close()
+
+	sig1 := make(chan os.Signal, 2)
+	var buf1 bytes.Buffer
+	done1 := make(chan error, 1)
+	go func() {
+		done1 <- runUIServer(srv1, sig1, &buf1, 10*time.Second)
+	}()
+
+	sig1 <- syscall.SIGINT
+	if err := <-done1; err != nil {
+		t.Fatalf("runUIServer single Ctrl+C err=%v", err)
+	}
+	rec1, err := st1.GetSession(ctx, out1.Session.ID)
+	if err != nil || rec1.State != string(engine.StateAbandoned) {
+		t.Fatalf("expected abandoned state after single Ctrl+C, got %+v err=%v", rec1, err)
+	}
+	wd1 := engine.SessionWorkspaceDir(filepath.Join(tmp1, "sessions", out1.Session.ID))
+	if _, err := os.Stat(wd1); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected smoke workdir removed on first Ctrl+C, err=%v", err)
+	}
+
+	// Case 2: Second Ctrl+C during slow teardown exits immediately and marks session orphaned.
+	tmp2 := t.TempDir()
+	st2, err := store.Open(filepath.Join(tmp2, "urumi.db"))
+	if err != nil {
+		t.Fatalf("store2: %v", err)
+	}
+	defer st2.Close()
+
+	packDir2 := filepath.Join(tmp2, "packs", "slow-pack")
+	if err := os.MkdirAll(filepath.Join(packDir2, "prompts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(packDir2, "INFRA.md"), []byte("# Slow"), 0o644)
+	_ = os.WriteFile(filepath.Join(packDir2, "prompts", "q01.md"), []byte("Q"), 0o644)
+	_ = os.WriteFile(filepath.Join(packDir2, "exam.yaml"), []byte(`apiVersion: urumi.dev/v1
+kind: ExamPack
+metadata:
+  id: slow-pack
+  title: Slow Pack
+  version: "1.0.0"
+  track: Test
+  difficulty: foundational
+  authors: [{ name: Urumi }]
+  license: MIT
+settings:
+  duration: 10m
+  passingScore: 70
+  modes: { exam: { enabled: true } }
+domains: [{ id: core, title: Core }]
+infrastructure:
+  defaultProfile: blocking
+  profiles:
+    blocking:
+      driver: blocking
+      topologyFile: ./INFRA.md
+      targets:
+        - id: host
+          label: Host
+          default: true
+          transport: { type: local-pty, shell: ["/bin/sh"] }
+          capabilities: { terminal: true }
+questions:
+  - id: q01
+    type: single_choice
+    domain: core
+    title: Q1
+    weight: 100
+    promptFile: prompts/q01.md
+    options: [{ id: a, text: A }, { id: b, text: B }]
+    answer: { correct: ["a"] }
+`), 0o644)
+
+	slowDrv := &blockingTeardownDriver{
+		started: make(chan struct{}),
+		unblock: make(chan struct{}),
+	}
+	t.Cleanup(func() { close(slowDrv.unblock) })
+	reg2 := pkgdriver.NewRegistry()
+	_ = reg2.Register(slowDrv)
+
+	srv2, err := server.New(server.Config{
+		Addr:     "127.0.0.1:0",
+		Store:    st2,
+		Drivers:  reg2,
+		PackDirs: []string{filepath.Join(tmp2, "packs")},
+		StateDir: filepath.Join(tmp2, "sessions"),
+		UIFS:     fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+	})
+	if err != nil {
+		t.Fatalf("server2.New: %v", err)
+	}
+	baseURL2, err := srv2.Start(context.Background())
+	if err != nil {
+		t.Fatalf("server2.Start: %v", err)
+	}
+
+	req2, _ := http.NewRequest(http.MethodPost, baseURL2+"/api/sessions", strings.NewReader(`{"packId":"slow-pack","profile":"blocking","mode":"exam","trustSource":true}`))
+	req2.Header.Set("Authorization", "Bearer "+srv2.Token())
+	req2.Header.Set("Content-Type", "application/json")
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatalf("create session2: %v", err)
+	}
+	var out2 struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+	}
+	_ = json.NewDecoder(resp2.Body).Decode(&out2)
+	resp2.Body.Close()
+
+	sig2 := make(chan os.Signal, 2)
+	var buf2 syncBuffer
+	done2 := make(chan error, 1)
+	go func() {
+		done2 <- runUIServer(srv2, sig2, &buf2, 10*time.Second)
+	}()
+
+	sig2 <- syscall.SIGINT
+	select {
+	case <-slowDrv.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for slow teardown to start on first Ctrl+C")
+	}
+
+	sig2 <- syscall.SIGINT
+	select {
+	case err := <-done2:
+		if err != nil {
+			t.Fatalf("runUIServer second Ctrl+C err=%v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected runUIServer to exit immediately on second Ctrl+C")
+	}
+
+	rec2, err := st2.GetSession(ctx, out2.Session.ID)
+	if err != nil || rec2.State != string(engine.StateOrphaned) {
+		t.Fatalf("expected orphaned state after second Ctrl+C, got %+v err=%v", rec2, err)
+	}
+}

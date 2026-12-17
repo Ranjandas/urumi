@@ -1,0 +1,152 @@
+---
+title: Take your first practice exam
+description: Add a small practice pack, solve one lab task and one quiz question, and read your score. About 10 minutes.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for you if you have just installed Urumi and want to see how an exam works. You will add a small practice exam, solve it in practice mode and read your score report. It takes about 10 minutes.
+
+You need:
+
+- Urumi, installed as described in [Install Urumi](/urumi/get-started/install/). Run `urumi version` to check.
+- `git`, so that Urumi can download the exam.
+- A terminal and a web browser.
+
+You don't need Docker. The practice exam runs its lab on your own computer.
+
+## Add the practice exam
+
+An exam comes in an **exam pack**: a folder with the questions, the instructions to build the lab and the checks that score your work. Urumi's own repository has a small pack called `smoke-local`.
+
+Add it to your library:
+
+```sh
+urumi pack add https://github.com/Ranjandas/urumi.git \
+  --subpath packs/smoke-local
+```
+
+Urumi downloads the pack and prints where it put it:
+
+```text
+Installed smoke-local v1.0.0 (git) -> ~/.urumi/packs/urumi-…/packs/smoke-local
+```
+
+## Open Urumi
+
+Start the app:
+
+```sh
+urumi ui
+```
+
+Urumi opens the **Exam Library** in your browser. If no browser opens, copy the address that starts with `http://127.0.0.1` from the terminal and open it yourself. Keep the terminal open while you use Urumi. To stop Urumi, press <kbd>Ctrl</kbd>+<kbd>C</kbd> there.
+
+<Aside>
+The address contains a one-time key that signs your browser in. Don't share it. Urumi only accepts connections from your own computer.
+</Aside>
+
+## Choose the exam
+
+![The Exam Library. The Urumi CI Smoke Trial is selected on the left. On the right are its time limit, pass mark, the two profiles docker and exec, the Start exam and Practice instead buttons, and the Your machine checks, all marked Ready.](../../../assets/screenshots/library.png)
+
+1. Select **Urumi CI Smoke Trial** in the list on the left. Its details open on the right: 15 minutes, 70% to pass.
+2. Under **Infrastructure profile**, choose **exec**. A profile is one way of building the lab. The `exec` profile runs the lab on your computer, so it needs nothing else installed. The `docker` profile builds the same lab in a container.
+3. Look at **Your machine**. Urumi checks that your computer has what the profile needs. Every row should say **Ready**. If a row is not ready, open it to see how to fix it, then select **Re-check**.
+
+You can take an exam in two modes:
+
+- **Start exam** works like the real exam: no hints, and no checks until you submit.
+- **Practice instead** lets you check each answer as you go and see hints.
+
+Select **Practice instead**. The first time, Urumi asks whether you trust the exam, because it can run commands on your computer. Select **Trust and start**.
+
+## Wait for the lab
+
+Urumi builds the lab and shows each step. This one takes a second or two. A larger lab, such as a set of containers, can take a few minutes.
+
+![The lab build screen titled Your lab is ready. Five steps are ticked, from Verify machine pre-flight requirements to Resolve topology and exam questions. The build log on the right shows the up script and the setup hook running. The Enter practice button is at the bottom left.](../../../assets/screenshots/lab-ready.png)
+
+When you see **Your lab is ready**, select **Enter practice**. If you change your mind, **Cancel and clean up** removes the lab.
+
+## Find your way around the workbench
+
+The workbench is where you work on the questions.
+
+![The workbench. The question rail on the far left shows questions 1 and 2. The question pane shows question 1, Create Verified Smoke Artifact. The Lab Brief is at the top right and an empty terminal is at the bottom right. The clock at the top shows 14:53.](../../../assets/screenshots/workbench.png)
+
+- **The question rail**, on the far left, has one entry for each question and its points. Select a number to jump to that question.
+- **The question pane** shows the task. Values you need, such as folder names, appear as chips with a copy button.
+- **Lab Brief**, at the top right, describes the lab. The file tree next to it shows files in the lab, and you can open them in the editor.
+- **The terminal**, at the bottom right, is a shell in the lab. For this pack, it is a shell on your own computer.
+- **The clock** counts down. It turns yellow when 15 minutes are left and red at 5 minutes. This exam is only 15 minutes long, so it starts yellow.
+- **Environment** lists the machines in the lab and the values the lab produced.
+
+## Solve the lab question
+
+Question 1 asks you to create a file called `artifact.txt` that contains `urumi-smoke-verified`, inside a folder that Urumi made for this session.
+
+### See the check fail
+
+Before you change anything, scroll down to **Practice check** and select **Run check**. Urumi runs the question's checks against the lab and shows what it ran, what it expected and what it found.
+
+![The Practice check panel showing Failed, 0 out of 70. Both checks are red. The first says the file artifact.txt is missing. The second says the cat command exited with code 1 instead of 0.](../../../assets/screenshots/check-failed.png)
+
+Both checks fail, because the file does not exist yet. The question icon in the rail turns red.
+
+### Do the task
+
+1. In the question pane, open **Lab values** and select the copy button next to **workdir**. This copies the session folder, which is inside `.urumi/sessions` in your home folder.
+2. Select the terminal and type `cd `, then paste the folder name and press <kbd>Enter</kbd>.
+3. Create the file:
+
+   ```sh
+   printf 'urumi-smoke-verified\n' > artifact.txt
+   cat artifact.txt
+   ```
+
+   The terminal prints `urumi-smoke-verified`.
+
+<Aside type="tip">
+When you are focused in the terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> go to the shell, not to your browser.
+</Aside>
+
+### See the check pass
+
+Select **Run check** again.
+
+![The Practice check panel showing Passed, 70 out of 70. Both checks are green. The file check found the expected text, and the cat command exited with code 0.](../../../assets/screenshots/check-passed.png)
+
+Both checks pass and question 1 turns green in the rail. Practice checks don't lock in your score. Urumi scores every question again when you submit.
+
+## Answer the quiz question
+
+Select **Next** to go to question 2. It is a multiple choice question about how Urumi keeps the checks away from the lab. Choose the answer you think is right. In practice mode you can select **Run check** to see if you are right.
+
+## Submit
+
+Select **Submit** at the top right. Urumi shows a summary of your questions.
+
+![The Finish practice session dialog. It lists question 1 as Passed and question 2 as Answered, a checkbox to keep the lab running after closing, and the Keep working and Confirm submit buttons.](../../../assets/screenshots/submit.png)
+
+Leave **Keep lab environment running** cleared, so that Urumi removes the lab when you finish. Select **Confirm submit**.
+
+## Read your score report
+
+Urumi scores every question and opens the score report.
+
+![The score report. A dark blue banner says Passed with 100% and Earned 100 of 100 points across 2 questions. It has the Export PDF, Export JSON and Export Markdown buttons, and a coiled blade filled to the tip. Below it are a points breakdown by topic, and the questions one by one with the time spent on each.](../../../assets/screenshots/report.png)
+
+- The banner shows whether you passed and your score.
+- **Where the points went** shows your score for each topic in the exam.
+- **Question by question** shows each question with the time you spent on it. Open a question to see its checks.
+- **Export PDF**, **Export JSON** and **Export Markdown** save a copy of the report.
+
+To see this report again later, select **History** in the Exam Library. [Read your score report](/urumi/take-exams/score-report/) explains each part.
+
+## What's next
+
+- [Find and add exams](/urumi/take-exams/add-exams/) from Git repositories and catalogs.
+- [Use the workbench](/urumi/take-exams/workbench/) to learn the editor, web tabs and breaks.
+- [Take an exam under exam conditions](/urumi/take-exams/modes/), with no checks until the end.
+- [Write your first exam pack](/urumi/write-exams/first-pack/) if you want to make your own exam.

@@ -1,0 +1,398 @@
+export interface VersionSchemas {
+  examPack: string;
+  catalog: string;
+  report: string;
+}
+
+export interface DriverMetadata {
+  name: string;
+  version: string;
+  builtin: boolean;
+  description?: string;
+}
+
+export interface VersionInfo {
+  version: string;
+  commit: string;
+  buildDate: string;
+  goVersion: string;
+  platform: string;
+  pluginProtocol: string;
+  schemas: VersionSchemas;
+  drivers: DriverMetadata[];
+}
+
+export interface PackAuthor {
+  name: string;
+  url?: string;
+}
+
+export interface PackReference {
+  title: string;
+  url: string;
+}
+
+export interface DomainInfo {
+  id: string;
+  title: string;
+}
+
+export interface ExamModeSettings {
+  enabled: boolean;
+  allowPause?: boolean;
+  maxBreaks?: number;
+  maxBreakDuration?: string;
+}
+
+export interface PracticeModeSettings {
+  enabled: boolean;
+  allowLiveCheck?: boolean;
+  allowHints?: boolean;
+  allowKeepAliveOnFinish?: boolean;
+}
+
+export interface PackSettings {
+  duration: string;
+  passingScore: number;
+  modes?: {
+    exam?: ExamModeSettings;
+    practice?: PracticeModeSettings;
+  };
+  preflight?: {
+    costWarning?: string;
+    envVars?: string[];
+  };
+}
+
+export interface ProfileBrief {
+  driver: string;
+  targetIds: string[];
+  costWarning?: string;
+}
+
+export interface PackSummary {
+  id: string;
+  title: string;
+  version: string;
+  minAppVersion?: string;
+  track?: string;
+  difficulty?: string;
+  authors?: PackAuthor[];
+  license?: string;
+  tags?: string[];
+  summary?: string;
+  rules?: string[];
+  references?: PackReference[];
+  settings: PackSettings;
+  domains: DomainInfo[];
+  domainWeights?: Record<string, number>;
+  defaultProfile: string;
+  profiles: Record<string, ProfileBrief>;
+  questionCount: number;
+  path: string;
+  sourceType: string;
+}
+
+export interface PreflightCheck {
+  name: string;
+  ok: boolean;
+  warning?: boolean;
+  message?: string;
+  fixHint?: string;
+}
+
+export interface PreflightReport {
+  ready: boolean;
+  profile: string;
+  checks: PreflightCheck[];
+}
+
+export type SessionState =
+  | 'preflight'
+  | 'provisioning'
+  | 'active'
+  | 'paused'
+  | 'grading'
+  | 'cleaning_up'
+  | 'kept'
+  | 'completed'
+  | 'abandoned'
+  | 'orphaned'
+  | 'failed';
+
+export type SessionMode = 'exam' | 'practice';
+
+export interface ReportSummary {
+  schemaVersion?: string;
+  passed: boolean;
+  incomplete?: boolean;
+  errorCount?: number;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  createdAt?: string;
+}
+
+/** An exam found in a subfolder of a source. */
+export interface FoundPack {
+  subpath: string;
+  id?: string;
+  title?: string;
+  version?: string;
+  installed?: boolean;
+  /** Why this exam can't be added. */
+  problem?: string;
+}
+
+export interface SessionRecord {
+  id: string;
+  packId: string;
+  packVersion: string;
+  packDir: string;
+  profile: string;
+  driver: string;
+  mode: SessionMode;
+  state: SessionState;
+  durationSeconds: number;
+  remainingSeconds: number;
+  breaksUsed: number;
+  maxBreaks: number;
+  breakRemainingSeconds: number;
+  errorMessage?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  report?: ReportSummary;
+  /** No process runs this session any more, but its lab may still exist. */
+  interrupted?: boolean;
+}
+
+export interface AnswerRecord {
+  sessionId: string;
+  questionId: string;
+  selected: string[];
+  textAnswer: string;
+  flagged: boolean;
+  notes: string;
+  steps: boolean[];
+  timeSpentSeconds: number;
+  updatedAt: string;
+}
+
+export interface TargetEndpoint {
+  id: string;
+  label: string;
+  default?: boolean;
+  host: string;
+  publicHost?: string;
+  ports?: Record<string, number>;
+  urls?: Record<string, string>;
+  metadata?: Record<string, unknown>;
+  transport: {
+    type: string;
+    service?: string;
+    host?: string;
+    user?: string;
+    port?: number;
+    path?: string;
+    shell?: string[];
+    workdir?: string;
+  };
+  capabilities: {
+    terminal?: boolean;
+    webTab?: boolean;
+    editor?: {
+      enabled: boolean;
+      rootPath?: string;
+    };
+  };
+}
+
+export interface QuestionOption {
+  id: string;
+  text: string;
+}
+
+export interface RenderedQuestion {
+  id: string;
+  type: 'lab' | 'single_choice' | 'multi_choice' | 'short_answer' | string;
+  domain: string;
+  title: string;
+  weight: number;
+  target?: string;
+  connectionHint?: string;
+  promptMarkdown: string;
+  hints?: string[];
+  steps?: string[];
+  options?: QuestionOption[];
+}
+
+export interface RenderedExam {
+  topologyMarkdown?: string;
+  questions: RenderedQuestion[];
+}
+
+export interface SessionProcessRecord {
+  sessionId: string;
+  name: string;
+  role: string;
+  pid: number;
+  pgid: number;
+  startTime: string;
+  command?: string;
+  logPath?: string;
+  state: string;
+  exitCode?: number | null;
+  errorMessage?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProcessExitEvent {
+  name: string;
+  exitCode?: number | null;
+  error?: string;
+  logTail?: string[];
+}
+
+export interface SessionDetailResponse {
+  session: SessionRecord;
+  answers: AnswerRecord[];
+  topology: {
+    targets?: TargetEndpoint[] | Record<string, TargetEndpoint> | null;
+    outputs?: Record<string, unknown>;
+  };
+  rendered?: RenderedExam;
+  processes?: SessionProcessRecord[];
+  pack?: {
+    title: string;
+    passingScore: number;
+    domains: DomainInfo[];
+    settings: PackSettings;
+  };
+}
+
+export interface TimerSnapshot {
+  sessionId: string;
+  state: SessionState;
+  remainingSeconds: number;
+  breaksUsed: number;
+  maxBreaks: number;
+  breakRemainingSeconds: number;
+}
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  mode: string;
+  modAt: string;
+}
+
+export interface FileListResponse {
+  path: string;
+  entries: FileEntry[];
+}
+
+export interface FileReadResponse {
+  path: string;
+  content: string;
+  size: number;
+  /** The file is not UTF-8 text, so content is only an approximation and must not be saved. */
+  binary?: boolean;
+}
+
+export type CheckStatus = 'passed' | 'failed' | 'error';
+
+export interface CheckResult {
+  checkId: string;
+  description?: string;
+  status?: CheckStatus;
+  passed: boolean;
+  score: number;
+  maxScore: number;
+  ran?: string;
+  expected?: string;
+  got?: string;
+  error?: string;
+  durationMs: number;
+}
+
+export interface QuestionCheckResult {
+  questionId: string;
+  title: string;
+  type: string;
+  domain: string;
+  status?: CheckStatus;
+  passed: boolean;
+  incomplete?: boolean;
+  errorCount?: number;
+  score: number;
+  maxScore: number;
+  suggestedTimeSec?: number;
+  timeSpentSec?: number;
+  explanation?: string;
+  checks?: CheckResult[];
+}
+
+export interface DomainScore {
+  domainId: string;
+  title: string;
+  score: number;
+  maxScore: number;
+  percentage: number;
+}
+
+export interface CatalogSummary {
+  url: string;
+  name: string;
+  description?: string;
+  packCount: number;
+  syncedAt: string;
+}
+
+export interface CatalogPackEntry {
+  id: string;
+  title: string;
+  version: string;
+  minAppVersion?: string;
+  track?: string;
+  difficulty?: string;
+  summary?: string;
+  tags?: string[];
+  source: string;
+  ref?: string;
+  subpath?: string;
+  commit?: string;
+  catalogUrl: string;
+  catalogName: string;
+  installed: boolean;
+  compatible: boolean;
+  incompatibilityReason?: string;
+}
+
+export interface CatalogsResponse {
+  catalogs: CatalogSummary[];
+  entries: CatalogPackEntry[];
+  synced?: CatalogSummary[];
+}
+
+export interface ExamReport {
+  schemaVersion: string;
+  sessionId?: string;
+  packId: string;
+  packTitle: string;
+  mode?: SessionMode | string;
+  passingScore: number;
+  passed: boolean;
+  incomplete?: boolean;
+  errorCount?: number;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  domains: DomainScore[];
+  questions: QuestionCheckResult[];
+  generatedAt: string;
+}

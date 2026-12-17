@@ -1,0 +1,116 @@
+version: 2
+
+project_name: urumi
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - id: urumi
+    main: ./cmd/urumi
+    binary: urumi
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
+
+  - id: urumi-driver-kind
+    main: ./cmd/urumi-driver-kind
+    binary: urumi-driver-kind
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
+
+archives:
+  - id: urumi
+    ids:
+      - urumi
+    name_template: "urumi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - README.md
+      - LICENSE*
+      - src: web/public/third-party-notices.txt
+        dst: THIRD_PARTY_NOTICES.txt
+
+  - id: urumi-driver-kind
+    ids:
+      - urumi-driver-kind
+    name_template: "urumi-driver-kind_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - README.md
+      - LICENSE*
+      - src: web/public/third-party-notices.txt
+        dst: THIRD_PARTY_NOTICES.txt
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+
+brews:
+  - name: urumi
+    ids:
+      - urumi
+    repository:
+      owner: Ranjandas
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Formula
+    homepage: "https://ranjandas.github.io/urumi/"
+    description: "Hands-on exams in real labs, on your own computer"
+    skip_upload: '{{ if eq .Env.HOMEBREW_TAP_TOKEN "" }}true{{ else }}auto{{ end }}'
+    test: |
+      system "#{bin}/urumi", "version"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^ci:"
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\([[:word:]]+\))?!?:.+$'
+      order: 0
+    - title: Bug Fixes
+      regexp: '^.*?fix(\([[:word:]]+\))?!?:.+$'
+      order: 1
+    - title: Others
+      order: 999
