@@ -42,19 +42,19 @@ jobs:
           go build -o ./bin/urumi ./cmd/urumi
           go build -o ./bin/urumi-driver-kind ./cmd/urumi-driver-kind
           go build -o ./bin/urumi-driver-minikube ./cmd/urumi-driver-minikube
-      - name: Validate smoke & dogfooding exam packs
+      - name: Validate smoke & dogfooding packs
         run: |
           ./bin/urumi pack validate ./packs/smoke-local
           ./bin/urumi pack validate ./packs/linux-ops-mini
           ./bin/urumi pack validate ./packs/kubernetes-ops-mini
-          ./bin/urumi pack validate ./skills/urumi-exam-author/references/starter-pack
+          ./bin/urumi pack validate ./skills/urumi-pack-author/references/starter-pack
           ./bin/urumi pack validate ./docs/examples/shell-warmup
           ./bin/urumi pack validate ./docs/examples/web-warmup
-      - name: Test smoke & starter exam packs end-to-end, in the sandbox
+      - name: Test smoke & starter packs end-to-end, in the sandbox
         run: |
           ./bin/urumi pack test ./packs/smoke-local --trust --profile exec
           ./bin/urumi pack test ./packs/smoke-local --trust --profile docker
-          ./bin/urumi pack test ./skills/urumi-exam-author/references/starter-pack --trust
+          ./bin/urumi pack test ./skills/urumi-pack-author/references/starter-pack --trust
       - name: Test a pack with the sandbox turned off
         env:
           URUMI_SANDBOX: "off"
@@ -72,9 +72,9 @@ jobs:
         run: sudo mv "$(command -v tofu)" /usr/local/bin/tofu && command -v tofu
       - name: Test the terraform driver with a real OpenTofu, in the sandbox
         run: ./bin/urumi pack test ./internal/packtest/testdata/tofu-ssh --trust
-      - name: Test the Linux exam end-to-end
+      - name: Test the Linux scenario end-to-end
         run: ./bin/urumi pack test ./packs/linux-ops-mini --trust
-      - name: Test the Kubernetes exam end-to-end
+      - name: Test the Kubernetes scenario end-to-end
         run: ./bin/urumi pack test ./packs/kubernetes-ops-mini --trust
 
   minikube:
@@ -100,7 +100,7 @@ jobs:
           curl -fsSLo minikube https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64
           echo "b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4  minikube" | sha256sum -c
           sudo install -m 0755 minikube /usr/local/bin/minikube
-      - name: Take the Kubernetes exam in a virtual machine
+      - name: Take the Kubernetes scenario in a virtual machine
         run: |
           go build -o ./bin/urumi ./cmd/urumi
           go build -o ./bin/urumi-driver-minikube ./cmd/urumi-driver-minikube

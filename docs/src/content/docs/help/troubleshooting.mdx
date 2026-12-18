@@ -1,18 +1,18 @@
 ---
 title: Troubleshooting
-description: Fix the common problems with starting exams, building labs, labs left running, packs and plugins.
+description: Fix the common problems with starting scenarios, building labs, labs left running, packs and plugins.
 ---
 
 This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/urumi/help/known-issues/), then [open an issue](https://github.com/Ranjandas/urumi/issues).
 
-## Start exam is greyed out
+## Start is greyed out
 
-The exam page checks your computer first. Look under **Your machine**: every row must say **Ready**.
+The scenario page checks your computer first. Look under **Your machine**: every row must say **Ready**.
 
 - Read the message and the hint under each **Blocked** row. They say what is missing and how to fix it, such as starting Docker. Then select **Re-check**.
-- Check the profile. Each profile needs different tools, and you may have the tools for another one. See [Profiles and machine checks](/urumi/take-exams/profiles-and-checks/).
+- Check the profile. Each profile needs different tools, and you may have the tools for another one. See [Profiles and machine checks](/urumi/take-scenarios/profiles-and-checks/).
 - If the pack needs a newer Urumi, update it with `brew upgrade urumi`, and check with `urumi version`.
-- If only one button is greyed out, the exam's author has turned that mode off.
+- If one side of the **Practice / Strict** switch is greyed out, the scenario's author has turned that mode off.
 
 ## The lab fails to build
 
@@ -27,14 +27,14 @@ Select **Cancel and clean up** to remove anything that was built, then go back t
 
 ## A lab is still running
 
-Urumi removes the lab when you submit (unless you keep it in practice mode), and pressing <kbd>Ctrl</kbd>+<kbd>C</kbd> in `urumi ui` (or closing its terminal window on macOS and Linux) also tears down any active non-kept labs before exiting (marking them `abandoned`, or `orphaned` if interrupted by a second <kbd>Ctrl</kbd>+<kbd>C</kbd>). If Urumi exits unexpectedly, unfinished exams appear in the Exam Library the next time you open it with **Submit now** and **Remove lab** actions, and `urumi ui` also lists them in the terminal without modifying them.
+Urumi removes the lab when you submit (unless you keep it in practice mode), and pressing <kbd>Ctrl</kbd>+<kbd>C</kbd> in `urumi ui` (or closing its terminal window on macOS and Linux) also tears down any active non-kept labs before exiting (marking them `abandoned`, or `orphaned` if interrupted by a second <kbd>Ctrl</kbd>+<kbd>C</kbd>). If Urumi exits unexpectedly, unfinished scenarios appear in the Library the next time you open it with **Submit now** and **Remove lab** actions, and `urumi ui` also lists them in the terminal without modifying them.
 
 A lab can still be left behind if:
 
 - Urumi crashed, lost power, or was stopped twice with <kbd>Ctrl</kbd>+<kbd>C</kbd> during teardown.
 - You ticked **Keep lab environment running after closing** at the end of a practice run.
 
-To stop a lab you kept, select **Stop lab** in the exam library or on its score report. It stays running after you close Urumi, so the button is there the next time you start it too.
+To stop a lab you kept, select **Stop lab** in the Library or on its score report. It stays running after you close Urumi, so the button is there the next time you start it too.
 
 To find and remove labs, run:
 
@@ -43,11 +43,11 @@ urumi cleanup --dry-run
 urumi cleanup
 ```
 
-The first command lists what it found. The second asks before removing anything and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for unfinished `exec` sessions). If teardown fails or the pack directory is missing, the session stays `orphaned` so you can fix the issue and re-run `urumi cleanup`. Labs you kept are listed separately and left alone unless you pass `--include-kept`, and exams currently running in another Urumi window are skipped unless you pass `--force`. Containers and clusters that look like labs, but that your Urumi has no record of, are only listed, with the command to remove them yourself.
+The first command lists what it found. The second asks before removing anything and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for unfinished `exec` sessions). If teardown fails or the pack directory is missing, the session stays `orphaned` so you can fix the issue and re-run `urumi cleanup`. Labs you kept are listed separately and left alone unless you pass `--include-kept`, and scenarios currently running in another Urumi window are skipped unless you pass `--force`. Containers and clusters that look like labs, but that your Urumi has no record of, are only listed, with the command to remove them yourself.
 
 If something is still running after that:
 
-- For an `exec` lab, look at the exam's Lab Brief for the folders and programs it created, and remove them yourself.
+- For an `exec` lab, look at the scenario's Lab Brief for the folders and programs it created, and remove them yourself.
 - For a Docker Compose lab that `cleanup` misses, list its containers with `docker ps --filter name=urumi-` and remove the project with `docker compose -p <name> down -v`.
 - If a terminal says that the SSH host key changed, the machine was probably rebuilt, perhaps by the task itself. Select **Trust the new key** if you expected that. If you didn't, another machine may be answering in its place, so cancel the attempt.
 
@@ -64,7 +64,7 @@ Urumi opens your browser with a one-time link when it starts. If you closed the 
 
 - **`git` not found.** Install Git. Urumi uses it to download packs.
 - **The pack needs a newer Urumi.** Update Urumi.
-- **The pack fails validation.** The error lists the field that is wrong. Tell the pack's author, or fix it if it is yours: see [Test your pack](/urumi/write-exams/test/).
+- **The pack fails validation.** The error lists the field that is wrong. Tell the pack's author, or fix it if it is yours: see [Test your pack](/urumi/write-packs/test/).
 
 ## pack test fails
 

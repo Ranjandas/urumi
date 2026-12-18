@@ -5,14 +5,14 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/urumi/help/known-issues/).
 
-## 1.0.0
+## 0.1.0
 
-The first release, coming soon.
+The first preview, coming soon. Formats can still change before 1.0: see [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 
-**Taking exams**
+**Taking scenarios**
 
 - One program with a web interface that runs on your computer. It only listens on `127.0.0.1`, and other websites and other users of the computer can't reach it.
-- Exam mode with a clock and breaks, and practice mode with **Run check** and hints. When the time runs out, Urumi scores the exam and stops the lab.
+- Strict mode with a clock and breaks, and practice mode with **Run check** and hints. When the time runs out, Urumi scores the scenario and stops the lab.
 - Terminals, a file editor and web tabs for the machines in the lab. If a terminal page can't keep up with a lot of output, it connects again and draws the recent output, rather than leaving pieces out.
 - Checks on your computer before you start: programs, versions, memory and disk space.
 - Score reports by topic and question, with the time you spent on each. They are saved on your computer, and you can export them as PDF, JSON or Markdown.
@@ -20,31 +20,31 @@ The first release, coming soon.
 - <kbd>F6</kbd> and <kbd>Shift</kbd>+<kbd>F6</kbd> move between the question, the files and the terminal, so you can use the workbench with only a keyboard.
 - [The story behind Urumi](/urumi/story/), in the app and in these docs.
 
-**Adding exams**
+**Adding scenarios**
 
-- Two practice exams to start with, for [Linux and Kubernetes](/urumi/take-exams/add-exams/#exams-that-come-with-urumi).
-- Packs from Git, local folders and catalogs. A repository can hold several exams, and you pick the ones you want.
-- Urumi asks once per source before it runs a pack, and lists what the exam does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
+- Two scenarios to start with, for [Linux and Kubernetes](/urumi/take-scenarios/add-packs/#scenarios-that-come-with-urumi).
+- Packs from Git, local folders and catalogs. A repository can hold several scenarios, and you pick the ones you want.
+- Urumi asks once per source before it runs a pack, and lists what the scenario does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
 
 **Labs**
 
 - Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview, and runs in the sandbox.
 - The editor never follows links out of the lab's folder, and an editor on your computer must name a folder.
 - Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
-- A sandbox on macOS, Linux and Windows 11, on by default. Commands a pack runs on your computer, including Terraform and OpenTofu, can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. Where it can't run, Urumi says why, and exams that run commands on your computer don't start. `URUMI_SANDBOX=off` turns it off, and Urumi says so loudly. See [what the sandbox needs](/urumi/take-exams/add-exams/#what-the-sandbox-needs).
-- Each exam shows how contained it is, in the library and on the start panel: **Contained**, **Asks for more** or **Unsandboxed**, with how much of each area it can reach. A profile can [ask for more](/urumi/write-exams/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. Urumi asks again when an update asks for more, and asks twice before an exam that turns the sandbox off.
+- A sandbox on macOS, Linux and Windows 11, on by default. Commands a pack runs on your computer, including Terraform and OpenTofu, can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. Where it can't run, Urumi says why, and scenarios that run commands on your computer don't start. `URUMI_SANDBOX=off` turns it off, and Urumi says so loudly. See [what the sandbox needs](/urumi/take-scenarios/add-packs/#what-the-sandbox-needs).
+- Each scenario shows how contained it is, in the library and on the start panel: **Contained**, **Asks for more** or **Unsandboxed**, with how much of each area it can reach. A profile can [ask for more](/urumi/write-packs/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. Urumi asks again when an update asks for more, and asks twice before a scenario that turns the sandbox off.
 - `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
 - Keep a lab after practice, and stop it later from the library.
 
-**Writing exams**
+**Writing scenarios**
 
-- The `urumi.dev/v1` exam pack format, with lab tasks, single and multiple choice, and short answer questions.
-- [Pictures](/urumi/write-exams/questions/#pictures) from the pack in questions, hints and the Lab Brief. Urumi shows only the pictures the text names, never loads pictures from the web, and `urumi pack validate` warns about ones that won't show.
+- The `urumi.dev/v1` pack format, with lab tasks, single and multiple choice, and short answer questions.
+- [Pictures](/urumi/write-packs/questions/#pictures) from the pack in questions, hints and the Lab Brief. Urumi shows only the pictures the text names, never loads pictures from the web, and `urumi pack validate` warns about ones that won't show.
 - Checks for commands, files, web pages, ports, DNS, services, processes, packages, users, groups and environment variables, or your own script, with parsers for JSON, YAML, TOML, HCL, INI and lines.
 - Secrets loaded with `envFrom` and hidden in results. The checks and expected answers are never sent to the browser during an attempt.
 - Hooks at four points in a lab's life, on your computer or inside the lab. Both kinds can report outputs.
 - `urumi pack validate` and `urumi pack test`.
-- The `urumi-exam-author` agent skill.
+- The `urumi-pack-author` agent skill.
 
 **Extending Urumi**
 

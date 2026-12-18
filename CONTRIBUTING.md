@@ -16,7 +16,7 @@ make build-full
 ./bin/urumi ui --pack-dir ./packs
 ```
 
-`--pack-dir ./packs` adds the sample exams.
+`--pack-dir ./packs` adds the sample scenarios.
 
 ## Test
 

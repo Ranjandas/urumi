@@ -8,7 +8,7 @@ import (
 )
 
 func TestValidateRefusesAnEditorOnTheWholeComputer(t *testing.T) {
-	src := "../../skills/urumi-exam-author/references/starter-pack"
+	src := "../../skills/urumi-pack-author/references/starter-pack"
 	raw, err := os.ReadFile(filepath.Join(src, "urumi.yaml"))
 	if err != nil {
 		t.Fatal(err)

@@ -70,7 +70,7 @@ assert:
 
 ## Runtime Credentials (`envFrom`) & Secret Redaction
 
-Bind credentials produced during the session at Exam (`grading.envFrom`), Question (`question.grading.envFrom`), or Check (`check.envFrom`) scope:
+Bind credentials produced during the session at Scenario (`grading.envFrom`), Question (`question.grading.envFrom`), or Check (`check.envFrom`) scope:
 
 ```yaml
 grading:
@@ -85,5 +85,5 @@ grading:
       optional: true         # Prevents baseline crashes before the candidate creates the file
 ```
 
-- Always set `optional: true` when a candidate creates the credential file during the exam; otherwise set `optional: false` to surface a clean missing-credential message.
+- Always set `optional: true` when a candidate creates the credential file during the scenario; otherwise set `optional: false` to surface a clean missing-credential message.
 - Every `secret: true` binding is automatically scrubbed from stdout/stderr/diagnostics in `urumi pack test`, live Practice Checks, SQLite logs, and PDF/JSON/Markdown Score Reports.

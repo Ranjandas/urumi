@@ -8,20 +8,20 @@ Say which version you use (`urumi version`), what an attacker could do, and how 
 
 ## What Urumi protects
 
-[Security](https://ranjandas.github.io/urumi/security/), in the docs, explains what protects you when an exam runs, including Urumi's sandbox, and what doesn't.
+[Security](https://ranjandas.github.io/urumi/security/), in the docs, explains what protects you when a scenario runs, including Urumi's sandbox, and what doesn't.
 
 | Part | Trusted? | What that means |
 | --- | --- | --- |
-| An exam pack | After you say you trust its source and start it | Nothing in it runs before that. Its commands on your computer run in Urumi's sandbox, with only what you agreed to beyond the sandbox's defaults. |
+| A pack | After you say you trust its source and start it | Nothing in it runs before that. Its commands on your computer run in Urumi's sandbox, with only what you agreed to beyond the sandbox's defaults. |
 | A driver plugin | Yes | It is a program you installed. |
 | Lab content, such as web pages and terminal output | No | It must not control Urumi or read your other files through it. |
 | Other websites and programs that open local ports | No | They must not use Urumi's API or web tabs. |
 | Other users of the computer | No | They must not read your attempts, or use your Urumi. |
-| The person taking the exam | Not an attacker | Urumi is for practice. Someone with the pack can read its answers. |
+| The person doing the scenario | Not an attacker | Urumi is for practice. Someone with the pack can read its answers. |
 
 Breaking one of the rules marked "must not" is a security problem. So is a pack running anything before you start it, a command in the sandbox reaching what it shouldn't without the person agreeing, or a secret that a pack marks as secret showing up in a report.
 
-A trusted pack that harms your computer with what you agreed to, or with the sandbox turned off, or someone cheating in their own practice exam, is not a problem Urumi can prevent.
+A trusted pack that harms your computer with what you agreed to, or with the sandbox turned off, or someone cheating in their own scenario, is not a problem Urumi can prevent.
 
 ## Accepted advisories
 

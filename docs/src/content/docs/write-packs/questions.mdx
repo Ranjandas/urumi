@@ -5,7 +5,7 @@ description: Write lab tasks, choice questions and short answer questions, with 
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for exam authors. It covers every question type and the parts a question can have. For the checks that score a lab task, see [Write checks](/urumi/write-exams/checks/).
+This page is for scenario authors. It covers every question type and the parts a question can have. For the checks that score a lab task, see [Write checks](/urumi/write-packs/checks/).
 
 ## Every question has
 
@@ -23,7 +23,7 @@ questions:
 - **`domain`** puts the question in a topic, for the score report's **Where the points went**.
 - **`promptFile`** is the question text, in Markdown.
 
-Urumi also uses the weights to suggest a time for each question: the exam time multiplied by the question's share of the points. That is the **Goal** in the score report.
+Urumi also uses the weights to suggest a time for each question: the scenario time multiplied by the question's share of the points. That is the **Goal** in the score report.
 
 ## The question text
 
@@ -72,7 +72,7 @@ Put pictures in the pack and add them with Markdown:
 - **The address is relative to the text it's in.** A picture in `prompts/q01.md` written as `./images/network.png` is `prompts/images/network.png`. In `INFRA.md`, `hints` and `connectionHint`, it is relative to the pack's folder.
 - **Use `.png`, `.jpg`, `.gif`, `.webp` or `.svg`**, up to 10 MB each.
 - **Urumi shows only the pictures your text names.** Pictures in `graders/` and `solutions/` are never shown, so they can't give the answers away.
-- **Pictures on the web aren't loaded.** Loading one would tell that server who is taking the exam and when, and it fails without a network. Urumi shows a link instead, so put the picture in the pack.
+- **Pictures on the web aren't loaded.** Loading one would tell that server who is taking the scenario and when, and it fails without a network. Urumi shows a link instead, so put the picture in the pack.
 - **Write useful alt text.** It is what a screen reader says, and what shows if the picture can't.
 
 `urumi pack validate` warns about pictures that are missing, on the web, or in a folder Urumi won't show.
@@ -130,7 +130,7 @@ All of these are optional.
             exists: true
 ```
 
-A lab task needs at least one check under `grading.checks`. The person does the work in the lab, and the checks score the result. [Write checks](/urumi/write-exams/checks/) covers them.
+A lab task needs at least one check under `grading.checks`. The person does the work in the lab, and the checks score the result. [Write checks](/urumi/write-packs/checks/) covers them.
 
 ## Single choice
 

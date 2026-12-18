@@ -3,7 +3,7 @@ title: urumi.yaml reference
 description: Every field in a scenario's urumi.yaml, what it does and whether it is required.
 ---
 
-This page is for exam authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How exam packs work](/urumi/write-exams/how-packs-work/).
+This page is for scenario authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How packs work](/urumi/write-packs/how-packs-work/).
 
 Fields marked **Required** must be set. A duration is written like `90m`, `1h30m` or `45s`. A path is relative to the pack folder and starts with `./`. The format is also published as a JSON schema in the repository at [`pkg/schema/scenario.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/scenario.v1beta1.schema.json).
 
@@ -17,7 +17,7 @@ Fields marked **Required** must be set. A duration is written like `90m`, `1h30m
 | `kind` | text | **Required.** Always `Scenario`. |
 | `infrastructure.defaultProfile` | text | **Required.** The profile used unless the person picks another. |
 | `infrastructure.profiles` | map of [profiles](#profiles) | **Required.** The ways to build the lab, by name. |
-| `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for every check in the exam. |
+| `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for every check in the scenario. |
 | `questions` | list of [questions](#questions) | **Required.** At least one. |
 | `domains[].id` | ID | **Required.** A topic's ID. At least one topic. |
 | `domains[].title` | text | **Required.** The topic's name in the score report. |
@@ -37,11 +37,11 @@ An ID uses lower case letters, numbers and dashes, and starts with a letter or n
 | `metadata.difficulty` | text | `foundational`, `intermediate` or `advanced`. |
 | `metadata.authors[].name` | text | **Required** for each author. |
 | `metadata.authors[].url` | text | A link for the author. |
-| `metadata.unlisted` | true or false | Leaves the pack out when Urumi lists the exams in a repository or folder. People can still add it by its folder. |
+| `metadata.unlisted` | true or false | Leaves the pack out when Urumi lists the scenarios in a repository or folder. People can still add it by its folder. |
 | `metadata.license` | text | The pack's licence, such as `CC-BY-4.0`. |
 | `metadata.tags` | list of text | Words to describe the pack. |
-| `metadata.summary` | text | One or two sentences shown on the exam page. |
-| `metadata.rules` | list of text | Shown under **Rules** on the exam page. |
+| `metadata.summary` | text | One or two sentences shown on the scenario page. |
+| `metadata.rules` | list of text | Shown under **Rules** on the scenario page. |
 | `metadata.references[].title` | text | **Required** for each reference. A link shown under **Rules**. |
 | `metadata.references[].url` | text | **Required** for each reference. |
 
@@ -61,18 +61,18 @@ An ID uses lower case letters, numbers and dashes, and starts with a letter or n
 | `settings.modes.practice.allowLiveCheck` | true or false | Show **Run check** in practice mode. Default `true`. |
 | `settings.modes.practice.allowHints` | true or false | Show hints in practice mode. Default `true`. |
 | `settings.modes.practice.allowKeepAliveOnFinish` | true or false | Offer to keep the lab running after a practice run. Default `true`. |
-| `settings.preflight.envVars` | list of text | Environment variables that must be set where Urumi was started. A missing one blocks the exam. |
-| `settings.preflight.costWarning` | text | A warning that the lab may cost money, shown on the exam page. |
+| `settings.preflight.envVars` | list of text | Environment variables that must be set where Urumi was started. A missing one blocks the scenario. |
+| `settings.preflight.costWarning` | text | A warning that the lab may cost money, shown on the scenario page. |
 | `settings.preflight.binaries[].name` | text | A program the lab needs on the person's `PATH`. |
 | `settings.preflight.binaries[].minVersion` | text | The oldest version that works, such as `1.10` or `1.10.5`. |
 | `settings.preflight.binaries[].versionArgs` | list of text | How to ask the program for its version. Default `["--version"]`. Only `version`, `-version`, `--version`, `-v`, `-V`, `--client` and `--short` are allowed. |
-| `settings.preflight.binaries[].required` | true or false | Whether a missing or older program blocks the exam. With `false` it only shows a warning. Default `true`. |
+| `settings.preflight.binaries[].required` | true or false | Whether a missing or older program blocks the scenario. With `false` it only shows a warning. Default `true`. |
 | `settings.preflight.resources.minMemoryMB` | number | Memory the lab needs, in MB. Less shows a warning. |
 | `settings.preflight.resources.minDiskMB` | number | Free disk space the lab needs, in MB. Less shows a warning. |
 
 ## Profiles
 
-Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-exams/lab/).
+Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-packs/lab/).
 
 {/* schema: profile */}
 
@@ -84,7 +84,7 @@ Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-exa
 | `env.inherit` | text | Environment inheritance for local processes: `all` (default) or `allowlist`. `allowlist` starts empty and copies only `env.allow`. |
 | `env.allow` | list of text | Host variable names copied when `env.inherit` is `allowlist` (commonly includes `PATH`, `LANG`, `TERM`, `TMPDIR`). |
 | `env.set` | map | Variables added to local processes, terminals, hooks, checks, and `solve-all.sh`. Values may be templates (`${{ .session.home }}`, `${{ .outputs.NAME }}`). |
-| `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/urumi/write-exams/lab/#ask-for-more). |
+| `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/urumi/write-packs/lab/#ask-for-more). |
 | `processes` | list of [processes](#processes) | Foreground local lab processes started and supervised by Urumi. |
 | `outputs` | list of text | The outputs that templates may use. |
 | `outputMapping` | map | For `terraform`: set target fields from outputs, such as `targets.server.host: server_ip`. |
@@ -156,7 +156,7 @@ Supervised local lab processes under `infrastructure.profiles.<name>.processes`.
 
 ## Questions
 
-See [Write questions](/urumi/write-exams/questions/).
+See [Write questions](/urumi/write-packs/questions/).
 
 {/* schema: question */}
 
@@ -218,7 +218,7 @@ Which fields a check uses depends on its probe. See the [Checks reference](/urum
 
 ## envFrom sources
 
-See [Passwords and other secrets](/urumi/write-exams/checks/#passwords-and-other-secrets).
+See [Passwords and other secrets](/urumi/write-packs/checks/#passwords-and-other-secrets).
 
 {/* schema: envSource */}
 

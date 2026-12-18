@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const schema = JSON.parse(readFileSync(here('../../pkg/schema/scenario.v1beta1.schema.json'), 'utf8'));
-const page = readFileSync(here('../src/content/docs/reference/exam-yaml.mdx'), 'utf8');
+const page = readFileSync(here('../src/content/docs/reference/urumi-yaml.mdx'), 'utf8');
 
 // Every field path in the schema, grouped by part: "root" or a $defs name.
 // A field with its own properties is described by its children, not itself.
@@ -63,7 +63,7 @@ for (const [name, fields] of documented) {
 }
 
 if (problems.length) {
-  console.error('reference/exam-yaml.mdx is out of step with pkg/schema/scenario.v1beta1.schema.json:');
+  console.error('reference/urumi-yaml.mdx is out of step with pkg/schema/scenario.v1beta1.schema.json:');
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }

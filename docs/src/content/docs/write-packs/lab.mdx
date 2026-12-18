@@ -11,7 +11,7 @@ import webSolve from '../../../../examples/web-warmup/solutions/solve-all.sh?raw
 
 export const webProfile = webYaml.slice(webYaml.indexOf('infrastructure:'), webYaml.indexOf('\ndomains:'));
 
-This page is for exam authors. It explains how to describe the lab in `exam.yaml`: the driver that builds it, the machines in it, and anything that must happen before the clock starts. Read [How exam packs work](/urumi/write-exams/how-packs-work/#where-the-lab-runs) first to choose a driver.
+This page is for scenario authors. It explains how to describe the lab in `urumi.yaml`: the driver that builds it, the machines in it, and anything that must happen before the clock starts. Read [How packs work](/urumi/write-packs/how-packs-work/#where-the-lab-runs) first to choose a driver.
 
 ## Profiles and targets
 
@@ -67,7 +67,7 @@ List every output you use in the profile's `outputs`. `pack validate` checks tem
 
 ## Shell scripts: exec
 
-The `exec` driver runs your scripts on the person's computer. It is the quickest way to build a lab, and it needs nothing installed. [Write your first exam pack](/urumi/write-exams/first-pack/) uses it.
+The `exec` driver runs your scripts on the person's computer. It is the quickest way to build a lab, and it needs nothing installed. [Write your first pack](/urumi/write-packs/first-pack/) uses it.
 
 ```yaml
 driver: exec
@@ -175,7 +175,7 @@ The sandbox needs:
   - A terminal can't run Git for Windows' `sh`, because `sh` stops reading the terminal after its first line there ([microsoft/mxc#2015](https://github.com/microsoft/mxc/issues/2015)). Urumi says so instead of opening the terminal. Scripts, hooks and checks run in `sh` as usual.
   - A script can empty the workspace but can't remove the workspace folder itself.
 
-When the computer can't run the sandbox, Urumi says why, in the library and in the terminal. Exams whose commands run on the computer don't start there; exams that run only in containers or machines still work. Urumi never runs a pack's commands without the sandbox unless the person turns it off.
+When the computer can't run the sandbox, Urumi says why, in the library and in the terminal. Scenarios whose commands run on the computer don't start there; scenarios that run only in containers or machines still work. Urumi never runs a pack's commands without the sandbox unless the person turns it off.
 
 To turn the sandbox off, at your own risk, start Urumi with `URUMI_SANDBOX=off`:
 
@@ -189,7 +189,7 @@ On Windows, in PowerShell:
 $env:URUMI_SANDBOX = "off"; urumi ui
 ```
 
-Urumi then says that the sandbox is off, at the top of the library and when it starts, and every exam that runs commands on the computer shows as **Unsandboxed**.
+Urumi then says that the sandbox is off, at the top of the library and when it starts, and every scenario that runs commands on the computer shows as **Unsandboxed**.
 
 To make a pack work in the sandbox:
 
@@ -198,7 +198,7 @@ To make a pack work in the sandbox:
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
-Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the exam starts.
+Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the scenario starts.
 
 #### Ask for more
 
@@ -220,11 +220,11 @@ profiles:
 | `read` | Reading these files and folders. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
 | `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet. |
 
-The person sees what you ask for before the exam starts: the start panel says **Asks for more** in amber, and the trust question says, for example, "This exam can use the internet and read `~/.kube/config`." Reading files and the internet together, or Docker, is marked high risk, because that is how what a command reads could leave the computer. If an update asks for more than the person agreed to, Urumi asks again. A running session keeps what was agreed when it started.
+The person sees what you ask for before the scenario starts: the start panel says **Asks for more** in amber, and the trust question says, for example, "This scenario can use the internet and read `~/.kube/config`." Reading files and the internet together, or Docker, is marked high risk, because that is how what a command reads could leave the computer. If an update asks for more than the person agreed to, Urumi asks again. A running session keeps what was agreed when it started.
 
 Ask for as little as you can. A profile without `sandbox`, or one that runs only in containers or machines, shows as **Contained**.
 
-To run a profile's commands without the sandbox, write `sandbox: off`. Use it only when nothing else works: the exam shows as **Unsandboxed** in red, Urumi asks the person twice before it starts, `pack validate` warns, and `pack test --trust` also needs `--allow-unsandboxed`.
+To run a profile's commands without the sandbox, write `sandbox: off`. Use it only when nothing else works: the scenario shows as **Unsandboxed** in red, Urumi asks the person twice before it starts, `pack validate` warns, and `pack test --trust` also needs `--allow-unsandboxed`.
 
 ### Supervised local processes
 
@@ -271,7 +271,7 @@ Here is a complete lab from the **Web Warm-up** example in [`docs/examples/web-w
 
 <Code code={webCompose} lang="yaml" title="web-warmup/infra/compose.yaml" />
 
-<Code code={webProfile} lang="yaml" title="web-warmup/exam.yaml (part)" />
+<Code code={webProfile} lang="yaml" title="web-warmup/urumi.yaml (part)" />
 
 | `config` | What it does |
 | --- | --- |
@@ -293,9 +293,9 @@ The solution script works from outside the container:
 
 <Code code={webSolve} lang="sh" title="web-warmup/solutions/solve-all.sh" />
 
-Urumi tells people before the exam starts if a container can reach their computer: `privileged`, Docker's socket, folders from outside the pack, `network_mode`, `pid` or `ipc` set to `host`, `cap_add`, `devices`, unconfined `security_opt`, env files, secrets or volumes from outside the pack, secrets from environment variables, `extends` files from outside the pack, and image builds that use a folder, an extra context or a Dockerfile from outside the pack, or forward the SSH agent with `build.ssh`. `urumi pack validate` warns about each one. Keep build folders inside the pack. Avoid them unless the lab can't work without them, as with a Kubernetes node.
+Urumi tells people before the scenario starts if a container can reach their computer: `privileged`, Docker's socket, folders from outside the pack, `network_mode`, `pid` or `ipc` set to `host`, `cap_add`, `devices`, unconfined `security_opt`, env files, secrets or volumes from outside the pack, secrets from environment variables, `extends` files from outside the pack, and image builds that use a folder, an extra context or a Dockerfile from outside the pack, or forward the SSH agent with `build.ssh`. `urumi pack validate` warns about each one. Keep build folders inside the pack. Avoid them unless the lab can't work without them, as with a Kubernetes node.
 
-Don't mount the pack folder into a container, and don't copy `exam.yaml`, `graders/` or `solutions/` into an image. Checks reach into containers through the driver, so they don't need the files there.
+Don't mount the pack folder into a container, and don't copy `urumi.yaml`, `graders/` or `solutions/` into an image. Checks reach into containers through the driver, so they don't need the files there.
 
 ## Cloud and other resources: terraform
 
@@ -338,7 +338,7 @@ profiles:
 
 Reading credentials together with the internet is shown to the person as high risk, because what Terraform reads could leave the computer.
 
-Cloud labs cost money and use the person's own account. Say so with `settings.preflight.costWarning`, and list the credentials needed in `settings.preflight.envVars`, so the exam page shows a machine check for each.
+Cloud labs cost money and use the person's own account. Say so with `settings.preflight.costWarning`, and list the credentials needed in `settings.preflight.envVars`, so the scenario page shows a machine check for each.
 
 ## Hooks
 
@@ -377,11 +377,11 @@ A target hook's `run` runs in the target, so a script must be there too: mount t
 
 ## The Lab Brief
 
-`topologyFile` names a Markdown file that appears in the **Lab Brief** tab and the Environment panel. Describe the machines, where to work and anything people need to know. It can use template values. Keep the Markdown simple, as for [questions](/urumi/write-exams/questions/#the-question-text).
+`topologyFile` names a Markdown file that appears in the **Lab Brief** tab and the Environment panel. Describe the machines, where to work and anything people need to know. It can use template values. Keep the Markdown simple, as for [questions](/urumi/write-packs/questions/#the-question-text).
 
 ## Machine checks
 
-The exam page checks the person's computer before they can start. Each driver checks what it needs: Docker and Compose for `docker-compose`, OpenTofu or Terraform for `terraform`, and the scripts for `exec`. Add what else your lab needs under `settings.preflight`:
+The scenario page checks the person's computer before they can start. Each driver checks what it needs: Docker and Compose for `docker-compose`, OpenTofu or Terraform for `terraform`, and the scripts for `exec`. Add what else your lab needs under `settings.preflight`:
 
 ```yaml
 settings:
@@ -398,6 +398,6 @@ settings:
       minDiskMB: 2048
 ```
 
-- A missing program, a program older than `minVersion`, or a missing variable blocks the exam. Set `required: false` on a program to show a warning instead. If Urumi can't read a program's version, it shows a warning.
+- A missing program, a program older than `minVersion`, or a missing variable blocks the scenario. Set `required: false` on a program to show a warning instead. If Urumi can't read a program's version, it shows a warning.
 - `versionArgs` only accepts words that ask for a version, because Urumi runs these checks before the person decides to start.
 - `resources` only show warnings. Memory is the computer's total memory, or Docker's limit for `docker-compose` profiles. Disk space is what is free where Urumi keeps its sessions.

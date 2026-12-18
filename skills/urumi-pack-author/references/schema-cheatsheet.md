@@ -1,9 +1,9 @@
-# Exam Pack Schema Cheat-Sheet (`urumi.dev/v1beta1`)
+# pack Schema Cheat-Sheet (`urumi.dev/v1beta1`)
 
 Required directory layout:
 
 ```text
-my-exam-pack/
+my-scenario-pack/
 ├── urumi.yaml                # Required manifest (apiVersion: urumi.dev/v1beta1, kind: Scenario)
 ├── INFRA.md                 # Optional environment brief shown in Environment Drawer
 ├── infra/                   # docker-compose.yaml, Terraform files, or exec scripts
@@ -20,8 +20,8 @@ apiVersion: urumi.dev/v1beta1
 kind: Scenario
 
 metadata:
-  id: my-exam-pack           # kebab-case unique ID
-  title: "My Exam Title"
+  id: my-scenario-pack           # kebab-case unique ID
+  title: "My Scenario Title"
   version: "1.0.0"           # SemVer
   minAppVersion: "0.1.0"     # The oldest Urumi version the pack works with
   difficulty: intermediate   # foundational | intermediate | advanced
@@ -29,7 +29,7 @@ metadata:
     - name: "Author Name"
       url: "https://github.com/org/repo"
   license: "MIT"
-  # unlisted: true           # Leave out of the list of exams in a repository
+  # unlisted: true           # Leave out of the list of scenarios in a repository
   tags: ["terraform", "aws"]
   summary: "Short catalog description."
   rules:

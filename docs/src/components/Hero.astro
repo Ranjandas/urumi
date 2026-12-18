@@ -9,11 +9,13 @@ import workbenchDark from '../assets/screenshots/workbench-dark.png';
 
 const PAGE_TITLE_ID = '_top';
 const { data } = Astro.locals.starlightRoute.entry;
+const { eyebrow } = data;
 const { title = data.title, tagline, actions = [] } = data.hero || {};
 ---
 
 <section class="urumi-home-hero not-content" aria-labelledby={PAGE_TITLE_ID}>
   <div class="urumi-home-intro">
+    {eyebrow && <p class="urumi-home-eyebrow">{eyebrow}</p>}
     <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
     {tagline && <p set:html={tagline} />}
     <Code code="brew install Ranjandas/tap/urumi" lang="sh" title="Install with Homebrew" />
@@ -38,7 +40,7 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
       widths={[720, 1440, 2880]}
       sizes="(min-width: 72rem) 64rem, 100vw"
       loading="eager"
-      alt="The Urumi workbench during a practice exam. The question is on the left, with a passed practice check. The Lab Brief is at the top right and a terminal at the bottom right shows the commands that solved it."
+      alt="The Urumi workbench during a practice run. The question is on the left, with a passed practice check. The Lab Brief is at the top right and a terminal at the bottom right shows the commands that solved it."
     />
     <Image
       class="dark-only"
@@ -46,7 +48,7 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
       widths={[720, 1440, 2880]}
       sizes="(min-width: 72rem) 64rem, 100vw"
       loading="lazy"
-      alt="The Urumi workbench in dark mode during a practice exam. The question, its checklist and a hint are on the left. The Lab Brief is at the top right and a terminal at the bottom right."
+      alt="The Urumi workbench in dark mode during a practice run. The question, its checklist and a hint are on the left. The Lab Brief is at the top right and a terminal at the bottom right."
     />
     <figcaption>The workbench: the question on the left, the lab on the right. It follows your light or dark setting.</figcaption>
   </figure>

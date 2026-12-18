@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "typecheck": "astro check",
-    "build": "node scripts/check-schema-ref.mjs && astro build",
+    "build": "node scripts/check-schema-ref.mjs && astro build && node scripts/check-links.mjs",
     "check:schema-ref": "node scripts/check-schema-ref.mjs"
   },
   "dependencies": {

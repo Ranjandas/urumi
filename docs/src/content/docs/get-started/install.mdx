@@ -1,6 +1,6 @@
 ---
 title: Install Urumi
-description: Install Urumi with Homebrew, the install script or a release download, check that it works, and install the tools your exams need.
+description: Install Urumi with Homebrew, the install script or a release download, check that it works, and install the tools your scenarios need.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -104,7 +104,7 @@ This builds the web interface and the program into `./bin/urumi`. Copy it to a f
 </Tabs>
 
 <Aside>
-On Windows, install the Linux build inside WSL. A Windows build is also published as a preview, but no exam has been tested in it from start to finish.
+On Windows, install the Linux build inside WSL. A Windows build is also published as a preview, but no scenario has been tested in it from start to finish.
 </Aside>
 
 ## Check that it works
@@ -121,15 +121,15 @@ Urumi:         v1.0.0
 Drivers:          docker-compose v1.0.0 (builtin), exec v1.0.0 (builtin), terraform v1.0.0 (builtin)
 ```
 
-## Install what your exams need
+## Install what your scenarios need
 
-Each exam builds its lab with a **driver**. The exam's page in the app tells you which one, and checks your computer before you start. Install only what the exams you want to take need.
+Each scenario builds its lab with a **driver**. The scenario's page in the app tells you which one, and checks your computer before you start. Install only what the scenarios you want to take need.
 
 | Driver | What the lab is | What you need |
 | --- | --- | --- |
 | `exec` | Scripts that run on your own computer | A POSIX shell, such as `sh` or `bash`. Nothing else. |
 | `docker-compose` | Containers | Docker with Compose v2, so that `docker compose version` works |
-| `terraform` | Resources created with Terraform or OpenTofu | `tofu` or `terraform`, plus whatever the exam's resources need |
+| `terraform` | Resources created with Terraform or OpenTofu | `tofu` or `terraform`, plus whatever the scenario's resources need |
 | `kind` | A Kubernetes cluster in Docker | Docker, `kind`, and the `urumi-driver-kind` plugin below |
 | `minikube` | A Kubernetes cluster in a virtual machine | `minikube`, a virtual machine tool, and the `urumi-driver-minikube` plugin below |
 
@@ -172,11 +172,11 @@ Everything is in `~/.urumi` in your home folder:
 | Path | What it holds |
 | --- | --- |
 | `~/.urumi/urumi.db` | Your attempts, answers, notes and score reports |
-| `~/.urumi/packs/` | Exams you added from Git or a catalog |
+| `~/.urumi/packs/` | Scenarios you added from Git or a catalog |
 | `~/.urumi/plugins/` | Driver plugins |
 
 To remove Urumi completely, uninstall the program, then delete `~/.urumi`. Deleting it also deletes your score history.
 
 ## Next
 
-[Take your first practice exam](/urumi/get-started/first-exam/).
+[Take your first scenario](/urumi/get-started/first-scenario/).

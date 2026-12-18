@@ -8,21 +8,21 @@
 
 ## 1. Executive Summary & Landscape Gap Analysis
 
-Hands-on technical exams test operational fluency under strict time pressure. Existing tools leave a clear gap:
+Hands-on technical scenarios test operational fluency under strict time pressure. Existing tools leave a clear gap:
 
 | Category | Examples | Why They Fall Short |
 | :--- | :--- | :--- |
 | **Hosted SaaS Simulators** | Killer.sh, Killercoda, Instruqt, KodeKloud, LabEx | Proprietary SaaS; cannot plug in local/cloud infra drivers, cannot run offline or against personal credentials/emulators, locked to vendor catalogs. |
 | **Local K8s-Only Runners** | `sailor-sh/CK-X`, `TiPunchLabs/ckad-dojo` | Hard-coded to Kubernetes + Docker Compose; no pluggable driver contract, no hybrid MCQ + Lab model, no embedded code workbench, dated VNC/ttyd UX. |
-| **Local Lab Builders** | `jumppad-labs/jumppad`, Containerlab, Coder | Excellent topology builders, but not exam platforms: no timer, question flow, rubric grading, score reports, or attempt history. |
+| **Local Lab Builders** | `jumppad-labs/jumppad`, Containerlab, Coder | Excellent topology builders, but not scenario platforms: no timer, question flow, rubric grading, score reports, or attempt history. |
 
 ### Core Design Tenets
 1. **Single Self-Contained Binary**: One Go binary embedding the React/TypeScript web UI (`go:embed`), serving locally on `http://127.0.0.1:<port>` and auto-opening the browser—eliminating HTTPS-to-localhost mixed-content/Safari/PNA friction, client/bridge version skew, and offline blockers.
-2. **Hybrid Exams & Dual Run Modes**: Native support for **Hands-on Lab tasks**, **Single-Choice**, **Multi-Choice**, and **Short Answer** questions, runnable in strict **Exam Mode** or interactive **Practice Mode** (live per-task verification, hints, optional post-score keep-alive).
+2. **Hybrid Scenarios & Dual Run Modes**: Native support for **Hands-on Lab tasks**, **Single-Choice**, **Multi-Choice**, and **Short Answer** questions, runnable in strict **Scenario Mode** or interactive **Practice Mode** (live per-task verification, hints, optional post-score keep-alive).
 3. **Pluggable Infrastructure Drivers**: Uniform Go driver contract (`docker-compose`, `terraform`/`tofu`, `exec` built into v1) plus an external **`hashicorp/go-plugin` gRPC protocol** (`driver.v0`) for community drivers (`kind`, `k3d`, `lima`, `multipass`, `jumppad`, cloud APIs).
 4. **Universal Tool-Agnostic Grading**: Industry-standard **Probe → Parse → Assert** pipeline (`command`, `file`, `http`, `port`/`tcp`/`dns`, `service`/`process`, `package`/`user`/`group`/`env`, `script`) with standardized matchers, `jsonpath`, CEL (`cel-go`), and a scoped `envFrom` credential pipeline with automatic secret redaction.
 5. **Cohesive Engineering Workbench**: Multi-tab **`ghostty-web`** (Zig/WASM) terminal behind a swappable `TerminalEngine` adapter (with `xterm.js` fallback), built-in **Monaco File Explorer + Editor** over a driver-agnostic `TargetFS` bridge, **reverse-proxied Web Tabs** (Vault UI, Gopherstack Dashboard, docs, or opt-in `code-server`), and an **Environment Drawer**.
-6. **First-Class Versioning, Authoring Skill & Unified Docs**: Strict SemVer + independent contract versions surfaced in CLI and an **About Urumi** modal; an open **Urumi Exam Authoring Agent Skill** (`skills/urumi-exam-author/SKILL.md`); and an **Astro + Starlight** Website & User Guide on **GitHub Pages** sharing the exact `packages/tokens` design system via a docs-as-code workflow.
+6. **First-Class Versioning, Authoring Skill & Unified Docs**: Strict SemVer + independent contract versions surfaced in CLI and an **About Urumi** modal; an open **Urumi Scenario Authoring Agent Skill** (`skills/urumi-pack-author/SKILL.md`); and an **Astro + Starlight** Website & User Guide on **GitHub Pages** sharing the exact `packages/tokens` design system via a docs-as-code workflow.
 
 ---
 
@@ -39,8 +39,8 @@ flowchart TD
 
     subgraph Binary["Single Static Go Binary (urumi)"]
         HTTP["Local HTTP / WS Server\n127.0.0.1 + Ephemeral Auth Token + Origin Check\ngo:embed SPA + Web Tab Reverse Proxy"]
-        Engine["Exam Engine Core\nSession State Machine | Monotonic Timer\nHook Runner | Topology Renderer | Orphan Reaper"]
-        PackMgr["Exam Pack Manager\nLocal Dir | Git Repo | Static Catalog Index\nJSON Schema Validator (urumi.dev/v1)"]
+        Engine["Scenario Engine Core\nSession State Machine | Monotonic Timer\nHook Runner | Topology Renderer | Orphan Reaper"]
+        PackMgr["pack Manager\nLocal Dir | Git Repo | Static Catalog Index\nJSON Schema Validator (urumi.dev/v1)"]
         Grader["Universal Grading Engine\nProbe -> Parse -> Assert + CEL\nenvFrom Pipeline + Secret Redactor"]
         Report["Persistence & Reporting\nPure-Go SQLite (modernc.org/sqlite)\nPure-Go PDF | JSON | Markdown"]
         Drivers["Driver Manager"]
@@ -81,9 +81,9 @@ flowchart TD
     Plugins --> Targets
 ```
 
-### 2.2 Exam Session Lifecycle & State Machine
+### 2.2 Scenario Session Lifecycle & State Machine
 
-The Go backend owns the authoritative state machine and monotonic timer in SQLite, ensuring browser refreshes, tab closures, or system sleep never corrupt an active exam session.
+The Go backend owns the authoritative state machine and monotonic timer in SQLite, ensuring browser refreshes, tab closures, or system sleep never corrupt an active scenario session.
 
 ```mermaid
 stateDiagram-v2
@@ -106,7 +106,7 @@ stateDiagram-v2
 1. **`Preflight`**: Verifies required binaries/versions, system RAM/disk, allowlisted cloud env vars, and displays any `costWarning` or identity confirmation (e.g., active AWS Account ID) for explicit approval.
 2. **`pre_start` hooks** *(host)*: Generate ephemeral TLS certs/tokens or stage fixtures prior to provisioning. Hooks write key-value variables to `$URUMI_ENV_FILE`.
 3. **`driver.Provision()`**: Provisions infrastructure under an isolated session namespace and returns a standardized `ProvisionResult` (`targets.*`, `outputs.*`).
-4. **`post_start` hooks** *(host or target)*: Seed initial broken/partial exam states (e.g., unmanaged AWS resources in Gopherstack for `terraform import`, or a Transit Vault node), enrich topology outputs via `$URUMI_OUTPUT_FILE`, and verify readiness.
+4. **`post_start` hooks** *(host or target)*: Seed initial broken/partial scenario states (e.g., unmanaged AWS resources in Gopherstack for `terraform import`, or a Transit Vault node), enrich topology outputs via `$URUMI_OUTPUT_FILE`, and verify readiness.
 5. **Post-Provision Template Freeze**: Engine freezes the runtime context (`targets.*`, `outputs.*`, `vars.*`, `session.*`) and renders `topologyFile`, question prompts, `connectionHint`s, Web Tab URLs, and grader definitions using Go `text/template` (`missingkey=error`).
 6. **`Active` / `Paused`**: Monotonic timer ticks server-side; answers, flags, notes, and per-question time telemetry flush continuously to SQLite.
 7. **`pre_stop` hooks** *(host or target)*: Optional freeze/snapshot hook before grading (e.g., disable candidate terminal writes, capture logs, snapshot Gopherstack state).
@@ -116,15 +116,15 @@ stateDiagram-v2
 
 ---
 
-## 3. Exam Pack Specification & Schema (`exam.yaml`)
+## 3. pack Specification & Schema (`urumi.yaml`)
 
-An **Exam Pack** is a versioned, self-contained bundle distributed via **local directory**, **Git repository**, or **static Catalog Index URL** (`catalog.v1` JSON, Homebrew-tap style; OCI artifact support planned post-v1). Every manifest is validated against `schemas/exam.v1.schema.json` for IDE autocomplete and `urumi pack validate`.
+A **pack** is a versioned, self-contained bundle distributed via **local directory**, **Git repository**, or **static Catalog Index URL** (`catalog.v1` JSON, Homebrew-tap style; OCI artifact support planned post-v1). Every manifest is validated against `pkg/schema/scenario.v1beta1.schema.json` for IDE autocomplete and `urumi pack validate`.
 
 ### 3.1 Directory Layout & Anti-Spoiler Isolation
 
 ```text
 web-ops-mini/
-├── exam.yaml                  # Canonical manifest (apiVersion: urumi.dev/v1)
+├── urumi.yaml                  # Canonical manifest (apiVersion: urumi.dev/v1)
 ├── README.md                  # Pack overview
 ├── INFRA.md                   # Optional templated topology brief rendered post-provision
 ├── infra/                     # ONLY directory mounted/passed into the infra driver
@@ -135,7 +135,7 @@ web-ops-mini/
 ├── hooks/                     # Lifecycle scripts executed on host or target
 │   ├── post-start.sh
 │   └── pre-stop.sh
-├── questions/                 # Markdown prompts & post-exam solution walkthroughs
+├── questions/                 # Markdown prompts & post-scenario solution walkthroughs
 │   ├── q01-repair-site.md
 │   ├── q01-repair-site.solution.md
 │   └── q02-reload-mcq.md
@@ -146,9 +146,9 @@ web-ops-mini/
 ```
 
 > [!IMPORTANT]
-> **Anti-Spoiler Rule:** Only `infra/` (and explicitly staged `seeds/`) are exposed to the provisioned lab environment. `exam.yaml`, `graders/`, `*.solution.md`, and `solutions/` stay strictly on the host outside container mounts or VM sync paths so candidates cannot discover answers inside the terminal.
+> **Anti-Spoiler Rule:** Only `infra/` (and explicitly staged `seeds/`) are exposed to the provisioned lab environment. `urumi.yaml`, `graders/`, `*.solution.md`, and `solutions/` stay strictly on the host outside container mounts or VM sync paths so candidates cannot discover answers inside the terminal.
 
-### 3.2 Complete `exam.yaml` Schema (`urumi.dev/v1`)
+### 3.2 Complete `urumi.yaml` Schema (`urumi.dev/v1`)
 
 ```yaml
 apiVersion: urumi.dev/v1
@@ -156,7 +156,7 @@ kind: ExamPack
 
 metadata:
   id: web-ops-mini
-  title: "Web Operations Mini-Exam"
+  title: "Web Operations Mini-Scenario"
   version: "1.0.0"
   minAppVersion: "1.0.0" # Enforced at pack load/launch time
   track: "Linux"
@@ -178,7 +178,7 @@ settings:
   duration: "30m"
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
       allowPause: true
       maxBreaks: 1
@@ -251,12 +251,12 @@ domains:
     title: "Services"
 
 grading:
-  # Exam-wide runtime credential & variable bindings (question/check scopes override)
+  # Scenario-wide runtime credential & variable bindings (question/check scopes override)
   envFrom:
     - type: dotenv
       where: target
       target: server
-      path: "/etc/exam/env"
+      path: "/etc/lab/env"
       secret: true
       optional: true
 
@@ -313,7 +313,7 @@ questions:
 
 ## 4. Unified Runtime Topology & Template Interpolation
 
-Because every driver provisions infrastructure differently (e.g., `docker-compose` DNS names vs dynamic Terraform AWS IPs/bucket names), Urumi decouples exam content from provisioning details via a **Unified Runtime Topology Contract**:
+Because every driver provisions infrastructure differently (e.g., `docker-compose` DNS names vs dynamic Terraform AWS IPs/bucket names), Urumi decouples scenario content from provisioning details via a **Unified Runtime Topology Contract**:
 
 ### 4.1 Standardized `ProvisionResult` Contract
 Every driver returns the exact same topology payload (which `post_start` hooks can augment via `$URUMI_OUTPUT_FILE`):
@@ -322,7 +322,7 @@ Every driver returns the exact same topology payload (which `post_start` hooks c
 {
   "targets": {
     "workstation": {
-      "label": "Exam Workstation",
+      "label": "Scenario Workstation",
       "host": "10.0.1.15",
       "publicHost": "54.183.22.10",
       "ports": { "ssh": 22 },
@@ -347,8 +347,8 @@ Every driver returns the exact same topology payload (which `post_start` hooks c
 ### 4.2 Two-Stage Rendering & Strict Interpolation
 - **Pre-Launch Catalog**: Renders static `metadata.*` (`summary`, `rules`, `references`) and `preflight` requirements—zero unrendered runtime placeholders.
 - **Post-Provision Active Session**: Freezes `targets.*`, `outputs.*`, `vars.*`, and `session.*`, then renders `topologyFile`, question Markdown prompts, `connectionHint`s, Web Tab URLs, and grader assertions with Go `text/template` (`Option("missingkey=error")`). Any missing key fails fast during provisioning instead of silently displaying `<no value>`.
-- **Multi-Driver Profiles**: Because questions bind to abstract `targets.*` and `outputs.*`, one Exam Pack can support `--profile local` (`docker-compose` + `gopherstack`, \$0) and `--profile aws` (`terraform` on user's AWS account) using the exact same questions and graders.
-- **Built-In Environment Drawer**: Always accessible from the Exam Header Bar, listing live provisioned `Targets` (status, host/ports, 1-click Copy / Focus Terminal / Open Editor / Open Web Tab) and non-secret `Outputs` (secret-flagged values excluded).
+- **Multi-Driver Profiles**: Because questions bind to abstract `targets.*` and `outputs.*`, one pack can support `--profile local` (`docker-compose` + `gopherstack`, \$0) and `--profile aws` (`terraform` on user's AWS account) using the exact same questions and graders.
+- **Built-In Environment Drawer**: Always accessible from the Scenario Header Bar, listing live provisioned `Targets` (status, host/ports, 1-click Copy / Focus Terminal / Open Editor / Open Web Tab) and non-secret `Outputs` (secret-flagged values excluded).
 
 ---
 
@@ -402,11 +402,11 @@ Rather than hard-coding tool-specific logic (`vault_*`, `terraform_*`, `k8s_*`) 
 | **`package`** / **`user`** / **`group`** / **`env`** | Installed packages/versions, OS users/UID/shell/groups, environment variables. |
 | **`script`** | Escape hatch for complex multi-step scripts emitting a strict JSON result (`{passed, score, maxScore, message, details}`). |
 
-**Standardized Matchers**: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `between`, `in`, `not_in`, `contains`, `not_contains`, `starts_with`, `ends_with`, `matches` (regex), `exists`, `empty`, `length` (with `eq`/`gt`/`gte`/`lt`/`lte`), `has_key`, `every`, `some`, boolean combinators (`all_of`, `any_of`, `not`), `jsonpath`, and **CEL (`cel-go`)** expressions. Exam packs can also define reusable YAML check templates/macros, and an optional **Grader Plugin** gRPC boundary is planned post-v1.
+**Standardized Matchers**: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `between`, `in`, `not_in`, `contains`, `not_contains`, `starts_with`, `ends_with`, `matches` (regex), `exists`, `empty`, `length` (with `eq`/`gt`/`gte`/`lt`/`lte`), `has_key`, `every`, `some`, boolean combinators (`all_of`, `any_of`, `not`), `jsonpath`, and **CEL (`cel-go`)** expressions. Packs can also define reusable YAML check templates/macros, and an optional **Grader Plugin** gRPC boundary is planned post-v1.
 
 ### 6.2 Runtime Credential & Variable Pipeline (`envFrom`)
 
-Grading commands and HTTP probes frequently require credentials generated *during* the exam (e.g., Vault root tokens from `vault operator init`, `KUBECONFIG`, or dynamic `AWS_*` keys). Urumi resolves variables cleanly across **Exam → Question → Check** scopes (inner overrides outer):
+Grading commands and HTTP probes frequently require credentials generated *during* the scenario (e.g., Vault root tokens from `vault operator init`, `KUBECONFIG`, or dynamic `AWS_*` keys). Urumi resolves variables cleanly across **Scenario → Question → Check** scopes (inner overrides outer):
 
 1. **`host_env`**: Explicit allowlist forwarding of host variables (never leaks the entire host environment).
 2. **Hook & Driver Dynamic Outputs (`$URUMI_ENV_FILE`)**: Values written by `pre_start`/`post_start`/`pre_stop` hooks or emitted as `driver.outputs` become `${vars.*}` / `${outputs.*}`.
@@ -428,14 +428,14 @@ Spins up the lab, verifies baseline graders **fail** on a fresh environment (cat
 
 ## 7. Versioning Strategy & About Surface (First-Class Requirement)
 
-Strong versioning across the binary, schemas, and plugin contracts prevents compatibility drift between the CLI, embedded UI, Exam Packs, and community drivers:
+Strong versioning across the binary, schemas, and plugin contracts prevents compatibility drift between the CLI, embedded UI, packs, and community drivers:
 
 ### 7.1 Independent Version Matrix
 
 | Artifact / Contract | Versioning Scheme | Compatibility Rule |
 | :--- | :--- | :--- |
 | **Urumi App & CLI** | Strict SemVer (`vX.Y.Z`, e.g., `v0.4.0`), injected at build time via Go `-ldflags` (`version`, `commit`, `buildDate`, `goVersion`, `uiBuildHash`) | Single source of truth exposed via `pkg/version` |
-| **Exam Pack Manifest** | `apiVersion: urumi.dev/v1` + `metadata.version` (SemVer) + `metadata.minAppVersion` | Breaking manifest changes bump `v2`; `minAppVersion` checked before provisioning |
+| **pack Manifest** | `apiVersion: urumi.dev/v1` + `metadata.version` (SemVer) + `metadata.minAppVersion` | Breaking manifest changes bump `v2`; `minAppVersion` checked before provisioning |
 | **Driver Plugin Protocol** | `driver.v0` (`proto/driver/v1/driver.proto`) | Negotiated on `go-plugin` handshake; incompatible plugins fail cleanly with upgrade hint |
 | **Catalog Index Schema** | `catalog.v1` (`schemaVersion: "1"`) | Validated on catalog sync |
 | **Score Report Export** | `report.v1` (`schemaVersion: "1"`) | Embedded in JSON/Markdown/PDF exports for downstream parsers |
@@ -447,15 +447,15 @@ Strong versioning across the binary, schemas, and plugin contracts prevents comp
 
 ---
 
-## 8. Urumi Exam Authoring Agent Skill
+## 8. Urumi Scenario Authoring Agent Skill
 
-To make authoring high-quality Urumi exams effortless, Urumi ships a first-class **Agent Skill** at `skills/urumi-exam-author/SKILL.md` (following the open Agent Skills specification so it works in Antigravity, Claude Code, Cursor, Codex, and Gemini CLI):
+To make authoring high-quality Urumi scenarios effortless, Urumi ships a first-class **Agent Skill** at `skills/urumi-pack-author/SKILL.md` (following the open Agent Skills specification so it works in Antigravity, Claude Code, Cursor, Codex, and Gemini CLI):
 
-- **Input**: A user points an agent at any static exam source—a GitHub repo, a Markdown gist, or a study guide/URL.
+- **Input**: A user points an agent at any static scenario source—a GitHub repo, a Markdown gist, or a study guide/URL.
 - **Workflow Guided by the Skill**:
   1. Inspects source materials, classifies objectives into **Domains**, and separates tasks into `lab`, `single_choice`, `multi_choice`, and `short_answer` items with realistic weights and time budgets.
-  2. Designs minimal, deterministic `infra/` topologies (defaulting to local `docker-compose` + `gopherstack` / containers so exams run at \$0 cost) and `post_start` seeding hooks.
-  3. Authors `exam.yaml` strictly matching `urumi.dev/v1`, writing `questions/*.md`, `connectionHint`s using `${{ .targets.* }}` / `${{ .outputs.* }}`, `envFrom` credential bindings, and host-isolated `checks` (never leaking answers into `infra/`).
+  2. Designs minimal, deterministic `infra/` topologies (defaulting to local `docker-compose` + `gopherstack` / containers so scenarios run at \$0 cost) and `post_start` seeding hooks.
+  3. Authors `urumi.yaml` strictly matching `urumi.dev/v1`, writing `questions/*.md`, `connectionHint`s using `${{ .targets.* }}` / `${{ .outputs.* }}`, `envFrom` credential bindings, and host-isolated `checks` (never leaking answers into `infra/`).
   4. Generates `solutions/solve-all.sh` and runs `urumi pack validate` + `urumi pack test` in a verification loop until baseline fails cleanly and solved state passes 100%.
 
 ---
@@ -471,7 +471,7 @@ To make authoring high-quality Urumi exams effortless, Urumi ships a first-class
   - **Blade Gauge** (`BladeGauge.tsx`): the coiled blade fills from grip to tip. It shows points by topic, lab build progress, break time left and the score, with a tick at the pass line. Question numbers sit on round shields (`QuestionShield.tsx`).
 - **The story** (`packages/story`): what an urumi is and why the app is named after it. The app opens it from the logo in the library and from About, and the docs have it as a page. Both use the same text, drawings and motion. With reduced motion, the drawings stand still.
 - **Themes** (`packages/tokens/tokens.css`): Vilakku (indigo and brass, the default), Kasavu (cream and gold) and Kanmashi (charcoal and brass), each with a light and a dark version. `data-palette` and `data-theme` on the page pick one. The terminal and the editor read the same variables. `palettes.test.ts` checks that text is readable in all six.
-  - The theme's main colour (`--hero`) covers the exam header, the build panel, the break screen and the band at the top of the library and the report. Everything else sits on the page colours.
+  - The theme's main colour (`--hero`) covers the scenario header, the build panel, the break screen and the band at the top of the library and the report. Everything else sits on the page colours.
   - The choice is kept in a cookie, because the app uses a new port on each start and browser storage is separate for each port.
   - The PDF report always uses the light Vilakku colours, so it looks the same for everyone and prints well.
 - **Self-Hosted Offline Typography (`packages/tokens/fonts`)**:
@@ -482,21 +482,21 @@ To make authoring high-quality Urumi exams effortless, Urumi ships a first-class
 - **Platform & Visual Continuity**: **Astro + Starlight** consuming `packages/tokens` directly and taking direct visual cues from the App UI—theme-colour bands, the Urumi mark, the blade gauge, `Funnel Display` / `Funnel Sans` / `JetBrains Mono` typography, and Light/Dark parity—deployed automatically to **GitHub Pages** via GitHub Actions on every push to `main`.
 - **Content Structure** (pragmatic, concise, scannable):
   - Landing page (core value prop, 30-second quickstart, architecture overview, feature highlights)
-  - User Guide: Installation, Running Exams (Exam vs Practice Mode), Using the Workbench & Environment Drawer, Exporting Reports
-  - Authoring Guide: Exam Pack Schema (`urumi.dev/v1`), Probes & Matchers, `envFrom` & Secret Redaction, Using the Agent Skill, `pack test` CI
+  - User Guide: Installation, Running Scenarios (Scenario vs Practice Mode), Using the Workbench & Environment Drawer, Exporting Reports
+  - Authoring Guide: pack Schema (`urumi.dev/v1`), Probes & Matchers, `envFrom` & Secret Redaction, Using the Agent Skill, `pack test` CI
   - Driver & Plugin Guide (`docker-compose`, `terraform`, `exec`, writing external `driver.v0` plugins)
   - Changelog & Version Compatibility Matrix
 - **Docs-as-Code Engineering Rule**: Every PR introducing or changing a user-facing CLI flag, UI workflow, schema field, or driver behavior **must update the User Guide in the same PR** (enforced via `.github/pull_request_template.md` and review checklist).
 
 ### 9.3 Screen-by-Screen Blueprint
-1. **Exam Library (Catalog)**:
-   - Left pane: search input (`Search by name, topic or driver`), track filters, clean hairline-separated exam list (the selected exam is tinted), and bottom **"Add a pack from Git"** form.
-   - Right pane: a theme-colour band with the exam title, summary, Time / To pass / Cost metrics, the **blade gauge** showing points by topic, the infrastructure profile, and **Start exam** / **Practice instead**. Below it, on the page colour: the **"Your machine"** pre-flight checklist (with a fix to copy when a check is blocked), **Rules**, and **Your attempts**.
+1. **Library (Catalog)**:
+   - Left pane: search input (`Search by name, topic or driver`), track filters, clean hairline-separated scenario list (the selected scenario is tinted), and bottom **"Add a pack from Git"** form.
+   - Right pane: a theme-colour band with the scenario title, summary, Time / To pass / Cost metrics, the **blade gauge** showing points by topic, the infrastructure profile, and a **Practice / Strict** switch above one **Start** button. Below it, on the page colour: the **"Your machine"** pre-flight checklist (with a fix to copy when a check is blocked), **Rules**, and **Your attempts**.
 2. **Building the Lab (Provisioning)**:
-   - Left pane (theme colour): exam title, live heading, the **blade gauge** filling as steps complete, step checklist, **Enter exam** (enabled once ready) and **Cancel and clean up** buttons.
+   - Left pane (theme colour): scenario title, live heading, the **blade gauge** filling as steps complete, step checklist, **Enter scenario** (enabled once ready) and **Cancel and clean up** buttons.
    - Right pane (terminal colours): **Build log** stream with elapsed `tabular-nums` timer.
-3. **Active Exam Workbench**:
-   - **Mode-Signaling Top Bar**: Theme colour in **Exam Mode** and the plain surface colour in **Practice Mode**; Urumi mark, exam title + mode subtitle, countdown clock (yellow at 15 min remaining, red at 5 min), **Environment** drawer button, **Break** button, theme toggle, and **Submit** button. Directly below sits a hairline **time-progress rail**.
+3. **Active Scenario Workbench**:
+   - **Mode-Signaling Top Bar**: Theme colour in **Scenario Mode** and the plain surface colour in **Practice Mode**; Urumi mark, scenario title + mode subtitle, countdown clock (yellow at 15 min remaining, red at 5 min), **Environment** drawer button, **Break** button, theme toggle, and **Submit** button. Directly below sits a hairline **time-progress rail**.
    - **Question Rail** (left): one numbered round shield per question, coloured by status, with point labels and flags.
    - **Resizable Question Pane**: Domain/weight metadata, question title, copyable lab output **chips** + deep links (`Open main.tf`, `Go to terminal`), Markdown prompt, self-tracking **tickable lab steps** (*"Ticks are just for you. They aren't graded."*), MCQ/MSQ keycap cards / Short-Answer input, private notes, Practice Mode **Hint** + **Run check** dock (`Ran / Expected / Got` diagnostics), Flag toggle, and Previous/Next footer.
    - **Right Workspace (Vertical Split: Files/Web Top + Terminal Bottom)**:
@@ -545,19 +545,19 @@ urumi/
 │   └── report/                # Score aggregator + Pure-Go PDF, JSON, Markdown exporters
 ├── pkg/
 │   ├── driver/                # Public Go interfaces & gRPC SDK for external drivers (driver.v0)
-│   ├── schema/                # Published schemas (exam.v1, catalog.v1, report.v1) + Go types
+│   ├── schema/                # Published schemas (scenario.v1beta1, catalog.v1, report.v1) + Go types
 │   └── version/               # Build ldflags metadata & contract version registry
 ├── proto/driver/v1/           # Protobuf contract for external driver plugins
 ├── packages/tokens/           # Theme colours (CSS and Tailwind v4) + self-hosted OFL fonts
 ├── web/                       # Embedded React + TypeScript SPA
 ├── docs/                      # Astro + Starlight Website & User Guide (GitHub Pages) + docs/design/
-├── skills/urumi-exam-author/ # Open Agent Skill for authoring & verifying Urumi Exam Packs
+├── skills/urumi-pack-author/ # Open Agent Skill for authoring & verifying Urumi packs
 └── packs/                     # Reference dogfooding packs (smoke-local, linux-ops-mini, kubernetes-ops-mini)
 ```
 
 ---
 
-## 12. Reference Dogfooding Exam Packs (v1)
+## 12. Reference Dogfooding packs (v1)
 
 1. **CI Smoke Pack (`packs/smoke-local`)**: Minimal container/exec pack (<5s boot) verifying provisioning, topology rendering, PTY, Monaco `TargetFS`, `envFrom` secret redaction, hybrid grading, PDF export, and teardown in CI.
 2. **Linux Operations (`packs/linux-ops-mini`)**: one Debian container. Tasks on permissions, a broken web server, a log and a scheduled backup.
@@ -569,10 +569,10 @@ urumi/
 
 | Milestone | Scope & Key Deliverables |
 | :--- | :--- |
-| **M0 — Foundation, Versioning, Schema & Tokens** | Monorepo scaffolding (`cmd`, `internal`, `pkg`, `web`, `docs`, `packages/tokens`), `pkg/version` (`urumi version --json` + ldflags), `exam.v1.schema.json` + Go validator (`pack validate`), `packages/tokens` light and dark tokens + self-hosted `Funnel Display`/`Funnel Sans`/`JetBrains Mono`, CI workflow, `packs/smoke-local`. |
+| **M0 — Foundation, Versioning, Schema & Tokens** | Monorepo scaffolding (`cmd`, `internal`, `pkg`, `web`, `docs`, `packages/tokens`), `pkg/version` (`urumi version --json` + ldflags), `scenario.v1beta1.schema.json` + Go validator (`pack validate`), `packages/tokens` light and dark tokens + self-hosted `Funnel Display`/`Funnel Sans`/`JetBrains Mono`, CI workflow, `packs/smoke-local`. |
 | **M1 — Engine Core, Drivers, Topology & Terminal Backend** | Pure-Go SQLite store & session state machine, monotonic timer, hook runner (`$URUMI_ENV_FILE`, `$URUMI_OUTPUT_FILE`), post-provision topology renderer, `docker-compose` + `exec` + `terraform` drivers, secure local HTTP/WS server (`127.0.0.1` + token/Origin auth + `/api/version` + `go:embed`), PTY multiplexer & `TargetFS` RPC bridge, orphan reaper (`cleanup`). |
-| **M2 — Design System, Workbench UI, About & Docs Site** | `@base-ui/react` component kit + logo and gauge SVG primitives, Exam Library (detail panel + pre-flight fix command + Git add), Building the Lab screen (filling gauge + build log), Active Exam Workbench (exam and practice header, 15m/5m clock, question rail, tickable steps, Break & Submit Review), `TerminalEngine` (`ghostty-web` + `xterm.js` fallback), Environment Drawer, **About Urumi** dialog, **Astro + Starlight** Website & User Guide GitHub Pages pipeline. |
+| **M2 — Design System, Workbench UI, About & Docs Site** | `@base-ui/react` component kit + logo and gauge SVG primitives, Library (detail panel + pre-flight fix command + Git add), Building the Lab screen (filling gauge + build log), Active Scenario Workbench (strict and practice header, 15m/5m clock, question rail, tickable steps, Break & Submit Review), `TerminalEngine` (`ghostty-web` + `xterm.js` fallback), Environment Drawer, **About Urumi** dialog, **Astro + Starlight** Website & User Guide GitHub Pages pipeline. |
 | **M3 — Monaco Editor, Web Tabs & Universal Grading Engine** | Built-in Monaco File Explorer + Editor over `TargetFS` in top workbench tabs, reverse-proxied Web Tabs, Universal Grading Engine (`command`, `file`, `http`, `port`/`tcp`/`dns`, `service`/`process`, `package`/`user`/`group`/`env`, `script` + CEL), `envFrom` credential pipeline + Secret Redaction Scrubber, Practice Mode live Check/Hint dock, `urumi pack test`. |
 | **M4 — Reporting, Pure-Go PDF Export & Pack Catalog** | Score Report screen (`report.v1`) with a verdict band, time-vs-points bars & `Ran / Expected / Got` diagnostics, 1-click Pure-Go PDF generator (UI + CLI `report export`), JSON/Markdown exports, Git pack installer & static Catalog Index (`catalog.v1`) browser. |
-| **M5 — Dogfooding Packs & Exam Authoring Agent Skill** | Build & CI-verify `packs/linux-ops-mini` and `packs/kubernetes-ops-mini`; author and battle-test **`skills/urumi-exam-author/SKILL.md`** by generating/validating packs from static GitHub/gist sources. |
+| **M5 — Dogfooding Packs & Scenario Authoring Agent Skill** | Build & CI-verify `packs/linux-ops-mini` and `packs/kubernetes-ops-mini`; author and battle-test **`skills/urumi-pack-author/SKILL.md`** by generating/validating packs from static GitHub/gist sources. |
 | **M6 — External Plugin SDK, Polish & v1.0 Release** | `hashicorp/go-plugin` `driver.v0` SDK + reference external driver (`kind`), comprehensive User Guide & Website polish, `goreleaser` cross-platform builds + Homebrew tap, v1.0.0 release. |

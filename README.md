@@ -6,15 +6,15 @@
 
 **Practice is your edge.**
 
-Hands-on exams in real labs, on your own computer.
+Hands-on scenarios in real labs, on your own computer.
 
-[Documentation](https://ranjandas.github.io/urumi/docs/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first exam](https://ranjandas.github.io/urumi/get-started/first-exam/) · [Write an exam](https://ranjandas.github.io/urumi/write-exams/first-pack/)
+[Documentation](https://ranjandas.github.io/urumi/docs/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first scenario](https://ranjandas.github.io/urumi/get-started/first-scenario/) · [Write a pack](https://ranjandas.github.io/urumi/write-packs/first-pack/)
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/screenshots/workbench-dark.png">
-  <img src="docs/src/assets/screenshots/workbench-solved.png" width="860" alt="The Urumi workbench during a practice exam. The question is on the left, the Lab Brief is at the top right, and a terminal is at the bottom right.">
+  <img src="docs/src/assets/screenshots/workbench-solved.png" width="860" alt="The Urumi workbench during a scenario. The question is on the left, the Lab Brief is at the top right, and a terminal is at the bottom right.">
 </picture>
 
 </div>
@@ -22,10 +22,10 @@ Hands-on exams in real labs, on your own computer.
 Urumi builds a lab, starts the clock and checks what you did. You work in a real terminal, and solve each task your own way. It is one program with a web interface, and you don't need an account.
 
 - **Real labs.** Containers, scripts on your computer, or machines built with OpenTofu and Terraform.
-- **Exam or practice.** Work against the clock, or check each answer as you go and open hints.
+- **Scenario or practice.** Work against the clock, or check each answer as you go and open hints.
 - **Reports that explain.** See what each check ran, what it expected and what it found. Export to PDF, JSON or Markdown.
 - **Yours.** Urumi runs on your computer, and your answers and reports stay there.
-- **Open format.** An exam is a folder you can read, change and share with Git.
+- **Open format.** A scenario is a folder you can read, change and share with Git.
 
 ## Try it
 
@@ -44,22 +44,22 @@ Or, on Linux or macOS, with the install script:
 curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
 ```
 
-Then add an exam and start Urumi:
+Then add a scenario and start Urumi:
 
 ```sh
 urumi pack add https://github.com/Ranjandas/urumi.git --subpath packs/linux-ops-mini
 urumi ui
 ```
 
-These exams come with Urumi:
+These scenarios come with Urumi:
 
-| Exam | What you do | Time | Needs |
+| Scenario | What you do | Time | Needs |
 | --- | --- | --- | --- |
 | `linux-ops-mini` | Share a folder safely, bring a broken website back, read a log and schedule a backup | 30 min | Docker |
 | `kubernetes-ops-mini` | Deploy an app to a real cluster, repair a broken one, pass it settings and limit access | 40 min | Docker |
 | `smoke-local` | Two short tasks that show how Urumi works | 15 min | Nothing else |
 
-Next, [take your first practice exam](https://ranjandas.github.io/urumi/get-started/first-exam/). There are more ways to install in [Install Urumi](https://ranjandas.github.io/urumi/get-started/install/).
+Next, [take your first scenario](https://ranjandas.github.io/urumi/get-started/first-scenario/). There are more ways to install in [Install Urumi](https://ranjandas.github.io/urumi/get-started/install/).
 
 ## Supported and preview
 
@@ -68,11 +68,11 @@ Next, [take your first practice exam](https://ranjandas.github.io/urumi/get-star
 | System | macOS, Linux, and Linux inside WSL | The Windows build |
 | Driver | `exec`, `docker-compose` | `terraform`, SSH targets, `kind`, `minikube` and other plugins |
 
-CI takes sample exams from start to finish with the supported drivers on Linux, and tests the core on macOS. Preview parts may have gaps, and may change.
+CI takes sample scenarios from start to finish with the supported drivers on Linux, and tests the core on macOS. Preview parts may have gaps, and may change.
 
-## Write your own exams
+## Write your own scenarios
 
-An exam pack is a folder with an `exam.yaml`, your questions and a way to build the lab: shell scripts, Docker Compose or OpenTofu and Terraform. Start with [Write your first exam pack](https://ranjandas.github.io/urumi/write-exams/first-pack/).
+A pack is a folder with an `urumi.yaml`, your questions and a way to build the lab: shell scripts, Docker Compose or OpenTofu and Terraform. Start with [Write your first pack](https://ranjandas.github.io/urumi/write-packs/first-pack/).
 
 ## Why the name?
 
@@ -85,8 +85,8 @@ An [urumi](https://en.wikipedia.org/wiki/Urumi) is the flexible sword of Kalarip
 | `cmd/`, `internal/`, `pkg/` | The Go program, and the `kind` and `minikube` driver plugins |
 | `web/` | The web interface |
 | `docs/` | The documentation site. [`docs/examples`](docs/examples) holds the packs the guide uses, and [`docs/design`](docs/design) the architecture notes. |
-| `packs/` | Sample exam packs |
-| `skills/urumi-exam-author/` | An agent skill for writing exam packs |
+| `packs/` | Sample packs |
+| `skills/urumi-pack-author/` | An agent skill for writing packs |
 | `packages/tokens/` | Colours and fonts shared by the app and the site |
 | `packages/story/` | The story behind the name, shown in the app and on the site |
 
@@ -108,7 +108,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, and [SECURITY.md](SECURITY.md)
 
 ## Licence
 
-Urumi is licensed under the [Apache License 2.0](LICENSE). The sample exams in `packs/` are under the same licence. The starter pack the exam-author skill copies is under [MIT-0](https://opensource.org/license/mit-0), so you can use it for your own exams without credit.
+Urumi is licensed under the [Apache License 2.0](LICENSE). The sample scenarios in `packs/` are under the same licence. The starter pack the pack-author skill copies is under [MIT-0](https://opensource.org/license/mit-0), so you can use it for your own scenarios without credit.
 
 Urumi is not affiliated with any certification vendor.
 

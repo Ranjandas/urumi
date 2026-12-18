@@ -8,11 +8,11 @@ metadata:
   minAppVersion: "0.1.0"
   difficulty: foundational
   authors:
-    - name: "Urumi Exam Author Skill"
+    - name: "Urumi Scenario Author Skill"
       url: "https://github.com/Ranjandas/urumi"
   license: "MIT-0"
   tags: ["linux", "json", "starter", "exec"]
-  summary: "Minimal local starter Exam Pack template demonstrating exec provisioning, JSON config assertions, envFrom secret redaction, and single-choice and short-answer questions."
+  summary: "Minimal local starter pack template demonstrating exec provisioning, JSON config assertions, envFrom secret redaction, and single-choice and short-answer questions."
   rules:
     - "Operate only inside ${{ .outputs.workdir }}."
     - "Credentials extracted via envFrom are automatically scrubbed to [REDACTED]."
