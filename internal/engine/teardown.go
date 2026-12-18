@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -67,6 +68,9 @@ type TeardownOptions struct {
 // TeardownLab runs pre_stop hooks, Driver.Teardown, and post_stop hooks in order.
 // A failing pre_stop hook never prevents Driver.Teardown or post_stop from running.
 func TeardownLab(ctx context.Context, opts TeardownOptions) error {
+	if _, ok := sandbox.FromContext(ctx); !ok && opts.SessionCtx.StateDir != "" {
+		ctx = sandbox.WithPolicy(ctx, sandbox.ForSession(opts.SessionCtx.StateDir, opts.PackDir))
+	}
 	var errs []error
 	var hookLog LogSink
 	if opts.Log != nil {

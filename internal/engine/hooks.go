@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -181,7 +182,16 @@ func executeHookAttempt(
 		return nil
 	}
 
-	envFile, err := os.CreateTemp("", "urumi-env-*")
+	policy, hasPolicy := hookPolicy(ctx, opts, packDir)
+	tmpDir := ""
+	if sandbox.Enabled() && hasPolicy {
+		// The sandbox hides the system's temp folder, so the hook's files go in the session's.
+		if err := os.MkdirAll(policy.Tmp, 0o700); err != nil {
+			return err
+		}
+		tmpDir = policy.Tmp
+	}
+	envFile, err := os.CreateTemp(tmpDir, "urumi-env-*")
 	if err != nil {
 		return fmt.Errorf("create URUMI_ENV_FILE: %w", err)
 	}
@@ -189,7 +199,7 @@ func executeHookAttempt(
 	_ = envFile.Close()
 	defer os.Remove(envFilePath)
 
-	outFile, err := os.CreateTemp("", "urumi-out-*")
+	outFile, err := os.CreateTemp(tmpDir, "urumi-out-*")
 	if err != nil {
 		return fmt.Errorf("create URUMI_OUTPUT_FILE: %w", err)
 	}
@@ -210,6 +220,14 @@ func executeHookAttempt(
 		base = os.Environ()
 	}
 	cmd.Env = driver.BuildEnv(base, nil, opts.ProfileVars, opts.SessionEnv, envMap)
+	if hasPolicy {
+		err = sandbox.WrapWith(cmd, policy)
+	} else {
+		err = sandbox.Wrap(ctx, cmd)
+	}
+	if err != nil {
+		return err
+	}
 
 	out, runErr := runcmd.Run(ctx, cmd, runcmd.Options{Combined: true, OnLine: opts.LogSink})
 	if runErr != nil {
@@ -232,6 +250,18 @@ func executeHookAttempt(
 		}
 	}
 	return nil
+}
+
+// hookPolicy returns the sandbox policy for a host hook: the one in ctx, or one made from the
+// session's folders.
+func hookPolicy(ctx context.Context, opts HookRunOptions, packDir string) (sandbox.Policy, bool) {
+	if p, ok := sandbox.FromContext(ctx); ok {
+		return p, true
+	}
+	if opts.SessionWorkspace == "" {
+		return sandbox.Policy{}, false
+	}
+	return sandbox.ForSession(filepath.Dir(opts.SessionWorkspace), packDir), true
 }
 
 func buildHostHookCmd(ctx context.Context, packDir, rawRun string) (*exec.Cmd, error) {

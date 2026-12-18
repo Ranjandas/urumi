@@ -1,0 +1,265 @@
+// Package sandbox runs a pack's commands with limits on what they can reach on the computer.
+//
+// Every command a pack runs on the computer goes through Wrap: lab scripts, hooks, checks, terminals and
+// background programs. Wrap changes the command so that the operating system enforces the limits, and
+// everything the command starts inherits them.
+//
+// By default a sandboxed command can:
+//   - write only to the session's workspace, home and tmp folders;
+//   - read those, the pack, and the system's programs and libraries, but not the person's home folder,
+//     other users' folders, other disks, or the shared and per-user temporary folders;
+//   - connect only to this computer, and not to Unix sockets such as Docker's or the SSH agent;
+//   - signal and inspect only the programs in its own sandbox.
+//
+// The sandbox is off unless URUMI_SANDBOX=on. When it is on, Wrap never runs a command without it: if the
+// system can't sandbox, or the command has no policy, Wrap returns an error and the command doesn't run.
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// EnvVar turns the sandbox on when it is "on".
+const EnvVar = "URUMI_SANDBOX"
+
+// Enabled reports whether pack commands must run in the sandbox.
+func Enabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv(EnvVar)), "on")
+}
+
+// Available returns nil if this computer can sandbox commands, or an error that says why not.
+func Available() error {
+	return available()
+}
+
+// ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in
+// Urumi: the command is refused instead of running without limits.
+var ErrNoPolicy = errors.New("the sandbox is on, but this command has no sandbox policy, so it was not run")
+
+// Policy is what one session's commands may reach.
+type Policy struct {
+	// Workspace, Home and Tmp are the session's folders. Commands may read and write them.
+	Workspace string
+	Home      string
+	Tmp       string
+	// PackDir is the pack's folder. Commands may read it.
+	PackDir string
+}
+
+// ForSession returns the policy for a session whose state lives in stateDir. The session folder itself
+// holds Urumi's own records, so only its workspace, home and tmp folders are writable.
+func ForSession(stateDir, packDir string) Policy {
+	return Policy{
+		Workspace: filepath.Join(stateDir, "workspace"),
+		Home:      filepath.Join(stateDir, "home"),
+		Tmp:       filepath.Join(stateDir, "tmp"),
+		PackDir:   packDir,
+	}
+}
+
+type policyKey struct{}
+
+// WithPolicy returns a context that carries p to Wrap.
+func WithPolicy(ctx context.Context, p Policy) context.Context {
+	return context.WithValue(ctx, policyKey{}, p)
+}
+
+// FromContext returns the policy WithPolicy put in ctx.
+func FromContext(ctx context.Context) (Policy, bool) {
+	p, ok := ctx.Value(policyKey{}).(Policy)
+	return p, ok
+}
+
+// Wrap makes cmd run in the sandbox with the policy in ctx. It does nothing when the sandbox is off.
+// Call it after setting cmd.Env and before starting cmd.
+func Wrap(ctx context.Context, cmd *exec.Cmd) error {
+	if !Enabled() {
+		return nil
+	}
+	p, ok := FromContext(ctx)
+	if !ok {
+		return ErrNoPolicy
+	}
+	return WrapWith(cmd, p)
+}
+
+// WrapWith makes cmd run in the sandbox with p. It does nothing when the sandbox is off.
+func WrapWith(cmd *exec.Cmd, p Policy) error {
+	if !Enabled() {
+		return nil
+	}
+	if cmd.Process != nil {
+		return errors.New("sandbox: the command has already started")
+	}
+	if cmd.Err != nil {
+		return cmd.Err
+	}
+	env := cmd.Env
+	if env == nil {
+		env = os.Environ()
+	}
+	argv, env, err := Command(p, append([]string{cmd.Path}, cmd.Args[1:]...), env)
+	if err != nil {
+		return err
+	}
+	cmd.Path, cmd.Args, cmd.Env = argv[0], argv, env
+	return nil
+}
+
+// Command returns the program and arguments that run argv in the sandbox, and the environment to run
+// them with. argv[0] must be the program's path. It is for callers that don't start an exec.Cmd
+// themselves, such as the supervisor. It returns argv and env unchanged when the sandbox is off.
+func Command(p Policy, argv, env []string) ([]string, []string, error) {
+	if !Enabled() {
+		return argv, env, nil
+	}
+	if len(argv) == 0 {
+		return nil, nil, errors.New("sandbox: no command")
+	}
+	if err := available(); err != nil {
+		return nil, nil, fmt.Errorf("the sandbox is on, but %w", err)
+	}
+	r, err := p.resolve()
+	if err != nil {
+		return nil, nil, err
+	}
+	return wrapArgv(r, argv), sandboxEnv(r, env), nil
+}
+
+// resolved is a policy with real, absolute paths, because the operating system checks real paths.
+type resolved struct {
+	Policy
+	// RealHome is the person's home folder, which commands may not read.
+	RealHome string
+}
+
+func (p Policy) resolve() (resolved, error) {
+	var r resolved
+	if p.Workspace == "" || p.Home == "" || p.Tmp == "" || p.PackDir == "" {
+		return r, errors.New("sandbox: the policy needs a workspace, home, tmp and pack folder")
+	}
+	real := func(dir string, create bool) (string, error) {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return "", err
+		}
+		if create {
+			if err := os.MkdirAll(abs, 0o700); err != nil {
+				return "", fmt.Errorf("sandbox: create %s: %w", abs, err)
+			}
+		}
+		return filepath.EvalSymlinks(abs)
+	}
+	var err error
+	if r.Workspace, err = real(p.Workspace, true); err != nil {
+		return r, err
+	}
+	if r.Home, err = real(p.Home, true); err != nil {
+		return r, err
+	}
+	if r.Tmp, err = real(p.Tmp, true); err != nil {
+		return r, err
+	}
+	if r.PackDir, err = real(p.PackDir, false); err != nil {
+		return r, fmt.Errorf("sandbox: pack folder: %w", err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return r, fmt.Errorf("sandbox: find the home folder: %w", err)
+	}
+	if r.RealHome, err = real(home, false); err != nil {
+		return r, err
+	}
+	for _, dir := range []string{r.Workspace, r.Home, r.Tmp, r.PackDir} {
+		if dir == r.RealHome || dir == "/" {
+			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
+		}
+	}
+	return r, nil
+}
+
+// sandboxEnv points HOME and TMPDIR at the session's folders, because commands can't use the person's.
+// A HOME the pack set itself, such as the session home, is kept. PATH loses the folders in the person's
+// home folder and the other folders the sandbox hides, such as ~/.local/bin, because their programs
+// can't run: without them, a command such as rm finds the system's copy instead of failing with
+// "Operation not permitted".
+func sandboxEnv(r resolved, env []string) []string {
+	out := make([]string, 0, len(env)+2)
+	homeSet := false
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		switch k {
+		case "TMPDIR":
+			continue
+		case "PATH":
+			kv = "PATH=" + visiblePath(r, v)
+		case "HOME":
+			if v == "" || filepath.Clean(v) == r.RealHome || filepath.Clean(v) == filepath.Clean(os.Getenv("HOME")) {
+				continue
+			}
+			homeSet = true
+		}
+		out = append(out, kv)
+	}
+	if !homeSet {
+		out = append(out, "HOME="+r.Home)
+	}
+	return append(out, "TMPDIR="+r.Tmp)
+}
+
+// visiblePath returns path without the folders the sandbox hides, except the session's own.
+func visiblePath(r resolved, path string) string {
+	hidden := append(hiddenRoots(r), os.Getenv("HOME"))
+	allowed := []string{r.Workspace, r.Home, r.Tmp, r.PackDir}
+	var keep []string
+	for _, dir := range filepath.SplitList(path) {
+		if dir == "" {
+			continue
+		}
+		real := realPath(dir)
+		if within(real, hidden) && !within(real, allowed) {
+			continue
+		}
+		keep = append(keep, dir)
+	}
+	return strings.Join(keep, string(filepath.ListSeparator))
+}
+
+// realPath resolves links in dir, even if its last parts don't exist yet, so that /tmp/x is seen as
+// /private/tmp/x on macOS.
+func realPath(dir string) string {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	rest := ""
+	for p := abs; ; p = filepath.Dir(p) {
+		if ev, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Join(ev, rest)
+		}
+		if filepath.Dir(p) == p {
+			return abs
+		}
+		rest = filepath.Join(filepath.Base(p), rest)
+	}
+}
+
+// within reports whether dir is one of roots or inside one.
+func within(dir string, roots []string) bool {
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(dir))
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}

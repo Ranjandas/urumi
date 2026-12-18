@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/terminal"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
@@ -41,6 +42,9 @@ func LocalExec(ctx context.Context, target driver.TargetEndpoint, req driver.Exe
 		cmd.Env = driver.BuildEnv(nil, nil, req.Env)
 	} else if len(req.Env) > 0 {
 		cmd.Env = driver.BuildEnv(os.Environ(), nil, req.Env)
+	}
+	if err := sandbox.Wrap(ctx, cmd); err != nil {
+		return nil, err
 	}
 
 	return execResult(runcmd.Run(execCtx, cmd, runcmd.Options{}))
@@ -84,6 +88,9 @@ func LocalOpenPTY(ctx context.Context, target driver.TargetEndpoint, opts driver
 		envMap["TERM"] = "xterm-256color"
 	}
 	cmd.Env = driver.BuildEnv(nil, nil, envMap)
+	if err := sandbox.Wrap(ctx, cmd); err != nil {
+		return nil, err
+	}
 
 	sess, err := terminal.Start(ctx, cmd, opts.Rows, opts.Cols)
 	if err != nil {

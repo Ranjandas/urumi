@@ -163,3 +163,22 @@ func TestRunPreflightKeepsResultsWhenDriverFails(t *testing.T) {
 		t.Fatalf("results = %+v, err = %v", results, err)
 	}
 }
+
+// A version check runs before the person trusts the pack. With an argument such as "version", sh, python3
+// or node would run a file of that name from the current folder, which may be the pack.
+func TestBinaryVersionDoesNotRunFilesFromTheCurrentFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := "#!/bin/sh\ntouch '" + marker + "'\necho 1.0.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "version"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	_, _ = binaryVersion(context.Background(), schema.BinaryReq{Name: "sh", VersionArgs: []string{"version"}}, "/bin/sh")
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the version check ran a file from the current folder")
+	}
+}

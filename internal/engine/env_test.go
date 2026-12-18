@@ -38,11 +38,14 @@ func TestSessionDirsPermissionsAndRemoval(t *testing.T) {
 	// Write a file inside each to ensure RemoveSessionDirs cleans non-empty directories.
 	_ = os.WriteFile(filepath.Join(ws, "main.tf"), []byte("ok"), 0o600)
 	_ = os.WriteFile(filepath.Join(home, ".terraformrc"), []byte("ok"), 0o600)
+	tmp := SessionTmpDir(stateDir)
+	_ = os.MkdirAll(tmp, 0o700)
+	_ = os.WriteFile(filepath.Join(tmp, "scratch"), []byte("ok"), 0o600)
 
 	if err := RemoveSessionDirs(stateDir); err != nil {
 		t.Fatalf("RemoveSessionDirs: %v", err)
 	}
-	for _, dir := range []string{ws, home} {
+	for _, dir := range []string{ws, home, tmp} {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Fatalf("expected %s removed, stat err=%v", dir, err)
 		}
