@@ -76,7 +76,8 @@ Urumi's interface is a web page served by the `urumi` program on your computer.
 - Each time Urumi starts, it makes a new random key. Only a page that has the key can use Urumi. The link Urumi opens in your browser works once, and only for a short time.
 - Urumi refuses requests from other websites, and requests that use another host name, so a web page you visit can't use Urumi even though it runs on your computer.
 - Urumi's pages can't be shown inside other websites.
-- Web tabs that show a lab's web pages run on ports of their own, each with its own one-time key. A lab's page can't use Urumi's interface or read your other tabs.
+- The page runs only Urumi's own scripts and talks only to the `urumi` program, under a strict content security policy. If a bug ever let a script into the page, it couldn't load code from elsewhere or send anything off your computer.
+- Web tabs that show a lab's web pages run on ports of their own, each with its own one-time key. A lab's page can't use Urumi's interface, read your other tabs, or take the Urumi page to another address.
 - The editor never follows links out of the lab's folder.
 - The first time a terminal connects to a lab machine over SSH, Urumi remembers the machine's key. If the key changes later, Urumi stops and asks before it connects.
 

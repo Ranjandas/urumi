@@ -27,6 +27,10 @@ import {
 import { detectMonacoLanguage } from './languageDetect';
 import { MonacoCodeEditor, type CursorPosition } from './MonacoCodeEditor';
 
+/** What a lab page in a web tab may do. Everything a console needs, but not navigating the Urumi page. */
+export const WEB_TAB_SANDBOX =
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+
 interface OpenFileTab {
   key: string;
   targetId: string;
@@ -847,6 +851,9 @@ export function EditorWorkspace({
                   src={activeWebTab.iframeUrl}
                   title={activeWebTab.label}
                   referrerPolicy="no-referrer"
+                  // Lab pages are untrusted. They keep their own origin (a different port), so consoles can sign
+                  // in, but can't navigate this page: there is no allow-top-navigation.
+                  sandbox={WEB_TAB_SANDBOX}
                   className="flex-1 w-full border-0 bg-white"
                 />
               ) : (
