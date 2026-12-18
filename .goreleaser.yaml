@@ -133,6 +133,11 @@ checksum:
 sboms:
   - artifacts: archive
 
+release:
+  # Every release before 1.0 is a quiet preview: a GitHub pre-release, never marked latest, and not in the
+  # Homebrew tap (see brews below). Set this back to auto for the 1.0 tag.
+  prerelease: "true"
+
 brews:
   - name: urumi
     ids:
@@ -145,7 +150,8 @@ brews:
     homepage: "https://ranjandas.github.io/urumi/"
     description: "Real labs and real problems on your own computer, checked automatically"
     license: "Apache-2.0"
-    skip_upload: '{{ if eq .Env.HOMEBREW_TAP_TOKEN "" }}true{{ else }}auto{{ end }}'
+    # Releases before 1.0 are quiet previews, so they never reach the Homebrew tap.
+    skip_upload: '{{ if or (eq .Env.HOMEBREW_TAP_TOKEN "") (eq .Major 0) }}true{{ else }}auto{{ end }}'
     test: |
       system "#{bin}/urumi", "version"
 
