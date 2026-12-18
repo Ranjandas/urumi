@@ -270,3 +270,41 @@ describe('Library collections', () => {
     expect(onLaunch).not.toHaveBeenCalled();
   });
 });
+
+describe('Library official catalog', () => {
+  it('says when a catalog could not be downloaded, and retries', async () => {
+    const url = 'https://ranjandas.github.io/urumi-packs/catalog.json';
+    vi.spyOn(apiClient, 'listCatalogs').mockResolvedValue({
+      catalogs: [
+        { url, name: 'Urumi Packs', packCount: 0, syncedAt: '1970-01-01T00:00:00Z', pending: true, syncError: 'dial tcp: no route to host' },
+      ],
+      entries: [],
+    });
+    const sync = vi.spyOn(apiClient, 'syncCatalogs').mockResolvedValue({
+      catalogs: [{ url, name: 'Urumi Packs', packCount: 4, syncedAt: '2026-12-19T00:00:00Z' }],
+      entries: [],
+    });
+    render(
+      <ThemeProvider>
+        <Library
+          packs={[samplePack]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={async () => {}}
+          onLaunch={async () => {}}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Catalog/ }));
+    expect(await screen.findByText(/Not downloaded yet/)).toBeInTheDocument();
+    expect(screen.getByText("Couldn't download it. Are you offline?")).toHaveAttribute('title', 'dial tcp: no route to host');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(sync).toHaveBeenCalled());
+    expect(await screen.findByText(/4 packs/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+});

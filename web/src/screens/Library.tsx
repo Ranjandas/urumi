@@ -560,8 +560,23 @@ export function Library({
                       <div className="min-w-0">
                         <div className="font-medium text-[var(--ink)] truncate">{cat.name}</div>
                         <div className="font-mono-tabular text-[11px] text-[var(--ink3)] truncate">
-                          {cat.packCount} packs · {cat.url}
+                          {cat.pending ? 'Not downloaded yet' : `${cat.packCount} packs`} · {cat.url}
                         </div>
+                        {cat.syncError && (
+                          <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--flag)]">
+                            <span className="truncate" title={cat.syncError}>
+                              {cat.pending ? "Couldn't download it. Are you offline?" : "Couldn't update it. Showing the last download."}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleSyncCatalogs()}
+                              disabled={catalogBusy}
+                              className="shrink-0 font-medium underline underline-offset-2 hover:text-[var(--ink)] cursor-pointer disabled:cursor-default disabled:opacity-60"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"

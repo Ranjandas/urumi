@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -13,7 +15,11 @@ func TestOldSessionsGetTheirScenarioFromThePack(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "urumi.db")
 
 	all := migrations
-	migrations = all[:len(all)-1]
+	identity := slices.IndexFunc(all, func(m string) bool { return strings.Contains(m, "ADD COLUMN scenario_id") })
+	if identity < 0 {
+		t.Fatal("no migration adds scenario_id")
+	}
+	migrations = all[:identity]
 	old, err := Open(path)
 	if err != nil {
 		migrations = all

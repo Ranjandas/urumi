@@ -26,6 +26,12 @@ import (
 
 func newTestServer(t *testing.T, packDirs []string) (*Server, string, context.CancelFunc) {
 	t.Helper()
+	return newTestServerWith(t, packDirs, nil)
+}
+
+// newTestServerWith is newTestServer with changes to the server's Config.
+func newTestServerWith(t *testing.T, packDirs []string, configure func(*Config)) (*Server, string, context.CancelFunc) {
+	t.Helper()
 
 	tmp := t.TempDir()
 	st, err := store.Open(filepath.Join(tmp, "urumi.db"))
@@ -54,14 +60,18 @@ func newTestServer(t *testing.T, packDirs []string) (*Server, string, context.Ca
 		"assets/app.js": {Data: []byte("console.log('urumi');")},
 	}
 
-	srv, err := New(Config{
+	cfg := Config{
 		Addr:     "127.0.0.1:0",
 		Store:    st,
 		Drivers:  reg,
 		PackDirs: packDirs,
 		StateDir: filepath.Join(tmp, "sessions"),
 		UIFS:     uiFS,
-	})
+	}
+	if configure != nil {
+		configure(&cfg)
+	}
+	srv, err := New(cfg)
 	if err != nil {
 		t.Fatalf("new server: %v", err)
 	}
