@@ -39,9 +39,9 @@ type SeveralPacksError struct {
 
 func (e *SeveralPacksError) Error() string {
 	if len(e.Packs) == 1 {
-		return "there is no exam at the top of this source, but there is one in a subfolder"
+		return "there is no scenario at the top of this source, but there is one in a subfolder"
 	}
-	return fmt.Sprintf("there is no exam at the top of this source, but there are %d in its subfolders", len(e.Packs))
+	return fmt.Sprintf("there is no scenario at the top of this source, but there are %d in its subfolders", len(e.Packs))
 }
 
 // checkForSeveral returns nil if src points to a folder that is a scenario itself. For a folder that is a pack, or
@@ -151,7 +151,7 @@ func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
 		case errors.As(err, &tooOld):
 			found.Problem = fmt.Sprintf("It needs Urumi %s or newer.", tooOld.Required)
 		case errors.As(err, &invalid) && len(invalid.Issues) > 0:
-			found.Problem = fmt.Sprintf("It isn't a valid exam. %s: %s", invalid.Issues[0].Path, invalid.Issues[0].Message)
+			found.Problem = fmt.Sprintf("It isn't a valid scenario. %s: %s", invalid.Issues[0].Path, invalid.Issues[0].Message)
 		default:
 			found.Problem = err.Error()
 		}
@@ -171,7 +171,7 @@ type AddedPack struct {
 // later updates still follow the source's branch or tag.
 func (m *Manager) AddSeveral(ctx context.Context, rawSource, commit string, subpaths []string) ([]AddedPack, error) {
 	if len(subpaths) == 0 {
-		return nil, errors.New("choose at least one exam")
+		return nil, errors.New("choose at least one scenario")
 	}
 	src, err := m.resolveSource(ctx, AddOptions{Source: rawSource})
 	if err != nil {

@@ -143,7 +143,7 @@ brews:
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
     homepage: "https://ranjandas.github.io/urumi/"
-    description: "Hands-on exams in real labs, on your own computer"
+    description: "Real labs and real problems on your own computer, checked automatically"
     license: "Apache-2.0"
     skip_upload: '{{ if eq .Env.HOMEBREW_TAP_TOKEN "" }}true{{ else }}auto{{ end }}'
     test: |

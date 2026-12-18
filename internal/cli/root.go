@@ -8,8 +8,8 @@ import (
 func NewRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "urumi",
-		Short:         "Local-first hands-on mock exam runner",
-		Long:          "Urumi is a local-first, driver-extensible platform for hands-on exams in real labs.",
+		Short:         "Real labs, real problems, checked automatically",
+		Long:          "Urumi is a local-first, driver-extensible runner for hands-on labs, technical challenges and mock exams.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

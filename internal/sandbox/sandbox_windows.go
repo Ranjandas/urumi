@@ -531,5 +531,5 @@ func platformEnv(r resolved) []string {
 
 // prepareDocker refuses: Docker on Windows is a named pipe, which the container can't be given yet.
 func prepareDocker(*resolved) error {
-	return errors.New("this exam needs Docker, and Urumi's sandbox can't give commands Docker on Windows yet")
+	return errors.New("this scenario needs Docker, and Urumi's sandbox can't give commands Docker on Windows yet")
 }

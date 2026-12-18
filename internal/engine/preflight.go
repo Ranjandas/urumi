@@ -103,7 +103,7 @@ func checkBinary(ctx context.Context, bin schema.BinaryReq) driver.PreflightResu
 	}
 	if !ok {
 		return problem(
-			fmt.Sprintf("found %s %s, but the exam needs %s or newer", bin.Name, found, bin.MinVersion),
+			fmt.Sprintf("found %s %s, but the scenario needs %s or newer", bin.Name, found, bin.MinVersion),
 			fmt.Sprintf("Upgrade %s to %s or newer.", bin.Name, bin.MinVersion))
 	}
 	res.OK, res.Message = true, fmt.Sprintf("%s %s", path, found)
@@ -191,10 +191,10 @@ func checkResources(ctx context.Context, req schema.ResourceReq, driverName, sta
 		switch {
 		case err != nil:
 			res.Warning = true
-			res.Message = fmt.Sprintf("the exam needs %d MB of %s, but it could not be measured: %v", needMB, what, err)
+			res.Message = fmt.Sprintf("the scenario needs %d MB of %s, but it could not be measured: %v", needMB, what, err)
 		case haveMB < uint64(needMB):
 			res.Warning = true
-			res.Message = fmt.Sprintf("%d MB of %s; the exam needs about %d MB", haveMB, what, needMB)
+			res.Message = fmt.Sprintf("%d MB of %s; the scenario needs about %d MB", haveMB, what, needMB)
 			res.FixHint = hint
 		default:
 			res.Message = fmt.Sprintf("%d MB of %s (needs %d MB)", haveMB, what, needMB)

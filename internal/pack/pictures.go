@@ -117,7 +117,7 @@ func ResolvePicture(dir, target string) (string, string) {
 		return "", "it is outside the pack"
 	}
 	if first, _, _ := strings.Cut(p, "/"); slices.Contains(hiddenPictureDirs, first) {
-		return "", fmt.Sprintf("files in %s/ are never shown to the person taking the exam", first)
+		return "", fmt.Sprintf("files in %s/ are never shown to the person doing the scenario", first)
 	}
 	if _, ok := PictureTypes[strings.ToLower(path.Ext(p))]; !ok {
 		return "", "Urumi shows only .png, .jpg, .jpeg, .gif, .webp and .svg files"
@@ -163,7 +163,7 @@ func PackPictures(packDir string, p *schema.Scenario) []PictureRef {
 }
 
 // ErrPictureNotNamed is returned for a picture that no text in the pack names.
-var ErrPictureNotNamed = errors.New("no question or Lab Brief in this exam shows that picture")
+var ErrPictureNotNamed = errors.New("no question or Lab Brief in this scenario shows that picture")
 
 // ReadPicture reads a picture the pack's text names. It never follows links out of the pack.
 func ReadPicture(packDir string, p *schema.Scenario, picture string) ([]byte, string, error) {

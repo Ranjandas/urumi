@@ -41,11 +41,11 @@ func dockerSocket() (string, string, error) {
 	}
 	path, ok := strings.CutPrefix(host, "unix://")
 	if !ok || !filepath.IsAbs(path) {
-		return "", "", fmt.Errorf("this exam needs Docker, and the sandbox can give it Docker only through a Unix socket, but Docker is at %s", host)
+		return "", "", fmt.Errorf("this scenario needs Docker, and the sandbox can give it Docker only through a Unix socket, but Docker is at %s", host)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", "", fmt.Errorf("this exam needs Docker, but Docker's socket %s isn't there. Start Docker and try again", path)
+		return "", "", fmt.Errorf("this scenario needs Docker, but Docker's socket %s isn't there. Start Docker and try again", path)
 	}
 	dockerFound, dockerHostIs = real, "unix://"+real
 	return dockerFound, dockerHostIs, nil

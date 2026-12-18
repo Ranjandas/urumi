@@ -754,7 +754,7 @@ func warnComposeHostReach(packDir string, p *schema.Scenario, warnings *[]Issue)
 		}
 		file, _ := prof.Config["file"].(string)
 		for _, found := range composeHostReach(packDir, file) {
-			addIssue(warnings, fmt.Sprintf("infrastructure.profiles.%s.config.file", name), found+"; people are told about this before the exam starts")
+			addIssue(warnings, fmt.Sprintf("infrastructure.profiles.%s.config.file", name), found+"; people are told about this before the scenario starts")
 		}
 	}
 }

@@ -81,7 +81,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		report.DurationMs = time.Since(start).Milliseconds()
 	}()
 
-	logLine("[validate] validating exam pack schema and references...")
+	logLine("[validate] validating the scenario's schema and references...")
 	valRep, err := pack.Validate(absPack)
 	if err != nil {
 		report.FailureReason = err.Error()
@@ -472,7 +472,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 
 func selectProfile(p *schema.Scenario, requested string) (string, schema.ProfileSpec, error) {
 	if p == nil || len(p.Infrastructure.Profiles) == 0 {
-		return "", schema.ProfileSpec{}, errors.New("exam pack defines no infrastructure profiles")
+		return "", schema.ProfileSpec{}, errors.New("the scenario defines no infrastructure profiles")
 	}
 	name := strings.TrimSpace(requested)
 	if name == "" {

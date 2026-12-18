@@ -81,7 +81,7 @@ func (d *ExecDriver) Preflight(_ context.Context, cfg driver.DriverConfig) ([]dr
 		res := driver.PreflightResult{Name: "exec.sh", OK: true, Message: "sh found"}
 		if _, err := exec.LookPath("sh"); err != nil {
 			res.OK = false
-			res.Message = "this exam's scripts need sh, which is not on PATH"
+			res.Message = "this scenario's scripts need sh, which is not on PATH"
 			res.FixHint = `Install Git for Windows and add C:\Program Files\Git\bin to PATH`
 		}
 		results = append(results, res)

@@ -95,7 +95,7 @@ func CheckStart() error {
 	if st.State != StateUnavailable {
 		return nil
 	}
-	return fmt.Errorf("Urumi's sandbox can't run on this computer: %s. Exams that run commands on your computer won't start. "+
+	return fmt.Errorf("Urumi's sandbox can't run on this computer: %s. Scenarios that run commands on your computer won't start. "+
 		"To run them without the sandbox, at your own risk, start Urumi with %s=off", strings.TrimSuffix(st.Reason, "."), EnvVar)
 }
 
@@ -103,7 +103,7 @@ func CheckStart() error {
 func Warning() string {
 	switch st := CurrentStatus(); st.State {
 	case StateOff:
-		return "WARNING: Urumi's sandbox is off (" + EnvVar + "=off). Exams' commands can read and change any of your files and use the internet."
+		return "WARNING: Urumi's sandbox is off (" + EnvVar + "=off). Scenarios' commands can read and change any of your files and use the internet."
 	case StateUnavailable:
 		return "WARNING: " + CheckStart().Error() + "."
 	}
