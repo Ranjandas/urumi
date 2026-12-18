@@ -5,6 +5,8 @@ project_name: urumi
 before:
   hooks:
     - go mod verify
+    # Microsoft's wxc-exec.exe, which the sandbox runs on Windows, checked against internal/sandbox/mxc.go.
+    - go run ./scripts/mxc -out build/mxc
 
 builds:
   - id: urumi
@@ -15,13 +17,23 @@ builds:
     goos:
       - darwin
       - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
+
+  # Windows has its own archive, because it ships with the sandbox's wxc-exec.exe.
+  - id: urumi-windows
+    main: ./cmd/urumi
+    binary: urumi
+    env:
+      - CGO_ENABLED=0
+    goos:
       - windows
     goarch:
       - amd64
       - arm64
-    ignore:
-      - goos: windows
-        goarch: arm64
     ldflags:
       - -s -w -X github.com/Ranjandas/urumi/pkg/version.Version={{.Version}} -X github.com/Ranjandas/urumi/pkg/version.Commit={{.ShortCommit}} -X github.com/Ranjandas/urumi/pkg/version.BuildDate={{.Date}}
 
@@ -64,15 +76,27 @@ archives:
     name_template: "urumi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
-    format_overrides:
-      - goos: windows
-        formats:
-          - zip
     files:
       - README.md
       - LICENSE*
       - src: web/public/third-party-notices.txt
         dst: THIRD_PARTY_NOTICES.txt
+
+  - id: urumi-windows
+    ids:
+      - urumi-windows
+    name_template: "urumi_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - zip
+    files:
+      - README.md
+      - LICENSE*
+      - src: web/public/third-party-notices.txt
+        dst: THIRD_PARTY_NOTICES.txt
+      - src: "build/mxc/{{ .Arch }}/wxc-exec.exe"
+        dst: wxc-exec.exe
+      - src: build/mxc/LICENSE.md
+        dst: MXC_LICENSE.md
 
   - id: urumi-driver-kind
     ids:

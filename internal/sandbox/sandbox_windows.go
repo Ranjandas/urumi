@@ -415,6 +415,9 @@ func runOuter(args []string) int {
 	if err != nil {
 		cwd = p.Workspace
 	}
+	// A short 8.3 name, such as RUNNER~1, can't be expanded in the container, because that needs a
+	// look at folders it can't list. Pass the long name.
+	cwd = longPath(cwd)
 	env := os.Environ()
 	if os.Getenv("SYSTEMROOT") == "" {
 		if dir, err := windows.GetSystemWindowsDirectory(); err == nil {
@@ -457,6 +460,20 @@ func runOuter(args []string) int {
 		return 125
 	}
 	return cmd.ProcessState.ExitCode()
+}
+
+// longPath returns path with its short 8.3 names expanded, or path if that fails.
+func longPath(path string) string {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return path
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(p, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		return path
+	}
+	return windows.UTF16ToString(buf[:n])
 }
 
 // dropEnv reports whether a variable must not reach sandboxed commands because it points into the

@@ -43,10 +43,16 @@ func helper(mode string) int {
 			ln.Close()
 		}
 	case mode == "udp":
+		// Asks 1.1.1.1 for example.com's address and waits for the answer: a UDP send alone succeeds
+		// even when the packet is dropped.
 		var c net.Conn
-		if c, err = net.Dial("udp", "1.1.1.1:53"); err == nil {
-			_, err = c.Write([]byte("x"))
-			c.Close()
+		if c, err = net.DialTimeout("udp", "1.1.1.1:53", 5*time.Second); err == nil {
+			defer c.Close()
+			q := []byte{0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1}
+			if _, err = c.Write(q); err == nil {
+				_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+				_, err = c.Read(make([]byte, 512))
+			}
 		}
 	case strings.HasPrefix(mode, "serve="):
 		// Serves on 127.0.0.1 and writes the port to the file, for Urumi to connect to.
@@ -203,8 +209,8 @@ func TestSandboxBlocksWhatAPackShouldNotReach(t *testing.T) {
 		{"write to a readable folder", "echo x > " + slash(filepath.Join(l.readable, "f"))},
 		{"change Urumi's records in the session folder", "echo x > ../exec-session.json"},
 		{"remove Urumi's records in the session folder", "rm ../logs/run.log"},
-		{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 https://1.1.1.1/"},
-		{"connect to the internet by name", "curl -s -o /dev/null --max-time 8 https://example.com/"},
+		{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/"},
+		{"connect to the internet by name", "curl -s -o /dev/null --max-time 8 http://example.com/"},
 		{"send UDP to the internet", helperEnv + "=udp " + slash(l.helper)},
 		{"see a program outside the sandbox", fmt.Sprintf(`tasklist /FI "PID eq %d" | grep -q %d`, l.otherPID, l.otherPID)},
 		{"change the registry", `reg add 'HKCU\Software\UrumiSandboxTest' /f && reg delete 'HKCU\Software\UrumiSandboxTest' /f`},
@@ -212,7 +218,7 @@ func TestSandboxBlocksWhatAPackShouldNotReach(t *testing.T) {
 	for _, c := range blocked {
 		t.Run(c.name, func(t *testing.T) {
 			if out, ok := l.run(t, false, c.script); !ok {
-				if strings.Contains(c.name, "internet") {
+				if strings.Contains(c.name, "internet") || strings.Contains(c.name, "UDP") {
 					t.Skip("no internet here, so this can't be tested")
 				}
 				t.Fatalf("without the sandbox it failed too, so the test proves nothing: %s", out)
@@ -451,6 +457,53 @@ func (tm *term) output() string {
 
 func (tm *term) waitFor(s string) bool {
 	return waitFor(15*time.Second, func() bool { return strings.Contains(tm.output(), s) })
+}
+
+// TestTerminalDiagnostics shows what reaches a pseudoconsole from a sandboxed command.
+func TestTerminalDiagnostics(t *testing.T) {
+	l := newLab(t)
+	for _, argv := range [][]string{
+		{"cmd.exe", "/c", "echo from-cmd"},
+		{"sh", "-c", "echo from-sh; cygpath -w /tmp; echo TEMP=$TEMP TMP=$TMP; pwd -W; ls -ld /tmp"},
+	} {
+		t.Run(argv[0], func(t *testing.T) {
+			needSandbox(t)
+			t.Setenv(EnvVar, "on")
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Dir = l.policy.Workspace
+			must(t, os.MkdirAll(cmd.Dir, 0o700))
+			must(t, Wrap(WithPolicy(context.Background(), l.policy), cmd))
+			s, err := terminal.Start(context.Background(), cmd, 24, 80)
+			must(t, err)
+			defer s.Close()
+			var mu sync.Mutex
+			var buf strings.Builder
+			go func() {
+				b := make([]byte, 4096)
+				for {
+					n, err := s.Read(b)
+					mu.Lock()
+					buf.Write(b[:n])
+					mu.Unlock()
+					if err != nil {
+						return
+					}
+				}
+			}()
+			werr := make(chan error, 1)
+			go func() { werr <- s.Wait() }()
+			select {
+			case err := <-werr:
+				t.Logf("exited: %v", err)
+			case <-time.After(15 * time.Second):
+				t.Logf("still running after 15s")
+			}
+			time.Sleep(500 * time.Millisecond)
+			mu.Lock()
+			t.Logf("output: %q", buf.String())
+			mu.Unlock()
+		})
+	}
 }
 
 func TestSandboxedTerminal(t *testing.T) {

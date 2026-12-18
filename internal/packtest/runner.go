@@ -136,8 +136,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		return report, err
 	}
 	report.StateDir = stateDir
-	// The pack's commands on this computer run in the sandbox when it is on. The solution scripts don't
-	// yet: they often use Docker, which needs the permissions that come with the sandbox settings.
+	// The pack's commands on this computer run in the sandbox when it is on. So do the solution scripts of
+	// exec labs; other labs' solutions use Docker or a cluster tool, which need the permissions that come
+	// with the sandbox settings.
 	ctx = sandbox.WithPolicy(ctx, sandbox.ForSession(stateDir, absPack))
 
 	envState, err := engine.PrepareSessionEnvPass1(stateDir, sessionID, p.Metadata.ID, absPack, profName, p.Settings.Duration, profSpec)
@@ -423,7 +424,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	solveScript := filepath.Join(absPack, "solutions", "solve-all.sh")
 	if _, statErr := os.Stat(solveScript); statErr == nil {
 		logLine("[solve] executing solutions/solve-all.sh...")
-		if err := runSolveScript(ctx, absPack, solveScript, sessionID, profName, mergedOutputs, envState.Vars, hookEnv, envState.HostEnv, envState.CleanEnv, envState.Workspace, envState.Home, logLine); err != nil {
+		if err := runSolveScript(ctx, profSpec.Driver == "exec", absPack, solveScript, sessionID, profName, mergedOutputs, envState.Vars, hookEnv, envState.HostEnv, envState.CleanEnv, envState.Workspace, envState.Home, logLine); err != nil {
 			report.FailureReason = err.Error()
 			return report, err
 		}
@@ -565,6 +566,7 @@ func buildCanonicalAnswers(p *schema.ExamPack) map[string]store.AnswerRecord {
 
 func runSolveScript(
 	ctx context.Context,
+	sandboxed bool,
 	packDir, scriptPath, sessionID, profile string,
 	outputs map[string]any,
 	profileVars map[string]string,
@@ -593,6 +595,11 @@ func runSolveScript(
 		metaEnv["URUMI_SESSION_HOME"] = home
 	}
 	cmd.Env = pkgdriver.BuildEnv(base, nil, profileVars, sessionEnv, hookEnv, engine.FormatOutputsEnv(outputs), metaEnv)
+	if sandboxed {
+		if err := sandbox.Wrap(ctx, cmd); err != nil {
+			return fmt.Errorf("solutions/solve-all.sh: %w", err)
+		}
+	}
 
 	out, err := runcmd.Run(ctx, cmd, runcmd.Options{
 		Combined: true,
