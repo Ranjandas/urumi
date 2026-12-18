@@ -106,7 +106,7 @@ func newSessionsPruneCmd() *cobra.Command {
 					}
 				}
 				count++
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s (%s, %s)\n", verb, rec.ID, rec.PackID, rec.CreatedAt.Local().Format(time.DateOnly))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s (%s, %s)\n", verb, rec.ID, scenarioLabel(rec.PackID, rec.ScenarioID), rec.CreatedAt.Local().Format(time.DateOnly))
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "%s %d attempt(s)\n", verb, count)
 			return nil

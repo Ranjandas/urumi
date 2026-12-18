@@ -32,7 +32,7 @@ export interface ScoreReportProps {
   sessionId: string;
   versionInfo: VersionInfo | null;
   onBackToLibrary: () => void;
-  onPracticeQuestion: (packId: string, questionId: string) => Promise<void>;
+  onPracticeQuestion: (packId: string, scenarioId: string, questionId: string) => Promise<void>;
   /** Whether this attempt's lab was kept and has not been stopped yet. */
   labKept: boolean;
   onStopLab: (sessionId: string) => Promise<void>;
@@ -116,7 +116,7 @@ export function ScoreReport({
     setPracticingQid(q.questionId);
     setPracticeError(null);
     try {
-      await onPracticeQuestion(report.packId, q.questionId);
+      await onPracticeQuestion(report.packId, report.scenarioId || report.packId, q.questionId);
     } catch (err) {
       setPracticeError(err instanceof Error ? err.message : 'Unable to launch practice session');
       setPracticingQid(null);
@@ -211,7 +211,7 @@ export function ScoreReport({
             </div>
 
             <div>
-              <div className="text-sm font-medium text-[var(--heroink)]">{report.packTitle}</div>
+              <div className="text-sm font-medium text-[var(--heroink)]">{report.scenarioTitle || report.packTitle}</div>
               <h1 className="mt-1 font-display text-4xl lg:text-5xl font-semibold tracking-tight">
                 {incomplete
                   ? `Grading incomplete (${pctRounded}%)`

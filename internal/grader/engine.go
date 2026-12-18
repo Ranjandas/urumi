@@ -17,17 +17,20 @@ import (
 // Options configures Grade execution.
 type Options struct {
 	SessionID string
-	PackDir   string
-	PackHash  string
-	Mode      string
-	Pack      *schema.Scenario
-	Answers   map[string]store.AnswerRecord
-	Runtime   engine.RuntimeContext
-	Driver    driver.Driver
-	Targets   map[string]driver.TargetEndpoint
-	BaseEnv   map[string]string
-	CleanEnv  bool
-	Scrubber  *Scrubber
+	// PackID and PackTitle are the installed pack's. Without them, the scenario is its own pack.
+	PackID       string
+	PackTitle    string
+	PackDir      string
+	ScenarioHash string
+	Mode         string
+	Pack         *schema.Scenario
+	Answers      map[string]store.AnswerRecord
+	Runtime      engine.RuntimeContext
+	Driver       driver.Driver
+	Targets      map[string]driver.TargetEndpoint
+	BaseEnv      map[string]string
+	CleanEnv     bool
+	Scrubber     *Scrubber
 }
 
 // Grade evaluates all questions in a pack and rolls up domain and total scores.
@@ -134,23 +137,29 @@ func Grade(ctx context.Context, opts Options) *Report {
 	}
 
 	incomplete := errorCount > 0
+	if opts.PackID == "" {
+		opts.PackID = p.Metadata.ID
+	}
 	report := &Report{
-		SchemaVersion: version.ReportSchema,
-		SessionID:     opts.SessionID,
-		PackID:        p.Metadata.ID,
-		PackTitle:     p.Metadata.Title,
-		PackHash:      opts.PackHash,
-		Mode:          opts.Mode,
-		PassingScore:  p.Settings.PassingScore,
-		Passed:        !incomplete && pct >= p.Settings.PassingScore,
-		Incomplete:    incomplete,
-		ErrorCount:    errorCount,
-		Score:         totalScore,
-		MaxScore:      totalMax,
-		Percentage:    pct,
-		Domains:       domainsOut,
-		Questions:     results,
-		GeneratedAt:   time.Now().UTC(),
+		SchemaVersion:   version.ReportSchema,
+		SessionID:       opts.SessionID,
+		PackID:          opts.PackID,
+		PackTitle:       opts.PackTitle,
+		ScenarioID:      p.Metadata.ID,
+		ScenarioTitle:   p.Metadata.Title,
+		ScenarioVersion: p.Metadata.Version,
+		ScenarioHash:    opts.ScenarioHash,
+		Mode:            opts.Mode,
+		PassingScore:    p.Settings.PassingScore,
+		Passed:          !incomplete && pct >= p.Settings.PassingScore,
+		Incomplete:      incomplete,
+		ErrorCount:      errorCount,
+		Score:           totalScore,
+		MaxScore:        totalMax,
+		Percentage:      pct,
+		Domains:         domainsOut,
+		Questions:       results,
+		GeneratedAt:     time.Now().UTC(),
 	}
 	scrubber.ScrubReport(report)
 	return report

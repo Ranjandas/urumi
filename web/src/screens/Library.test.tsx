@@ -8,7 +8,7 @@ import { Library } from './Library';
 
 beforeEach(() => {
   vi.spyOn(apiClient, 'listCatalogs').mockResolvedValue({ catalogs: [], entries: [] });
-  vi.spyOn(apiClient, 'preflightPack').mockResolvedValue({
+  vi.spyOn(apiClient, 'preflightScenario').mockResolvedValue({
     ready: true,
     profile: 'exec',
     checks: [],
@@ -136,15 +136,15 @@ describe('Library machine checks', () => {
       profiles: { docker: { driver: 'docker-compose', targetIds: [] } },
     };
     const answers: Record<string, (name: string, ready: boolean) => void> = {};
-    const check = vi.spyOn(apiClient, 'preflightPack').mockImplementation(
-      (id, profile) =>
+    const check = vi.spyOn(apiClient, 'preflightScenario').mockImplementation(
+      (_packId, id, profile) =>
         new Promise((resolve) => {
           answers[id] = (name, ready) =>
             resolve({
               ready,
               profile: profile ?? '',
               checks: [{ name, status: ready ? 'ok' : 'fail', message: '' }],
-            } as unknown as Awaited<ReturnType<typeof apiClient.preflightPack>>);
+            } as unknown as Awaited<ReturnType<typeof apiClient.preflightScenario>>);
         }),
     );
     render(
@@ -166,8 +166,8 @@ describe('Library machine checks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Docker Pack/ }));
     expect(check.mock.calls).toEqual([
-      ['p1', 'exec'],
-      ['p2', 'docker'],
+      ['p1', 'p1', 'exec'],
+      ['p2', 'p2', 'docker'],
     ]);
 
     await act(async () => answers.p1('first', true));
@@ -177,5 +177,40 @@ describe('Library machine checks', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Link Safety Pack/ }));
     expect(start()).toBeDisabled();
+  });
+});
+
+describe('Library scenario identity', () => {
+  it('lists scenarios with the same ID from two packs, and checks and starts the one chosen', async () => {
+    const inOps: PackSummary = { ...samplePack, id: 'intro', title: 'Ops Intro', packId: 'ops', packTitle: 'Ops', path: '/tmp/ops/intro' };
+    const inTofu: PackSummary = { ...samplePack, id: 'intro', title: 'Tofu Intro', packId: 'tofu', packTitle: 'Tofu', path: '/tmp/tofu/intro' };
+    const check = vi.mocked(apiClient.preflightScenario);
+    const onLaunch = vi.fn(async () => {});
+    render(
+      <ThemeProvider>
+        <Library
+          packs={[inOps, inTofu]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={async () => {}}
+          onLaunch={onLaunch}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole('button', { name: /Ops Intro/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tofu Intro/ }));
+    await waitFor(() => expect(check).toHaveBeenLastCalledWith('tofu', 'intro', 'exec'));
+    expect(screen.getByRole('button', { name: /Tofu Intro/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Ops Intro/ })).toHaveAttribute('aria-pressed', 'false');
+
+    const start = screen.getByRole('button', { name: /^start$/i });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(onLaunch).toHaveBeenCalled());
+    expect((onLaunch.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 'intro', packId: 'tofu' });
   });
 });

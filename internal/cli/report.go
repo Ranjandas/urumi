@@ -64,6 +64,7 @@ func newReportListCmd() *cobra.Command {
 			type reportListRow struct {
 				SessionID  string  `json:"sessionId"`
 				PackID     string  `json:"packId"`
+				ScenarioID string  `json:"scenarioId"`
 				Mode       string  `json:"mode"`
 				Passed     bool    `json:"passed"`
 				Incomplete bool    `json:"incomplete,omitempty"`
@@ -83,6 +84,7 @@ func newReportListCmd() *cobra.Command {
 				row := reportListRow{
 					SessionID:  s.ID,
 					PackID:     s.PackID,
+					ScenarioID: s.ScenarioID,
 					Mode:       s.Mode,
 					Passed:     rep.Passed,
 					Score:      rep.Score,
@@ -118,7 +120,7 @@ func newReportListCmd() *cobra.Command {
 					verdict = "PASS"
 				}
 				fmt.Fprintf(out, "%-20s %-18s %-8s %-10s %.1f/%.1f (%.1f%%) %s\n",
-					r.SessionID, r.PackID, r.Mode, verdict, r.Score, r.MaxScore, r.Percentage, r.CreatedAt)
+					r.SessionID, scenarioLabel(r.PackID, r.ScenarioID), r.Mode, verdict, r.Score, r.MaxScore, r.Percentage, r.CreatedAt)
 			}
 			return nil
 		},

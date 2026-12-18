@@ -48,13 +48,15 @@ type PreflightResult struct {
 
 // SessionContext carries session and pack identifiers passed to drivers.
 type SessionContext struct {
-	SessionID string            `json:"sessionId"`
-	PackID    string            `json:"packId"`
-	PackDir   string            `json:"packDir"`
-	Profile   string            `json:"profile"`
-	StateDir  string            `json:"stateDir"`
-	Env       map[string]string `json:"env,omitempty"`
-	CleanEnv  bool              `json:"cleanEnv,omitempty"`
+	SessionID string `json:"sessionId"`
+	PackID    string `json:"packId"`
+	// ScenarioID is the scenario in the pack. It is empty when the scenario is its own pack.
+	ScenarioID string            `json:"scenarioId,omitempty"`
+	PackDir    string            `json:"packDir"`
+	Profile    string            `json:"profile"`
+	StateDir   string            `json:"stateDir"`
+	Env        map[string]string `json:"env,omitempty"`
+	CleanEnv   bool              `json:"cleanEnv,omitempty"`
 }
 
 // DriverConfig provides driver-specific configuration and target declarations.

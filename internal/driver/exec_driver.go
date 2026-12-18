@@ -22,15 +22,16 @@ import (
 const execSessionRecordFile = "exec-session.json"
 
 type persistedExecSession struct {
-	SessionID string                  `json:"sessionId"`
-	PackID    string                  `json:"packId,omitempty"`
-	PackDir   string                  `json:"packDir"`
-	Profile   string                  `json:"profile,omitempty"`
-	Down      string                  `json:"down"`
-	Status    string                  `json:"status,omitempty"`
-	Env       map[string]string       `json:"env,omitempty"`
-	CleanEnv  bool                    `json:"cleanEnv,omitempty"`
-	Targets   []driver.TargetEndpoint `json:"targets,omitempty"`
+	SessionID  string                  `json:"sessionId"`
+	PackID     string                  `json:"packId,omitempty"`
+	ScenarioID string                  `json:"scenarioId,omitempty"`
+	PackDir    string                  `json:"packDir"`
+	Profile    string                  `json:"profile,omitempty"`
+	Down       string                  `json:"down"`
+	Status     string                  `json:"status,omitempty"`
+	Env        map[string]string       `json:"env,omitempty"`
+	CleanEnv   bool                    `json:"cleanEnv,omitempty"`
+	Targets    []driver.TargetEndpoint `json:"targets,omitempty"`
 }
 
 type execSessionState struct {
@@ -100,14 +101,15 @@ func (d *ExecDriver) Provision(ctx context.Context, session driver.SessionContex
 	// Persist session metadata before running up so crashes during provisioning
 	// can still run down via urumi cleanup.
 	persisted := persistedExecSession{
-		SessionID: session.SessionID,
-		PackID:    session.PackID,
-		PackDir:   session.PackDir,
-		Profile:   session.Profile,
-		Down:      downScript,
-		Status:    statusScript,
-		Env:       maps.Clone(session.Env),
-		CleanEnv:  session.CleanEnv,
+		SessionID:  session.SessionID,
+		PackID:     session.PackID,
+		ScenarioID: session.ScenarioID,
+		PackDir:    session.PackDir,
+		Profile:    session.Profile,
+		Down:       downScript,
+		Status:     statusScript,
+		Env:        maps.Clone(session.Env),
+		CleanEnv:   session.CleanEnv,
 	}
 	if session.StateDir != "" {
 		if err := writeExecSessionRecord(session.StateDir, persisted); err != nil {
@@ -290,6 +292,9 @@ func (d *ExecDriver) resolveTeardownConfig(session driver.SessionContext) (strin
 		if runSession.PackID == "" {
 			runSession.PackID = st.Session.PackID
 		}
+		if runSession.ScenarioID == "" {
+			runSession.ScenarioID = st.Session.ScenarioID
+		}
 		if runSession.Profile == "" {
 			runSession.Profile = st.Session.Profile
 		}
@@ -372,6 +377,9 @@ func mergeSessionFromRecord(session driver.SessionContext, rec persistedExecSess
 	if out.PackID == "" {
 		out.PackID = rec.PackID
 	}
+	if out.ScenarioID == "" {
+		out.ScenarioID = rec.ScenarioID
+	}
 	if out.Profile == "" {
 		out.Profile = rec.Profile
 	}
@@ -404,9 +412,10 @@ func (d *ExecDriver) runPackScript(ctx context.Context, session driver.SessionCo
 	}
 	cmd.Dir = absPack
 	extra := map[string]string{
-		"URUMI_SESSION_ID": session.SessionID,
-		"URUMI_PACK_ID":    session.PackID,
-		"URUMI_PACK_DIR":   absPack,
+		"URUMI_SESSION_ID":  session.SessionID,
+		"URUMI_PACK_ID":     session.PackID,
+		"URUMI_SCENARIO_ID": scenarioIDOf(session),
+		"URUMI_PACK_DIR":    absPack,
 	}
 	var base []string
 	if !session.CleanEnv {
@@ -422,4 +431,12 @@ func (d *ExecDriver) runPackScript(ctx context.Context, session driver.SessionCo
 		return out.Stdout, fmt.Errorf("%w: %s", err, runcmd.Tail(out.Stderr))
 	}
 	return out.Stdout, nil
+}
+
+// scenarioIDOf is the session's scenario ID. A scenario that is its own pack has the pack's ID.
+func scenarioIDOf(session driver.SessionContext) string {
+	if session.ScenarioID != "" {
+		return session.ScenarioID
+	}
+	return session.PackID
 }

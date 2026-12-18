@@ -10,7 +10,7 @@ const session = (id: string, state: string) =>
   ({ id, state, packId: `pack-${id}`, profile: 'exec', createdAt: '2026-01-01T00:00:00Z' }) as SessionRecord;
 
 const renderNotice = (sessions: SessionRecord[], onStopLab = async () => {}) =>
-  render(<KeptLabsNotice sessions={sessions} packTitle={(id) => id} onStopLab={onStopLab} />);
+  render(<KeptLabsNotice sessions={sessions} titleOf={(s) => s.packId} onStopLab={onStopLab} />);
 
 describe('KeptLabsNotice', () => {
   it('shows nothing unless a lab was kept', () => {
@@ -47,7 +47,7 @@ describe('InterruptedSessionsNotice', () => {
     render(
       <InterruptedSessionsNotice
         sessions={sessions}
-        packTitle={(id) => id}
+        titleOf={(s) => s.packId}
         onSubmit={onSubmit}
         onRemoveLab={onRemoveLab}
       />,

@@ -534,7 +534,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/packs/install-several", s.withSecurity(true, s.handleInstallSeveralPacks))
 	s.mux.HandleFunc("DELETE /api/packs/{id}", s.withSecurity(true, s.handleRemovePack))
 	s.mux.HandleFunc("POST /api/packs/{id}/update", s.withSecurity(true, s.handleUpdatePack))
-	s.mux.HandleFunc("GET /api/packs/{id}/preflight", s.withSecurity(true, s.handlePackPreflight))
+	s.mux.HandleFunc("GET /api/packs/{packId}/scenarios/{scenarioId}/preflight", s.withSecurity(true, s.handlePackPreflight))
 	s.mux.HandleFunc("GET /api/catalogs", s.withSecurity(true, s.handleListCatalogs))
 	s.mux.HandleFunc("POST /api/catalogs", s.withSecurity(true, s.handleSubscribeCatalog))
 	s.mux.HandleFunc("POST /api/catalogs/sync", s.withSecurity(true, s.handleSyncCatalogs))
@@ -591,7 +591,13 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 }
 
 type packSummary struct {
-	ID             string                  `json:"id"`
+	// ID is the scenario's own ID. A scenario is known by PackID and ID together.
+	ID string `json:"id"`
+	// PackID is the pack the scenario belongs to: an installed pack, the nearest kind: Pack above it, or else the
+	// scenario itself. PackTitle is empty when the scenario is its own pack.
+	PackID         string                  `json:"packId"`
+	PackTitle      string                  `json:"packTitle,omitempty"`
+	PackVersion    string                  `json:"packVersion,omitempty"`
 	Title          string                  `json:"title"`
 	Version        string                  `json:"version"`
 	MinAppVersion  string                  `json:"minAppVersion,omitempty"`
@@ -632,28 +638,69 @@ type packProblem struct {
 	Reason    string `json:"reason"`
 }
 
-// packDiscovery is every pack Urumi found: the ones that load, and the ones that don't.
+// scenarioKey identifies a scenario: its pack and its own ID together.
+type scenarioKey struct {
+	Pack, Scenario string
+}
+
+// scenarioRef is where a discovered scenario is, and the pack it belongs to.
+type scenarioRef struct {
+	Dir         string
+	PackTitle   string
+	PackVersion string
+}
+
+// packDiscovery is every scenario Urumi found: the ones that load, and the ones that don't.
 type packDiscovery struct {
 	packs    []packSummary
-	byID     map[string]string
+	byKey    map[scenarioKey]scenarioRef
 	problems []packProblem
 }
 
-func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]string, error) {
+func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[scenarioKey]scenarioRef, error) {
 	d, err := s.discoverAllPacks(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	return d.packs, d.byID, nil
+	return d.packs, d.byKey, nil
+}
+
+// packOf is the pack a scenario folder belongs to: an installed pack's ID, or the nearest kind: Pack between the
+// folder and root. Without one, the scenario is its own pack, and the ID is empty.
+type packOf struct {
+	ID, Title, Version string
+}
+
+func nearestPack(dir, root string) packOf {
+	for d := dir; ; d = filepath.Dir(d) {
+		if pack.IsPack(d) {
+			if p, err := pack.LoadPack(d); err == nil {
+				return packOf{ID: p.Metadata.ID, Title: p.Metadata.Title, Version: p.Metadata.Version}
+			}
+		}
+		if d == root || filepath.Dir(d) == d {
+			return packOf{}
+		}
+	}
 }
 
 func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 	seenPaths := make(map[string]struct{})
-	byID := make(map[string]string)
+	byKey := make(map[scenarioKey]scenarioRef)
 	var out []packSummary
 	var problems []packProblem
 
-	addPackDir := func(dir, sourceType string, rec *store.InstalledPackRecord) {
+	addProblem := func(dir, sourceType string, rec *store.InstalledPackRecord, reason string) {
+		prob := packProblem{Path: dir, SourceType: sourceType, Reason: reason}
+		if rec != nil {
+			prob.ID = rec.ID
+			prob.Title = rec.Title
+			prob.Installed = true
+		}
+		problems = append(problems, prob)
+	}
+
+	addScenario := func(dir, sourceType string, owner packOf, rec *store.InstalledPackRecord) {
 		absDir, err := filepath.Abs(dir)
 		if err != nil {
 			return
@@ -664,34 +711,53 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 		seenPaths[absDir] = struct{}{}
 		p, err := pack.Load(absDir)
 		if err != nil {
-			prob := packProblem{Path: absDir, SourceType: sourceType, Reason: loadProblemReason(err, absDir)}
-			if rec != nil {
-				prob.ID = rec.ID
-				prob.Title = rec.Title
-				prob.Installed = true
-			}
-			problems = append(problems, prob)
+			addProblem(absDir, sourceType, rec, loadProblemReason(err, absDir))
 			return
 		}
-		if _, ok := byID[p.Metadata.ID]; !ok {
-			byID[p.Metadata.ID] = absDir
+		if owner.ID == "" || owner.ID == p.Metadata.ID {
+			// The scenario is its own pack.
+			owner = packOf{ID: p.Metadata.ID, Version: p.Metadata.Version}
 		}
-		out = append(out, summarizePack(p, absDir, sourceType))
+		key := scenarioKey{Pack: owner.ID, Scenario: p.Metadata.ID}
+		if _, taken := byKey[key]; taken {
+			addProblem(absDir, sourceType, rec, fmt.Sprintf("Another scenario in the pack %q already has the ID %q, so this one is left out.", owner.ID, p.Metadata.ID))
+			return
+		}
+		byKey[key] = scenarioRef{Dir: absDir, PackTitle: owner.Title, PackVersion: owner.Version}
+		sum := summarizePack(p, absDir, sourceType)
+		sum.PackID, sum.PackTitle, sum.PackVersion = owner.ID, owner.Title, owner.Version
+		out = append(out, sum)
 	}
 
-	// A --pack-dir folder can be a scenario, a pack, or a folder with scenarios and packs below it. Folders that
-	// look like scenarios but can't be read as one, such as ones with the old urumi.yaml, are reported too.
-	for _, root := range s.packDirs {
-		if root == "" {
-			continue
-		}
+	// addFolder adds the scenarios in a folder that is a scenario, a pack, or holds scenarios and packs below it.
+	// Folders that look like scenarios but can't be read as one, such as ones with the old exam.yaml, are reported.
+	addFolder := func(root, sourceType string, rec *store.InstalledPackRecord) {
 		absRoot, err := filepath.Abs(root)
 		if err != nil {
-			continue
+			return
+		}
+		var installed packOf
+		if rec != nil {
+			installed = packOf{ID: rec.ID, Title: rec.Title, Version: rec.Version}
+		}
+		h, headerErr := pack.ReadHeader(absRoot)
+		_, statErr := os.Stat(absRoot)
+		oneScenario := headerErr == nil && h.Kind == pack.KindScenario
+		unreadable := headerErr != nil && !errors.Is(headerErr, pack.ErrNoManifest)
+		gone := rec != nil && statErr != nil
+		if oneScenario || unreadable || gone {
+			// addScenario loads the folder, or says why it can't.
+			addScenario(absRoot, sourceType, installed, rec)
+			return
 		}
 		found := pack.FindScenarios(absRoot)
 		for _, sub := range found.Scenarios {
-			addPackDir(filepath.Join(absRoot, sub), "local", nil)
+			dir := filepath.Join(absRoot, sub)
+			owner := installed
+			if rec == nil {
+				owner = nearestPack(dir, absRoot)
+			}
+			addScenario(dir, sourceType, owner, rec)
 		}
 		for _, prob := range found.Problems {
 			dir := filepath.Join(absRoot, prob.Subpath)
@@ -699,7 +765,13 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 				continue
 			}
 			seenPaths[dir] = struct{}{}
-			problems = append(problems, packProblem{Path: dir, SourceType: "local", Reason: loadProblemReason(prob.Err, dir)})
+			addProblem(dir, sourceType, rec, loadProblemReason(prob.Err, dir))
+		}
+	}
+
+	for _, root := range s.packDirs {
+		if root != "" {
+			addFolder(root, "local", nil)
 		}
 	}
 
@@ -711,12 +783,12 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 				if src == "" {
 					src = "installed"
 				}
-				addPackDir(rec.LocalPath, src, &rec)
+				addFolder(rec.LocalPath, src, &rec)
 			}
 		}
 	}
 
-	return packDiscovery{packs: out, byID: byID, problems: problems}, nil
+	return packDiscovery{packs: out, byKey: byKey, problems: problems}, nil
 }
 
 // loadProblemReason turns a load error into a sentence for the Library. The Library shows the folder next to it, so
@@ -790,17 +862,18 @@ func (s *Server) handleListPacks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePackPreflight(w http.ResponseWriter, r *http.Request) {
-	packID := r.PathValue("id")
-	_, byID, err := s.discoverPacks(r.Context())
+	key := scenarioKey{Pack: r.PathValue("packId"), Scenario: r.PathValue("scenarioId")}
+	_, byKey, err := s.discoverPacks(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	packDir, ok := byID[packID]
+	ref, ok := byKey[key]
 	if !ok {
 		writeError(w, http.StatusNotFound, "scenario not found")
 		return
 	}
+	packDir := ref.Dir
 	p, err := pack.Load(packDir)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("load pack: %v", err))
@@ -1178,10 +1251,12 @@ func (s *Server) handleExportSessionReport(format string) http.HandlerFunc {
 }
 
 type createSessionRequest struct {
-	PackID  string `json:"packId"`
-	Profile string `json:"profile"`
-	Mode    string `json:"mode"`
-	Async   bool   `json:"async"`
+	PackID string `json:"packId"`
+	// ScenarioID is the scenario in the pack. It defaults to the pack's ID, for a scenario that is its own pack.
+	ScenarioID string `json:"scenarioId"`
+	Profile    string `json:"profile"`
+	Mode       string `json:"mode"`
+	Async      bool   `json:"async"`
 	// TrustSource says that the user agreed to run packs from this pack's source, and to what the profile
 	// asks for beyond the sandbox's defaults.
 	TrustSource bool `json:"trustSource"`
@@ -1201,17 +1276,21 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "packId is required")
 		return
 	}
-	_, byID, err := s.discoverPacks(r.Context())
+	scenarioID := strings.TrimSpace(req.ScenarioID)
+	if scenarioID == "" {
+		scenarioID = packID
+	}
+	_, byKey, err := s.discoverPacks(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	packDir := byID[packID]
-	if packDir == "" {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown packId %q", packID))
+	ref, ok := byKey[scenarioKey{Pack: packID, Scenario: scenarioID}]
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("there is no scenario %q in the pack %q", scenarioID, packID))
 		return
 	}
-	absPackDir, err := filepath.Abs(packDir)
+	absPackDir, err := filepath.Abs(ref.Dir)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("resolve packDir: %v", err))
 		return
@@ -1318,8 +1397,10 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 
 	rec := &store.SessionRecord{
 		ID:                    sessionID,
-		PackID:                p.Metadata.ID,
-		PackVersion:           p.Metadata.Version,
+		PackID:                packID,
+		PackVersion:           ref.PackVersion,
+		ScenarioID:            p.Metadata.ID,
+		ScenarioVersion:       p.Metadata.Version,
 		PackDir:               absPackDir,
 		PackHash:              packHash,
 		Profile:               profileName,
@@ -1340,13 +1421,14 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessCtx := driver.SessionContext{
-		SessionID: sessionID,
-		PackID:    p.Metadata.ID,
-		PackDir:   absPackDir,
-		Profile:   profileName,
-		StateDir:  sessionStateDir,
-		Env:       envState.HostEnv,
-		CleanEnv:  envState.CleanEnv,
+		SessionID:  sessionID,
+		PackID:     packID,
+		ScenarioID: p.Metadata.ID,
+		PackDir:    absPackDir,
+		Profile:    profileName,
+		StateDir:   sessionStateDir,
+		Env:        envState.HostEnv,
+		CleanEnv:   envState.CleanEnv,
 	}
 	drvCfg := driver.DriverConfig{
 		Driver:        profSpec.Driver,
@@ -2040,17 +2122,18 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 
 	ctx = s.withSandbox(ctx, rec.ID)
 	report := grader.Grade(ctx, grader.Options{
-		SessionID: rec.ID,
-		PackDir:   rec.PackDir,
-		PackHash:  rec.PackHash,
-		Mode:      rec.Mode,
-		Pack:      p,
-		Answers:   ansMap,
-		Runtime:   rc,
-		Driver:    drv,
-		Targets:   topo.TargetMap(),
-		BaseEnv:   topo.SessionEnv,
-		CleanEnv:  topo.CleanEnv,
+		SessionID:    rec.ID,
+		PackID:       rec.PackID,
+		PackDir:      rec.PackDir,
+		ScenarioHash: rec.PackHash,
+		Mode:         rec.Mode,
+		Pack:         p,
+		Answers:      ansMap,
+		Runtime:      rc,
+		Driver:       drv,
+		Targets:      topo.TargetMap(),
+		BaseEnv:      topo.SessionEnv,
+		CleanEnv:     topo.CleanEnv,
 	})
 	// Checks cut short by the deadline look like wrong answers, so never save them as a result.
 	if err := ctx.Err(); err != nil {
@@ -2245,13 +2328,14 @@ func (s *Server) buildTeardownOptions(
 	}
 
 	sessCtx := driver.SessionContext{
-		SessionID: rec.ID,
-		PackID:    rec.PackID,
-		PackDir:   rec.PackDir,
-		Profile:   rec.Profile,
-		StateDir:  stateDir,
-		Env:       topo.SessionEnv,
-		CleanEnv:  topo.CleanEnv,
+		SessionID:  rec.ID,
+		PackID:     rec.PackID,
+		ScenarioID: rec.ScenarioID,
+		PackDir:    rec.PackDir,
+		Profile:    rec.Profile,
+		StateDir:   stateDir,
+		Env:        topo.SessionEnv,
+		CleanEnv:   topo.CleanEnv,
 	}
 
 	return engine.TeardownOptions{

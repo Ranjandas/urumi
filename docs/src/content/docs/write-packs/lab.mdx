@@ -79,7 +79,7 @@ config:
 ```
 
 - A value that starts with `./` runs that file from the pack folder. Anything else runs as a shell command.
-- Scripts get `URUMI_SESSION_ID`, `URUMI_PACK_ID` and `URUMI_PACK_DIR`. Use the session ID in every folder or name you create, so that two attempts never clash.
+- Scripts get `URUMI_SESSION_ID`, `URUMI_PACK_ID`, `URUMI_SCENARIO_ID` and `URUMI_PACK_DIR`. Use the session ID in every folder or name you create, so that two attempts never clash.
 - `targets.sh` prints JSON with `outputs`, and can add `targets` with a `host`, `ports`, `urls` and `metadata` for each target ID:
 
   ```json
