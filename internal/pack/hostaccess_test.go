@@ -202,10 +202,30 @@ func TestComposeHostReach(t *testing.T) {
 	compose := `services:
   ok:
     image: x
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      additional_contexts:
+        img: docker-image://alpine
+        lib: ../lib
     volumes:
       - ../hooks:/opt/hooks:ro
       - data:/data
       - /anonymous
+  okgit:
+    build: https://github.com/example/app.git
+  builder:
+    build:
+      context: ~/src
+      dockerfile: /tmp/Dockerfile
+      additional_contexts: ["home=../../..", "svc=service:ok"]
+      ssh: [default]
+  short:
+    build: ../../elsewhere
+  ext:
+    extends:
+      file: ../../base.yml
+      service: x
   bad:
     image: x
     privileged: true
@@ -226,6 +246,8 @@ func TestComposeHostReach(t *testing.T) {
 secrets:
   key:
     file: /home/me/.aws/credentials
+  token:
+    environment: GITHUB_TOKEN
 volumes:
   data: {}
   homevol:
@@ -240,12 +262,28 @@ volumes:
 		"devices /dev/kvm", "seccomp=unconfined", "environment file ../../outside.env", "Docker's socket",
 		"mounts ~/.ssh", "mounts ${HOME}", "mounts ../../up", "mounts /etc", "secret key: reads /home/me/.aws/credentials",
 		"volume homevol: is /Users/me",
+		"builder: builds its image from ~/src", "builder: builds with the Dockerfile /tmp/Dockerfile",
+		"builder: copies ../../.. from your computer", "builder: passes your SSH agent",
+		"short: builds its image from ../../elsewhere", "ext: extends ../../base.yml",
+		"secret token: reads your environment variable GITHUB_TOKEN",
 	} {
 		if !strings.Contains(found, w) {
 			t.Errorf("missing %q in:\n%s", w, found)
 		}
 	}
-	if strings.Contains(found, "ok:") {
+	areas := map[string]bool{}
+	for _, it := range composeHostItems(pack, "./infra/compose.yaml") {
+		if it.Level != LevelHigh || it.ask == "" {
+			t.Errorf("%s item is not high risk with an ask: %+v", it.Area, it)
+		}
+		areas[it.Area] = true
+	}
+	for _, a := range []string{AreaSystem, AreaFiles, AreaEnv, AreaNetwork} {
+		if !areas[a] {
+			t.Errorf("no %s item", a)
+		}
+	}
+	if strings.Contains(found, "ok:") || strings.Contains(found, "okgit:") || strings.Contains(found, "service:ok") {
 		t.Errorf("flagged a folder inside the pack or a named volume:\n%s", found)
 	}
 }

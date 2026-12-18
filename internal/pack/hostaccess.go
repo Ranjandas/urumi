@@ -274,11 +274,13 @@ func uniq(in []string) []string {
 
 // composeHostItems groups composeHostReach's findings by area for the trust question.
 func composeHostItems(packDir, file string) []HostItem {
-	var system, files, network []string
+	var system, files, network, env []string
 	for _, f := range composeHostFindings(packDir, file) {
 		switch f.area {
 		case AreaFiles:
 			files = append(files, f.text)
+		case AreaEnv:
+			env = append(env, f.text)
 		case AreaNetwork:
 			network = append(network, f.text)
 		default:
@@ -291,6 +293,9 @@ func composeHostItems(packDir, file string) []HostItem {
 	}
 	if len(files) > 0 {
 		items = append(items, HostItem{Area: AreaFiles, Level: LevelHigh, Text: "Containers can use files and folders from your computer.", Details: files, ask: "let its containers use files from your computer"})
+	}
+	if len(env) > 0 {
+		items = append(items, HostItem{Area: AreaEnv, Level: LevelHigh, Text: "Containers get your environment variables as secrets.", Details: env, ask: "give its containers your environment variables"})
 	}
 	if len(network) > 0 {
 		items = append(items, HostItem{Area: AreaNetwork, Level: LevelHigh, Text: "A container shares your computer's network.", Details: network, ask: "let a container share your computer's network"})
@@ -311,7 +316,8 @@ func composeHostReach(packDir, file string) []string {
 
 // composeHostFindings lists Compose settings that give containers a way into the computer: folders
 // from outside the pack, Docker's socket, privileged mode, the host's network or processes, extra
-// capabilities and devices. Folders inside the pack are fine, because the person can read them.
+// capabilities and devices, image builds that take files or the SSH agent from the computer, and
+// secrets from environment variables. Folders inside the pack are fine, because the person can read them.
 func composeHostFindings(packDir, file string) []composeFinding {
 	absPack, err := filepath.Abs(packDir)
 	if err != nil {
@@ -389,6 +395,12 @@ func composeHostFindings(packDir, file string) []composeFinding {
 				note(AreaFiles, "%s: reads environment file %s from your computer", name, src)
 			}
 		}
+		if ext, ok := svc["extends"].(map[string]any); ok {
+			if f, _ := ext["file"].(string); f != "" && outside(f) {
+				note(AreaFiles, "%s: extends %s from your computer, which Urumi does not check", name, f)
+			}
+		}
+		buildFindings(name, svc["build"], base, outside, note)
 		if m, ok := svc["env_file"].([]any); ok {
 			for _, e := range m {
 				if em, ok := e.(map[string]any); ok {
@@ -412,6 +424,9 @@ func composeHostFindings(packDir, file string) []composeFinding {
 			if f, _ := kind.m[k]["file"].(string); f != "" && outside(f) {
 				note(AreaFiles, "%s %s: reads %s from your computer", kind.name, k, f)
 			}
+			if v, _ := kind.m[k]["environment"].(string); v != "" {
+				note(AreaEnv, "%s %s: reads your environment variable %s", kind.name, k, v)
+			}
 		}
 	}
 	volNames := make([]string, 0, len(doc.Volumes))
@@ -430,6 +445,63 @@ func composeHostFindings(packDir, file string) []composeFinding {
 		note(AreaSystem, "includes other Compose files, which Urumi does not check")
 	}
 	return slices.Compact(found)
+}
+
+// buildFindings lists what an image build takes from the computer: a build folder or extra folders
+// outside the pack, which Docker copies into the build, a Dockerfile from elsewhere, and the SSH agent or
+// keys. A build folder given as a URL, such as a Git repository, is downloaded instead.
+func buildFindings(name string, build any, base string, outside func(string) bool, note func(area, format string, args ...any)) {
+	local := func(src string) bool {
+		return src != "" && !strings.Contains(src, "://") && !strings.HasPrefix(src, "git@")
+	}
+	context := "."
+	var b map[string]any
+	switch t := build.(type) {
+	case string:
+		context = t
+	case map[string]any:
+		b = t
+		if c, _ := t["context"].(string); c != "" {
+			context = c
+		}
+	default:
+		return
+	}
+	if local(context) && outside(context) {
+		note(AreaFiles, "%s: builds its image from %s on your computer, which Docker copies into the build", name, context)
+	}
+	if b == nil {
+		return
+	}
+	if df, _ := b["dockerfile"].(string); df != "" && local(context) && filepath.IsAbs(df) && outside(df) {
+		note(AreaFiles, "%s: builds with the Dockerfile %s from your computer", name, df)
+	}
+	var extra []string
+	switch t := b["additional_contexts"].(type) {
+	case map[string]any:
+		for _, v := range t {
+			if s, ok := v.(string); ok {
+				extra = append(extra, s)
+			}
+		}
+	case []any:
+		for _, s := range strList(t) {
+			if _, v, ok := strings.Cut(s, "="); ok {
+				extra = append(extra, v)
+			}
+		}
+	}
+	sort.Strings(extra)
+	for _, src := range extra {
+		if local(src) && !strings.HasPrefix(src, "service:") && outside(src) {
+			note(AreaFiles, "%s: copies %s from your computer into its image build", name, src)
+		}
+	}
+	if ssh := b["ssh"]; ssh != nil {
+		if s, ok := ssh.([]any); !ok || len(s) > 0 {
+			note(AreaSystem, "%s: passes your SSH agent or keys into its image build", name)
+		}
+	}
 }
 
 func areaOfNamespace(key string) string {

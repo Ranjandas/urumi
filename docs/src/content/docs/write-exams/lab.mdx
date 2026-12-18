@@ -198,7 +198,7 @@ To make a pack work in the sandbox:
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
-Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs.
+Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the exam starts.
 
 #### Ask for more
 
@@ -293,7 +293,7 @@ The solution script works from outside the container:
 
 <Code code={webSolve} lang="sh" title="web-warmup/solutions/solve-all.sh" />
 
-Urumi tells people before the exam starts if a container can reach their computer: `privileged`, Docker's socket, folders from outside the pack, `network_mode`, `pid` or `ipc` set to `host`, `cap_add`, `devices`, unconfined `security_opt`, and env files, secrets or volumes from outside the pack. `urumi pack validate` warns about each one. Avoid them unless the lab can't work without them, as with a Kubernetes node.
+Urumi tells people before the exam starts if a container can reach their computer: `privileged`, Docker's socket, folders from outside the pack, `network_mode`, `pid` or `ipc` set to `host`, `cap_add`, `devices`, unconfined `security_opt`, env files, secrets or volumes from outside the pack, secrets from environment variables, `extends` files from outside the pack, and image builds that use a folder, an extra context or a Dockerfile from outside the pack, or forward the SSH agent with `build.ssh`. `urumi pack validate` warns about each one. Keep build folders inside the pack. Avoid them unless the lab can't work without them, as with a Kubernetes node.
 
 Don't mount the pack folder into a container, and don't copy `exam.yaml`, `graders/` or `solutions/` into an image. Checks reach into containers through the driver, so they don't need the files there.
 
