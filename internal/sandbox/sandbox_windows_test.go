@@ -186,7 +186,11 @@ func (l lab) run(t *testing.T, sandboxed bool, script string) (string, bool) {
 	cmd.Dir = l.policy.Workspace
 	must(t, Wrap(WithPolicy(context.Background(), l.policy), cmd))
 	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err == nil
+	if err != nil {
+		// Say how it failed, so a failure with no output can still be told apart.
+		return strings.TrimSpace(string(out) + "\n(" + err.Error() + ")"), false
+	}
+	return strings.TrimSpace(string(out)), true
 }
 
 func TestSandboxIsAvailableHere(t *testing.T) {
