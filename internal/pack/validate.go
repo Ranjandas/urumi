@@ -33,6 +33,19 @@ type ValidationReport struct {
 	Version  string  `json:"version,omitempty"`
 	Issues   []Issue `json:"issues,omitempty"`
 	Warnings []Issue `json:"warnings,omitempty"`
+	// Kind is what was validated: Scenario or Pack.
+	Kind string `json:"kind,omitempty"`
+	// Scenarios lists, for a pack, each scenario that was validated with it.
+	Scenarios []ScenarioResult `json:"scenarios,omitempty"`
+}
+
+// ScenarioResult is one scenario validated as part of a pack.
+type ScenarioResult struct {
+	// Path is the scenario's folder, relative to the pack.
+	Path    string `json:"path"`
+	ID      string `json:"id,omitempty"`
+	Version string `json:"version,omitempty"`
+	Valid   bool   `json:"valid"`
 }
 
 // featureMinVersions maps feature names to the Urumi release that introduced them.
@@ -120,6 +133,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 		return report, nil
 	}
 
+	report.Kind = KindScenario
 	report.PackID = p.Metadata.ID
 	report.Version = p.Metadata.Version
 

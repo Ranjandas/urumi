@@ -63,13 +63,21 @@ func (e *KindError) Error() string {
 	case e.APIVersion != APIVersion:
 		return fmt.Sprintf("%s has apiVersion %q. This version of Urumi reads %s", ManifestFileName, e.APIVersion, APIVersion)
 	case e.Kind == "":
-		return fmt.Sprintf("%s has no kind. Set kind: %s", ManifestFileName, KindScenario)
-	case e.Kind == KindPack || e.Kind == KindCollection:
-		return fmt.Sprintf("%s is a %s, not a scenario", ManifestFileName, e.Kind)
+		return fmt.Sprintf("%s has no kind. Set kind: %s", ManifestFileName, e.want())
+	case e.Kind != e.want() && (e.Kind == KindScenario || e.Kind == KindPack || e.Kind == KindCollection):
+		return fmt.Sprintf("%s is a %s, not a %s", ManifestFileName, e.Kind, strings.ToLower(e.want()))
 	default:
 		return fmt.Sprintf("%s has kind %q, which Urumi doesn't know. Use %s, %s or %s",
 			ManifestFileName, e.Kind, KindScenario, KindPack, KindCollection)
 	}
+}
+
+// want is the kind that was expected; a scenario when nothing was said.
+func (e *KindError) want() string {
+	if e.Want == "" {
+		return KindScenario
+	}
+	return e.Want
 }
 
 // Header is the part of a manifest that every kind has.
@@ -127,7 +135,9 @@ type SearchProblem struct {
 type SearchResult struct {
 	// Scenarios are the folders that hold a scenario, relative to the root.
 	Scenarios []string
-	Problems  []SearchProblem
+	// Packs are the folders below the root whose urumi.yaml is a Pack. Their folders are searched too.
+	Packs    []string
+	Problems []SearchProblem
 	// Incomplete says that the search stopped at a limit.
 	Incomplete bool
 }
@@ -176,6 +186,9 @@ func FindScenarios(root string) SearchResult {
 				return filepath.SkipDir
 			}
 			// A Pack: search its folders.
+			if rel != "." {
+				res.Packs = append(res.Packs, rel)
+			}
 		case isRegularFile(filepath.Join(path, LegacyManifestFileName)):
 			res.Problems = append(res.Problems, SearchProblem{Subpath: rel, Err: &LegacyManifestError{Dir: path}})
 			return filepath.SkipDir
