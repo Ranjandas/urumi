@@ -8,6 +8,7 @@ import type {
   FileReadResponse,
   FoundPack,
   HostReview,
+  PackProblem,
   PackSummary,
   PreflightReport,
   QuestionCheckResult,
@@ -88,7 +89,7 @@ async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
 export const apiClient = {
   getVersion: () => requestJSON<VersionInfo>('/api/version'),
 
-  listPacks: () => requestJSON<{ packs: PackSummary[] }>('/api/packs'),
+  listPacks: () => requestJSON<{ packs: PackSummary[]; problems?: PackProblem[] }>('/api/packs'),
 
   preflightPack: (packId: string, profile?: string) => {
     const q = profile ? `?profile=${encodeURIComponent(profile)}` : '';

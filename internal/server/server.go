@@ -621,12 +621,40 @@ type profileBrief struct {
 	Review pack.HostReview `json:"review"`
 }
 
+// packProblem is a pack that Urumi knows about but could not load, so the Library can say why.
+type packProblem struct {
+	// ID is the installed pack's ID. It is empty for a folder found with --pack-dir.
+	ID         string `json:"id,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Path       string `json:"path"`
+	SourceType string `json:"sourceType"`
+	// Installed says whether Remove and Update work on this pack.
+	Installed bool   `json:"installed"`
+	Reason    string `json:"reason"`
+}
+
+// packDiscovery is every pack Urumi found: the ones that load, and the ones that don't.
+type packDiscovery struct {
+	packs    []packSummary
+	byID     map[string]string
+	problems []packProblem
+}
+
 func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]string, error) {
+	d, err := s.discoverAllPacks(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.packs, d.byID, nil
+}
+
+func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 	seenPaths := make(map[string]struct{})
 	byID := make(map[string]string)
 	var out []packSummary
+	var problems []packProblem
 
-	addPackDir := func(dir, sourceType string) {
+	addPackDir := func(dir, sourceType string, rec *store.InstalledPackRecord) {
 		absDir, err := filepath.Abs(dir)
 		if err != nil {
 			return
@@ -634,11 +662,18 @@ func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]s
 		if _, dup := seenPaths[absDir]; dup {
 			return
 		}
+		seenPaths[absDir] = struct{}{}
 		p, err := pack.Load(absDir)
 		if err != nil {
+			prob := packProblem{Path: absDir, SourceType: sourceType, Reason: loadProblemReason(err, absDir)}
+			if rec != nil {
+				prob.ID = rec.ID
+				prob.Title = rec.Title
+				prob.Installed = true
+			}
+			problems = append(problems, prob)
 			return
 		}
-		seenPaths[absDir] = struct{}{}
 		if _, ok := byID[p.Metadata.ID]; !ok {
 			byID[p.Metadata.ID] = absDir
 		}
@@ -650,7 +685,7 @@ func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]s
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(root, pack.ManifestFileName)); err == nil {
-			addPackDir(root, "local")
+			addPackDir(root, "local", nil)
 			continue
 		}
 		entries, err := os.ReadDir(root)
@@ -663,24 +698,34 @@ func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]s
 			}
 			candidate := filepath.Join(root, entry.Name())
 			if _, err := os.Stat(filepath.Join(candidate, pack.ManifestFileName)); err == nil {
-				addPackDir(candidate, "local")
+				addPackDir(candidate, "local", nil)
 			}
 		}
 	}
 
 	if installed, err := s.store.ListInstalledPacks(ctx); err == nil {
-		for _, rec := range installed {
+		for i := range installed {
+			rec := installed[i]
 			if rec.LocalPath != "" {
 				src := rec.SourceType
 				if src == "" {
 					src = "installed"
 				}
-				addPackDir(rec.LocalPath, src)
+				addPackDir(rec.LocalPath, src, &rec)
 			}
 		}
 	}
 
-	return out, byID, nil
+	return packDiscovery{packs: out, byID: byID, problems: problems}, nil
+}
+
+// loadProblemReason turns a load error into a sentence for the Library. The Library shows the folder next to it, so
+// the folder is left out of the reason.
+func loadProblemReason(err error, dir string) string {
+	if errors.Is(err, fs.ErrNotExist) {
+		return "The pack's folder or its manifest is missing. It may have been moved or deleted."
+	}
+	return strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), "")
 }
 
 func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
@@ -730,15 +775,19 @@ func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
 }
 
 func (s *Server) handleListPacks(w http.ResponseWriter, r *http.Request) {
-	packs, _, err := s.discoverPacks(r.Context())
+	d, err := s.discoverAllPacks(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	packs, problems := d.packs, d.problems
 	if packs == nil {
 		packs = []packSummary{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"packs": packs})
+	if problems == nil {
+		problems = []packProblem{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"packs": packs, "problems": problems})
 }
 
 func (s *Server) handlePackPreflight(w http.ResponseWriter, r *http.Request) {
