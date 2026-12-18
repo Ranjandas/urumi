@@ -9,7 +9,7 @@ import (
 
 func TestValidateRefusesAnEditorOnTheWholeComputer(t *testing.T) {
 	src := "../../skills/urumi-exam-author/references/starter-pack"
-	raw, err := os.ReadFile(filepath.Join(src, "exam.yaml"))
+	raw, err := os.ReadFile(filepath.Join(src, "urumi.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestValidateRefusesAnEditorOnTheWholeComputer(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "exam.yaml"), []byte(strings.Join(kept, "\n")), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(strings.Join(kept, "\n")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

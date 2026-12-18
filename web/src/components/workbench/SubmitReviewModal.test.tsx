@@ -60,8 +60,8 @@ describe('SubmitReviewModal', () => {
     expect(screen.getByText(/5 of 7 answered or visited/)).toBeInTheDocument();
   });
 
-  it('never shows check results in exam mode', () => {
-    expect(renderLabels('exam')).toEqual([
+  it('never shows check results in strict mode', () => {
+    expect(renderLabels('strict')).toEqual([
       'Visited',
       'Visited',
       'Visited',

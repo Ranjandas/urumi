@@ -50,7 +50,7 @@ func TestUrumiExamAuthorSkillFiles(t *testing.T) {
 	for _, rel := range []string{
 		filepath.Join("references", "schema-cheatsheet.md"),
 		filepath.Join("references", "probes-and-envfrom.md"),
-		filepath.Join("references", "starter-pack", "exam.yaml"),
+		filepath.Join("references", "starter-pack", "urumi.yaml"),
 		filepath.Join("references", "starter-pack", "solutions", "solve-all.sh"),
 	} {
 		if st, err := os.Stat(filepath.Join(skillRoot, rel)); err != nil || st.IsDir() {

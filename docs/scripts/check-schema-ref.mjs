@@ -1,5 +1,5 @@
-// Checks that the exam.yaml reference page lists every field in the
-// exam.v1 JSON schema, and nothing that isn't in it.
+// Checks that the urumi.yaml reference page lists every field in the
+// scenario JSON schema, and nothing that isn't in it.
 //
 // The page marks each table with a comment that names the part of the schema
 // it describes, such as {/* schema: root */} or {/* schema: target */}. The
@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
-const schema = JSON.parse(readFileSync(here('../../pkg/schema/exam.v1.schema.json'), 'utf8'));
+const schema = JSON.parse(readFileSync(here('../../pkg/schema/scenario.v1beta1.schema.json'), 'utf8'));
 const page = readFileSync(here('../src/content/docs/reference/exam-yaml.mdx'), 'utf8');
 
 // Every field path in the schema, grouped by part: "root" or a $defs name.
@@ -63,9 +63,9 @@ for (const [name, fields] of documented) {
 }
 
 if (problems.length) {
-  console.error('reference/exam-yaml.mdx is out of step with pkg/schema/exam.v1.schema.json:');
+  console.error('reference/exam-yaml.mdx is out of step with pkg/schema/scenario.v1beta1.schema.json:');
   for (const p of problems) console.error(`  ${p}`);
   process.exit(1);
 }
 const total = [...expected.values()].reduce((n, s) => n + s.size, 0);
-console.log(`exam.yaml reference covers all ${total} schema fields.`);
+console.log(`urumi.yaml reference covers all ${total} schema fields.`);

@@ -603,6 +603,7 @@ func scanSession(row scannable) (*SessionRecord, error) {
 		&r.DurationSeconds, &r.RemainingSeconds, &r.BreaksUsed, &r.MaxBreaks, &r.BreakRemainingSeconds,
 		&r.TopologyJSON, &r.ErrorMessage, &started, &finished, &createdRaw, &updatedRaw, &r.OwnerPID, &r.OwnerStartTime, &r.PackHash,
 	)
+	r.Mode = NormalizeMode(r.Mode)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

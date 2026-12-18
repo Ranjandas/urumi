@@ -23,7 +23,7 @@ func TestSessionStateMachine(t *testing.T) {
 		PackDir:          "/tmp/smoke",
 		Profile:          "exec",
 		Driver:           "exec",
-		Mode:             "exam",
+		Mode:             "strict",
 		State:            string(StatePreflight),
 		DurationSeconds:  600,
 		RemainingSeconds: 600,
@@ -69,7 +69,7 @@ func TestSessionStateMachine(t *testing.T) {
 		PackDir:     "/tmp/smoke",
 		Profile:     "exec",
 		Driver:      "exec",
-		Mode:        "exam",
+		Mode:        "strict",
 		State:       string(StateActive),
 	}); err != nil {
 		t.Fatal(err)

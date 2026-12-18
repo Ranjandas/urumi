@@ -41,7 +41,7 @@ func TestStoreLifecycleAndWAL(t *testing.T) {
 		PackDir:          "/packs/smoke-local",
 		Profile:          "exec",
 		Driver:           "exec",
-		Mode:             "exam",
+		Mode:             "strict",
 		State:            "active",
 		DurationSeconds:  900,
 		RemainingSeconds: 900,

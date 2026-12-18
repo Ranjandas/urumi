@@ -59,10 +59,10 @@ func TestReaperCleanupRestartWithExecDriverAndHooks(t *testing.T) {
 		t.Fatalf("write post-stop hook: %v", err)
 	}
 
-	examPath := filepath.Join(packDir, "exam.yaml")
+	examPath := filepath.Join(packDir, "urumi.yaml")
 	examBytes, err := os.ReadFile(examPath)
 	if err != nil {
-		t.Fatalf("read exam.yaml: %v", err)
+		t.Fatalf("read urumi.yaml: %v", err)
 	}
 	updatedExam := strings.Replace(
 		string(examBytes),
@@ -71,10 +71,10 @@ func TestReaperCleanupRestartWithExecDriverAndHooks(t *testing.T) {
 		1,
 	)
 	if updatedExam == string(examBytes) {
-		t.Fatal("failed to patch exam.yaml with stop hooks")
+		t.Fatal("failed to patch urumi.yaml with stop hooks")
 	}
 	if err := os.WriteFile(examPath, []byte(updatedExam), 0o644); err != nil {
-		t.Fatalf("write exam.yaml: %v", err)
+		t.Fatalf("write urumi.yaml: %v", err)
 	}
 
 	p, err := pack.Load(packDir)
@@ -120,7 +120,7 @@ func TestReaperCleanupRestartWithExecDriverAndHooks(t *testing.T) {
 			PackDir:      packDir,
 			Profile:      "exec",
 			Driver:       "exec",
-			Mode:         "exam",
+			Mode:         "strict",
 			State:        string(engine.StateActive),
 			TopologyJSON: string(topoBytes),
 		}); err != nil {
@@ -230,7 +230,7 @@ func TestReaperCleanupRestartWithExecDriverAndHooks(t *testing.T) {
 		PackDir:     missingPack,
 		Profile:     "exec",
 		Driver:      "exec",
-		Mode:        "exam",
+		Mode:        "strict",
 		State:       string(engine.StateActive),
 	}); err != nil {
 		t.Fatalf("CreateSession %s: %v", sid4, err)

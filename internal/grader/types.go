@@ -1,8 +1,11 @@
 package grader
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/Ranjandas/urumi/internal/store"
 )
 
 // CheckStatus classifies the execution outcome of a grading check or question.
@@ -149,4 +152,15 @@ func (r *ExamReport) EffectiveErrorCount() int {
 // IsIncomplete reports whether one or more checks could not run due to errors.
 func (r *ExamReport) IsIncomplete() bool {
 	return r != nil && (r.Incomplete || r.EffectiveErrorCount() > 0)
+}
+
+// DecodeReport reads a saved report. A report saved before strict mode had its name says "exam"; it is read as
+// strict, so every reader sees the same mode.
+func DecodeReport(data []byte) (ExamReport, error) {
+	var rep ExamReport
+	if err := json.Unmarshal(data, &rep); err != nil {
+		return ExamReport{}, err
+	}
+	rep.Mode = store.NormalizeMode(rep.Mode)
+	return rep, nil
 }

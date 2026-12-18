@@ -17,7 +17,7 @@ var (
 
 // Contract and schema version constants.
 const (
-	ExamPackSchema       = "urumi.dev/v1"
+	ScenarioSchema       = "urumi.dev/v1beta1"
 	DriverPluginProtocol = "driver.v0"
 	CatalogSchema        = "catalog.v1"
 	ReportSchema         = "report.v1"
@@ -25,7 +25,8 @@ const (
 
 // Schemas lists supported manifest, catalog, and report schemas.
 type Schemas struct {
-	ExamPack string `json:"examPack"`
+	// Scenario is the apiVersion of a scenario manifest (urumi.yaml, kind: Scenario).
+	Scenario string `json:"scenario"`
 	Catalog  string `json:"catalog"`
 	Report   string `json:"report"`
 }
@@ -51,7 +52,7 @@ func Current() Info {
 		Platform:       fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH),
 		PluginProtocol: DriverPluginProtocol,
 		Schemas: Schemas{
-			ExamPack: ExamPackSchema,
+			Scenario: ScenarioSchema,
 			Catalog:  CatalogSchema,
 			Report:   ReportSchema,
 		},

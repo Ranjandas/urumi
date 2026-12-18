@@ -57,10 +57,10 @@ type HostItem struct {
 // maxDetail limits how much of one command is shown.
 const maxDetail = 120
 
-// hostItems lists what the profile does on the person's computer that exam.yaml and the Compose file
+// hostItems lists what the profile does on the person's computer that urumi.yaml and the Compose file
 // name, and whether it runs commands there. What the sandbox lets those commands reach is added by
 // Review.
-func hostItems(packDir string, p *schema.ExamPack, prof schema.ProfileSpec) ([]HostItem, bool) {
+func hostItems(packDir string, p *schema.Scenario, prof schema.ProfileSpec) ([]HostItem, bool) {
 	isHost := func(targetID string) bool {
 		if targetID == "" {
 			return true

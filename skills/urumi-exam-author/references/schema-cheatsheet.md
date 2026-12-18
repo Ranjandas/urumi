@@ -1,10 +1,10 @@
-# Exam Pack Schema Cheat-Sheet (`urumi.dev/v1`)
+# Exam Pack Schema Cheat-Sheet (`urumi.dev/v1beta1`)
 
 Required directory layout:
 
 ```text
 my-exam-pack/
-├── exam.yaml                # Required manifest (apiVersion: urumi.dev/v1, kind: ExamPack)
+├── urumi.yaml                # Required manifest (apiVersion: urumi.dev/v1beta1, kind: Scenario)
 ├── INFRA.md                 # Optional environment brief shown in Environment Drawer
 ├── infra/                   # docker-compose.yaml, Terraform files, or exec scripts
 ├── hooks/                   # Optional lifecycle scripts (pre_start, post_start, pre_stop, post_stop)
@@ -16,15 +16,14 @@ my-exam-pack/
 ## Top-Level Manifest Structure
 
 ```yaml
-apiVersion: urumi.dev/v1
-kind: ExamPack
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
 
 metadata:
   id: my-exam-pack           # kebab-case unique ID
   title: "My Exam Title"
   version: "1.0.0"           # SemVer
-  minAppVersion: "1.0.0"     # The oldest Urumi version the pack works with
-  track: "Terraform"         # Library filter group
+  minAppVersion: "0.1.0"     # The oldest Urumi version the pack works with
   difficulty: intermediate   # foundational | intermediate | advanced
   authors:
     - name: "Author Name"
@@ -40,7 +39,7 @@ settings:
   duration: "45m"            # Go duration string (e.g. 15m, 1h30m)
   passingScore: 70           # Percentage (0-100)
   modes:
-    exam:
+    strict:
       enabled: true
       allowPause: true
       maxBreaks: 1

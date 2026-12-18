@@ -12,8 +12,8 @@ import (
 	"github.com/Ranjandas/urumi/internal/sandbox"
 )
 
-const trustPack = `apiVersion: urumi.dev/v1
-kind: ExamPack
+const trustPack = `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata: {id: trust-pack, title: Trust, version: 1.0.0}
 settings: {duration: 10m, passingScore: 70, modes: {practice: {enabled: true}}}
 domains: [{id: core, title: Core}]
@@ -36,7 +36,7 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"exam.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+	for name, body := range map[string]string{"urumi.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func TestInstallSeveralPacks(t *testing.T) {
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		for name, body := range map[string]string{"exam.yaml": strings.Replace(trustPack, "trust-pack", id, 1), "q1.md": "Q", "run.sh": "#!/bin/sh\n"} {
+		for name, body := range map[string]string{"urumi.yaml": strings.Replace(trustPack, "trust-pack", id, 1), "q1.md": "Q", "run.sh": "#!/bin/sh\n"} {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +155,7 @@ func TestAnUnsandboxedExamIsAskedAboutTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := strings.Replace(trustPack, "      driver: exec\n", "      driver: exec\n      sandbox: off\n", 1)
-	for name, body := range map[string]string{"exam.yaml": manifest, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+	for name, body := range map[string]string{"urumi.yaml": manifest, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +202,7 @@ func TestAnExamDoesNotStartWhereTheSandboxCannotRun(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"exam.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+	for name, body := range map[string]string{"urumi.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}

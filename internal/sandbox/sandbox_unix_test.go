@@ -127,7 +127,7 @@ func newLab(t *testing.T) lab {
 
 	state := t.TempDir()
 	pack := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(pack, "exam.yaml"), []byte("pack-file\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(pack, "urumi.yaml"), []byte("pack-file\n"), 0o644))
 	l.helper = filepath.Join(pack, "helper")
 	copyFile(t, l.helper)
 	l.policy = ForSession(state, pack)
@@ -255,7 +255,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"write and read the workspace", "echo hi > f && cat f", "hi"},
 		{"write the session home", `echo x > "$HOME/.profile" && echo ok`, "ok"},
 		{"HOME is the session home", `echo "$HOME"`, "home"},
-		{"read the pack", "cat " + filepath.Join(l.policy.PackDir, "exam.yaml"), "pack-file"},
+		{"read the pack", "cat " + filepath.Join(l.policy.PackDir, "urumi.yaml"), "pack-file"},
 		{"use mktemp", `f=$(mktemp) && echo x > "$f" && rm "$f" && echo ok`, "ok"},
 		{"use a here-document", "cat <<EOF\nheredoc\nEOF", "heredoc"},
 		{"use git", "git init -q r && cd r && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m x && git log --oneline | wc -l | tr -d ' '", "1"},

@@ -1,5 +1,6 @@
 export interface VersionSchemas {
-  examPack: string;
+  /** The apiVersion of a scenario manifest (urumi.yaml, kind: Scenario). */
+  scenario: string;
   catalog: string;
   report: string;
 }
@@ -47,7 +48,7 @@ export interface DomainInfo {
   title: string;
 }
 
-export interface ExamModeSettings {
+export interface StrictModeSettings {
   enabled: boolean;
   allowPause?: boolean;
   maxBreaks?: number;
@@ -65,7 +66,7 @@ export interface PackSettings {
   duration: string;
   passingScore: number;
   modes?: {
-    exam?: ExamModeSettings;
+    strict?: StrictModeSettings;
     practice?: PracticeModeSettings;
   };
   preflight?: {
@@ -99,7 +100,6 @@ export interface PackSummary {
   title: string;
   version: string;
   minAppVersion?: string;
-  track?: string;
   difficulty?: string;
   authors?: PackAuthor[];
   license?: string;
@@ -144,7 +144,7 @@ export type SessionState =
   | 'orphaned'
   | 'failed';
 
-export type SessionMode = 'exam' | 'practice';
+export type SessionMode = 'strict' | 'practice';
 
 export interface ReportSummary {
   schemaVersion?: string;

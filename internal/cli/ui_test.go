@@ -31,10 +31,10 @@ func TestReportUnfinishedSessionsDoesNotMutate(t *testing.T) {
 	defer st.Close()
 
 	rows := []store.SessionRecord{
-		{ID: "sess-active", PackID: "p1", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateActive)},
-		{ID: "sess-orphan", PackID: "p2", PackVersion: "1.0.0", Profile: "docker", Driver: "docker-compose", Mode: "exam", State: string(engine.StateOrphaned)},
-		{ID: "sess-done", PackID: "p3", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateCompleted)},
-		{ID: "sess-abandoned", PackID: "p4", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "exam", State: string(engine.StateAbandoned)},
+		{ID: "sess-active", PackID: "p1", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "strict", State: string(engine.StateActive)},
+		{ID: "sess-orphan", PackID: "p2", PackVersion: "1.0.0", Profile: "docker", Driver: "docker-compose", Mode: "strict", State: string(engine.StateOrphaned)},
+		{ID: "sess-done", PackID: "p3", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "strict", State: string(engine.StateCompleted)},
+		{ID: "sess-abandoned", PackID: "p4", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "strict", State: string(engine.StateAbandoned)},
 		{ID: "sess-kept", PackID: "p5", PackVersion: "1.0.0", Profile: "exec", Driver: "exec", Mode: "practice", State: string(engine.StateKept)},
 	}
 	for i := range rows {
@@ -186,7 +186,7 @@ func TestRunUIServerTwoStageCtrlC(t *testing.T) {
 		t.Fatalf("server1.Start: %v", err)
 	}
 
-	req, _ := http.NewRequest(http.MethodPost, baseURL1+"/api/sessions", strings.NewReader(`{"packId":"smoke-local","profile":"exec","mode":"exam","trustSource":true}`))
+	req, _ := http.NewRequest(http.MethodPost, baseURL1+"/api/sessions", strings.NewReader(`{"packId":"smoke-local","profile":"exec","mode":"strict","trustSource":true}`))
 	req.Header.Set("Authorization", "Bearer "+srv1.Token())
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
@@ -235,13 +235,12 @@ func TestRunUIServerTwoStageCtrlC(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(packDir2, "INFRA.md"), []byte("# Slow"), 0o644)
 	_ = os.WriteFile(filepath.Join(packDir2, "prompts", "q01.md"), []byte("Q"), 0o644)
-	_ = os.WriteFile(filepath.Join(packDir2, "exam.yaml"), []byte(`apiVersion: urumi.dev/v1
-kind: ExamPack
+	_ = os.WriteFile(filepath.Join(packDir2, "urumi.yaml"), []byte(`apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: slow-pack
   title: Slow Pack
   version: "1.0.0"
-  track: Test
   difficulty: foundational
   authors: [{ name: Urumi }]
   license: MIT
@@ -297,7 +296,7 @@ questions:
 		t.Fatalf("server2.Start: %v", err)
 	}
 
-	req2, _ := http.NewRequest(http.MethodPost, baseURL2+"/api/sessions", strings.NewReader(`{"packId":"slow-pack","profile":"blocking","mode":"exam","trustSource":true}`))
+	req2, _ := http.NewRequest(http.MethodPost, baseURL2+"/api/sessions", strings.NewReader(`{"packId":"slow-pack","profile":"blocking","mode":"strict","trustSource":true}`))
 	req2.Header.Set("Authorization", "Bearer "+srv2.Token())
 	req2.Header.Set("Content-Type", "application/json")
 	resp2, err := http.DefaultClient.Do(req2)

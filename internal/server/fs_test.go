@@ -21,8 +21,8 @@ import (
 func createFSTestPack(t *testing.T, rootJail string) string {
 	t.Helper()
 	packDir := t.TempDir()
-	manifest := fmt.Sprintf(`apiVersion: urumi.dev/v1
-kind: ExamPack
+	manifest := fmt.Sprintf(`apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: fs-test-pack
   title: "TargetFS Test Pack"
@@ -75,8 +75,8 @@ questions:
 	if err := os.WriteFile(filepath.Join(packDir, "q1.md"), []byte("Edit files cleanly.\n"), 0o644); err != nil {
 		t.Fatalf("write q1.md: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(manifest), 0o644); err != nil {
-		t.Fatalf("write exam.yaml: %v", err)
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatalf("write urumi.yaml: %v", err)
 	}
 	return packDir
 }

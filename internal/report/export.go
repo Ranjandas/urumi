@@ -211,7 +211,7 @@ func ExportPDF(rep *grader.ExamReport) ([]byte, error) {
 	pdfHeroInk.text(pdf)
 	pdf.SetFont("Helvetica", "", 8)
 	metaRight := sanitizePDFText(fmt.Sprintf("%s | %s mode | %s",
-		rep.SchemaVersion, nonEmpty(rep.Mode, "exam"), rep.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC")))
+		rep.SchemaVersion, nonEmpty(rep.Mode, "strict"), rep.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC")))
 	pdf.SetXY(heroX+40, heroY+5.5)
 	pdf.CellFormat(heroW-46, 5, metaRight, "", 0, "R", false, 0, "")
 

@@ -147,7 +147,7 @@ func parseOptions(cfg map[string]any) (options, error) {
 				if !path.IsAbs(to) || path.Clean(to) == "/" {
 					return opts, fmt.Errorf("config.copy: %q must be a full path on the machine", to)
 				}
-				// The pack's own folder holds exam.yaml and the solutions, so it can't be copied as a whole.
+				// The pack's own folder holds urumi.yaml and the solutions, so it can't be copied as a whole.
 				if !filepath.IsLocal(from) || filepath.Clean(from) == "." {
 					return opts, fmt.Errorf("config.copy: %q must be a folder inside the pack, not %q", to, from)
 				}

@@ -60,7 +60,7 @@ export function SubmitReviewModal({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={mode === 'exam' ? 'Review & submit exam' : 'Finish practice session'}
+      title={mode === 'strict' ? 'Review & submit exam' : 'Finish practice session'}
       description={`${touchedCount} of ${questions.length} answered or visited • ${flaggedCount} flagged for review`}
       maxWidthClass="max-w-xl"
     >

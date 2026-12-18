@@ -1,11 +1,11 @@
 # Run by CI with a real OpenTofu: the Go tests only use a stand-in program.
-apiVersion: urumi.dev/v1
-kind: ExamPack
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: tofu-ssh
   title: "OpenTofu and SSH test"
   version: "1.0.0"
-  minAppVersion: "1.0.0"
+  minAppVersion: "0.1.0"
   difficulty: foundational
   summary: "Builds a machine with OpenTofu and grades it over SSH and SFTP."
 settings:

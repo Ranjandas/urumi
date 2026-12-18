@@ -275,7 +275,7 @@ func newPackAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&commit, "commit", "", "Install exactly this commit (full ID)")
 	cmd.Flags().BoolVar(&all, "all", false, "Add every exam in the source's subfolders")
 	cmd.Flags().BoolVar(&replace, "replace", false, "Replace a pack with the same ID from another source")
-	cmd.Flags().StringVar(&subpath, "subpath", "", "Subdirectory containing exam.yaml inside repository")
+	cmd.Flags().StringVar(&subpath, "subpath", "", "Subdirectory containing urumi.yaml inside repository")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
 	return cmd
 }

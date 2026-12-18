@@ -32,7 +32,7 @@ func TestWarnOutsidePaths(t *testing.T) {
 			t.Skip("needs symbolic links")
 		}
 	}
-	p := &schema.ExamPack{}
+	p := &schema.Scenario{}
 	p.Infrastructure.Profiles = map[string]schema.ProfileSpec{"d": {
 		Driver: "docker-compose",
 		Config: map[string]any{"file": "infra/compose.yaml", "extra": []any{"../shared"}, "version": "1..2"},

@@ -46,7 +46,7 @@ func TestResolvePicture(t *testing.T) {
 }
 
 // picturePack is a pack whose question shows some pictures, with others in the pack that no text shows.
-func picturePack(t *testing.T) (string, *schema.ExamPack) {
+func picturePack(t *testing.T) (string, *schema.Scenario) {
 	t.Helper()
 	dir := t.TempDir()
 	write := func(name, content string) {
@@ -72,7 +72,7 @@ func picturePack(t *testing.T) (string, *schema.ExamPack) {
 	if err := os.Symlink(outside, filepath.Join(dir, "prompts", "out.png")); err != nil {
 		t.Fatal(err)
 	}
-	p := &schema.ExamPack{}
+	p := &schema.Scenario{}
 	p.Infrastructure.Profiles = map[string]schema.ProfileSpec{"local": {TopologyFile: "INFRA.md"}}
 	p.Questions = []schema.Question{{ID: "q1", PromptFile: "prompts/q1.md", Hints: []string{"See ![hint](images/map.svg)"}}}
 	return dir, p
@@ -88,7 +88,7 @@ func TestReadPictureServesOnlyNamedPicturesInThePack(t *testing.T) {
 	if _, ctype, err := ReadPicture(dir, p, "images/map.svg"); err != nil || ctype != "image/svg+xml" {
 		t.Fatalf("Lab Brief picture: %q %v", ctype, err)
 	}
-	for _, name := range []string{"images/unnamed.png", "solutions/key.png", "exam.yaml", "../secret.png"} {
+	for _, name := range []string{"images/unnamed.png", "solutions/key.png", "urumi.yaml", "../secret.png"} {
 		if _, _, err := ReadPicture(dir, p, name); !errors.Is(err, ErrPictureNotNamed) {
 			t.Errorf("ReadPicture(%q) = %v, want ErrPictureNotNamed", name, err)
 		}

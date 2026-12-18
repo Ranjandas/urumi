@@ -25,7 +25,7 @@ func TestSessionTimerPauseAutoResumeAndExpire(t *testing.T) {
 		PackDir:          "/tmp/smoke",
 		Profile:          "exec",
 		Driver:           "exec",
-		Mode:             "exam",
+		Mode:             "strict",
 		State:            string(StateActive),
 		DurationSeconds:  4,
 		RemainingSeconds: 4,
@@ -90,7 +90,7 @@ func TestSessionTimerCreditsFocusedQuestion(t *testing.T) {
 	}
 	defer st.Close()
 	if err := st.CreateSession(ctx, &store.SessionRecord{
-		ID: "s", PackID: "p", Mode: "exam", State: string(StateActive),
+		ID: "s", PackID: "p", Mode: "strict", State: string(StateActive),
 		DurationSeconds: 8, RemainingSeconds: 8, MaxBreaks: 1,
 	}); err != nil {
 		t.Fatal(err)

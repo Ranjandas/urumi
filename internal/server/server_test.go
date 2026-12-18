@@ -308,7 +308,7 @@ func TestSessionLifecycleAnswersAndSSE(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve smoke-local: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(smokeDir, "exam.yaml")); err != nil {
+	if _, err := os.Stat(filepath.Join(smokeDir, "urumi.yaml")); err != nil {
 		t.Fatalf("smoke-local not found: %v", err)
 	}
 
@@ -339,7 +339,7 @@ func TestSessionLifecycleAnswersAndSSE(t *testing.T) {
 	status, raw := doAuthJSON(http.MethodPost, baseURL+"/api/sessions", map[string]any{
 		"packId":  "smoke-local",
 		"profile": "exec",
-		"mode":    "exam",
+		"mode":    "strict",
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("expected 201 create session, got %d: %s", status, string(raw))
@@ -628,13 +628,12 @@ func TestSubmitSessionPersistsScrubbedReport(t *testing.T) {
 	secretVal := "vault-root-top-secret-42"
 	t.Setenv("URUMI_SUBMIT_TEST_SECRET", secretVal)
 
-	examYAML := `apiVersion: urumi.dev/v1
-kind: ExamPack
+	examYAML := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: scrub-pack
   title: Scrub Test Pack
   version: 0.1.0
-  track: Smoke
   difficulty: beginner
   authors:
     - name: Urumi
@@ -644,7 +643,7 @@ settings:
   duration: 10m
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
     practice:
       enabled: true
@@ -698,7 +697,7 @@ questions:
             stdout:
               eq: "token=vault-root-top-secret-42"
 `
-	if err := os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -728,7 +727,7 @@ questions:
 	status, raw := post("/api/sessions", map[string]any{
 		"packId":  "scrub-pack",
 		"profile": "exec",
-		"mode":    "exam",
+		"mode":    "strict",
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("create session status=%d body=%s", status, string(raw))
@@ -782,13 +781,12 @@ func TestPracticeLiveCheckEndpoint(t *testing.T) {
 	secretVal := "practice-live-secret-9876"
 	t.Setenv("URUMI_PRACTICE_CHECK_SECRET", secretVal)
 
-	examYAML := `apiVersion: urumi.dev/v1
-kind: ExamPack
+	examYAML := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: practice-check-pack
   title: Practice Check Pack
   version: 0.1.0
-  track: Smoke
   difficulty: beginner
   authors:
     - name: Urumi
@@ -798,7 +796,7 @@ settings:
   duration: 10m
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
     practice:
       enabled: true
@@ -853,7 +851,7 @@ questions:
             stdout:
               eq: "solved-ok"
 `
-	if err := os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -883,7 +881,7 @@ questions:
 	status, raw := post("/api/sessions", map[string]any{
 		"packId":  "practice-check-pack",
 		"profile": "exec",
-		"mode":    "exam",
+		"mode":    "strict",
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("create exam session: %d %s", status, string(raw))
@@ -967,7 +965,7 @@ func TestGetSessionReportEndpoint(t *testing.T) {
 	status, raw := doReq(http.MethodPost, "/api/sessions", map[string]any{
 		"packId":  "smoke-local",
 		"profile": "exec",
-		"mode":    "exam",
+		"mode":    "strict",
 	})
 	if status != http.StatusCreated {
 		t.Fatalf("create session failed: %d %s", status, string(raw))
@@ -1090,14 +1088,13 @@ func TestServerCatalogSyncInstallAndMinAppVersion(t *testing.T) {
 		_ = os.MkdirAll(filepath.Join(item.dir, "prompts"), 0o755)
 		_ = os.WriteFile(filepath.Join(item.dir, "prompts", "q01.md"), []byte("Hi"), 0o644)
 		_ = os.WriteFile(filepath.Join(item.dir, "INFRA.md"), []byte("Host"), 0o644)
-		yml := `apiVersion: urumi.dev/v1
-kind: ExamPack
+		yml := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: ` + item.id + `
   title: "` + item.id + `"
   version: "1.0.0"
   minAppVersion: "` + item.minVer + `"
-  track: Test
   difficulty: foundational
   authors: [{ name: Urumi }]
   license: MIT
@@ -1128,7 +1125,7 @@ questions:
     options: [{ id: a, text: A }, { id: b, text: B }]
     answer: { correct: ["a"] }
 `
-		_ = os.WriteFile(filepath.Join(item.dir, "exam.yaml"), []byte(yml), 0o644)
+		_ = os.WriteFile(filepath.Join(item.dir, "urumi.yaml"), []byte(yml), 0o644)
 	}
 
 	// Serve catalog.v1 index JSON over local HTTP.
@@ -1204,8 +1201,8 @@ func TestSessionTopologyPreservesTargetOrderDefaultAndTerminalFlag(t *testing.T)
 	_ = os.WriteFile(filepath.Join(packDir, "infra", "up.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "infra", "down.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 
-	yml := `apiVersion: urumi.dev/v1
-kind: ExamPack
+	yml := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: ordered-targets-pack
   title: "Ordered Targets Pack"
@@ -1253,7 +1250,7 @@ questions:
     options: [{ id: a, text: A }, { id: b, text: B }]
     answer: { correct: ["a"] }
 `
-	_ = os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(yml), 0o644)
+	_ = os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(yml), 0o644)
 
 	srv, baseURL, _ := newTestServer(t, []string{tmp})
 	body, _ := json.Marshal(map[string]any{
@@ -1394,10 +1391,10 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(packDir, "hooks", "post-stop.sh"), []byte("#!/usr/bin/env sh\nprintf 'post:%s\\n' \"$URUMI_SESSION_ID\" >> \""+hookMarker+"\"\n"), 0o755); err != nil {
 		t.Fatalf("write post-stop hook: %v", err)
 	}
-	examPath := filepath.Join(packDir, "exam.yaml")
+	examPath := filepath.Join(packDir, "urumi.yaml")
 	rawExam, err := os.ReadFile(examPath)
 	if err != nil {
-		t.Fatalf("read exam.yaml: %v", err)
+		t.Fatalf("read urumi.yaml: %v", err)
 	}
 	patchedExam := strings.Replace(
 		string(rawExam),
@@ -1412,10 +1409,10 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 		1,
 	)
 	if n := strings.Count(patchedExam, "Pre stop marker"); n != 2 {
-		t.Fatalf("patched %d of smoke-local's 2 profiles; update this test's patches to match exam.yaml", n)
+		t.Fatalf("patched %d of smoke-local's 2 profiles; update this test's patches to match urumi.yaml", n)
 	}
 	if err := os.WriteFile(examPath, []byte(patchedExam), 0o644); err != nil {
-		t.Fatalf("patch exam.yaml: %v", err)
+		t.Fatalf("patch urumi.yaml: %v", err)
 	}
 
 	st, err := store.Open(filepath.Join(tmp, "urumi.db"))
@@ -1454,7 +1451,7 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 	// Provision two sessions via srv1 (before restart).
 	srv1, baseURL1, cancel1 := startSrv()
 	createSession := func() string {
-		req, _ := http.NewRequest(http.MethodPost, baseURL1+"/api/sessions", strings.NewReader(`{"packId":"smoke-local","profile":"exec","mode":"exam","trustSource":true}`))
+		req, _ := http.NewRequest(http.MethodPost, baseURL1+"/api/sessions", strings.NewReader(`{"packId":"smoke-local","profile":"exec","mode":"strict","trustSource":true}`))
 		req.Header.Set("Authorization", "Bearer "+srv1.Token())
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
@@ -1497,7 +1494,7 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 		PackDir:      packDir,
 		Profile:      "docker",
 		Driver:       "docker-compose",
-		Mode:         "exam",
+		Mode:         "strict",
 		State:        string(engine.StateActive),
 		TopologyJSON: `{"targets":[{"id":"workstation","host":"workstation"}],"outputs":{"workdir":"` + filepath.ToSlash(filepath.Join(tmp, "compose-ws")) + `"}}`,
 	}); err != nil {
@@ -1874,8 +1871,8 @@ func TestSessionTopologySanitizationAndTeardownCleanup(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(packDir, "prompts"), 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "prompts", "q1.md"), []byte("Host: ${{ .outputs.public_ip }}"), 0o644)
 	_ = os.WriteFile(filepath.Join(packDir, "INFRA.md"), []byte("IP: ${{ .outputs.public_ip }}"), 0o644)
-	_ = os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(`apiVersion: urumi.dev/v1
-kind: ExamPack
+	_ = os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(`apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: sanitize-pack
   title: Sanitize Pack

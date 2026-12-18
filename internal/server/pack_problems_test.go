@@ -127,3 +127,34 @@ func TestListPacksHasEmptyProblems(t *testing.T) {
 		t.Fatalf(`problems = %s, want []`, raw["problems"])
 	}
 }
+
+// --pack-dir finds scenarios inside a pack two levels down, and reports a folder that still has the old exam.yaml.
+func TestPackDirFindsNestedScenariosAndOldFolders(t *testing.T) {
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "bundle")
+	if err := os.MkdirAll(bundle, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bundle, pack.ManifestFileName), []byte("apiVersion: urumi.dev/v1beta1\nkind: Pack\nmetadata:\n  id: bundle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(bundle, "scenarios", "smoke-local"), os.DirFS(filepath.Join("..", "..", "packs", "smoke-local"))); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(dir, "old")
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, pack.LegacyManifestFileName), []byte("kind: ExamPack\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, baseURL, _ := newTestServer(t, []string{dir})
+	got := getPacks(t, baseURL, srv.Token())
+	if len(got.Packs) != 1 || got.Packs[0].ID != "smoke-local" {
+		t.Fatalf("packs = %+v, want smoke-local from inside the pack", got.Packs)
+	}
+	if len(got.Problems) != 1 || got.Problems[0].Path != old || !strings.Contains(got.Problems[0].Reason, "Rename it to urumi.yaml") {
+		t.Fatalf("problems = %+v, want the old folder with the rename message", got.Problems)
+	}
+}

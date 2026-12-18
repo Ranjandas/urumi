@@ -20,7 +20,7 @@ type ExamOptions struct {
 	PackDir   string
 	PackHash  string
 	Mode      string
-	Pack      *schema.ExamPack
+	Pack      *schema.Scenario
 	Answers   map[string]store.AnswerRecord
 	Runtime   engine.RuntimeContext
 	Driver    driver.Driver

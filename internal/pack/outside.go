@@ -16,7 +16,7 @@ var parentPath = regexp.MustCompile(`(?:^|[\s"'=:,\[(])((?:\./)*\.\.(?:/[^\s"',:
 
 // warnOutsidePaths warns about links and paths that leave the pack folder. A pack may use them, but
 // someone who inspects it should know, and it may not work on another computer.
-func warnOutsidePaths(packDir string, p *schema.ExamPack, warnings *[]Issue) {
+func warnOutsidePaths(packDir string, p *schema.Scenario, warnings *[]Issue) {
 	root := packDir
 	if resolved, err := filepath.EvalSymlinks(packDir); err == nil {
 		root = resolved

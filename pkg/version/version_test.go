@@ -3,6 +3,7 @@ package version
 import (
 	"encoding/json"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -14,8 +15,8 @@ func TestCurrentAndJSON(t *testing.T) {
 	if info.GoVersion != runtime.Version() {
 		t.Fatalf("expected GoVersion %q, got %q", runtime.Version(), info.GoVersion)
 	}
-	if info.Schemas.ExamPack != ExamPackSchema {
-		t.Fatalf("unexpected examPack schema: %q", info.Schemas.ExamPack)
+	if info.Schemas.Scenario != ScenarioSchema {
+		t.Fatalf("unexpected scenario schema: %q", info.Schemas.Scenario)
 	}
 	if info.PluginProtocol != DriverPluginProtocol {
 		t.Fatalf("unexpected pluginProtocol: %q", info.PluginProtocol)
@@ -24,6 +25,9 @@ func TestCurrentAndJSON(t *testing.T) {
 	raw, err := json.Marshal(info)
 	if err != nil {
 		t.Fatalf("json.Marshal failed: %v", err)
+	}
+	if !strings.Contains(string(raw), `"scenario":"urumi.dev/v1beta1"`) {
+		t.Fatalf("schemas JSON = %s, want a scenario key", raw)
 	}
 	var decoded Info
 	if err := json.Unmarshal(raw, &decoded); err != nil {

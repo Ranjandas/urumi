@@ -25,13 +25,13 @@ func writePackFixture(t *testing.T, manifest string, files map[string]string) st
 	return dir
 }
 
-const validManifest = `apiVersion: urumi.dev/v1
-kind: ExamPack
+const validManifest = `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: demo-exam
   title: Demo Exam
   version: 1.0.0
-  minAppVersion: 0.4.0
+  minAppVersion: 0.0.9
 settings:
   duration: 60m
   passingScore: 70
@@ -163,7 +163,7 @@ func TestValidateErrors(t *testing.T) {
 	})
 
 	t.Run("bad schema field rejected", func(t *testing.T) {
-		bad := strings.ReplaceAll(validManifest, "apiVersion: urumi.dev/v1", "apiVersion: urumi.dev/v99")
+		bad := strings.ReplaceAll(validManifest, "apiVersion: urumi.dev/v1beta1", "apiVersion: urumi.dev/v99")
 		dir := writePackFixture(t, bad, map[string]string{})
 		rep, err := Validate(dir)
 		if err != nil {
@@ -192,8 +192,8 @@ func TestValidateErrors(t *testing.T) {
 	})
 
 	t.Run("http-proxy-only profile allowed without terminal", func(t *testing.T) {
-		proxyManifest := `apiVersion: urumi.dev/v1
-kind: ExamPack
+		proxyManifest := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: proxy-only
   title: Proxy Only
@@ -372,7 +372,7 @@ domains:`,
 		}
 	})
 
-	t.Run("warnings for allowlist without PATH and minAppVersion below 1.0.0", func(t *testing.T) {
+	t.Run("warnings for allowlist without PATH and minAppVersion below 0.1.0", func(t *testing.T) {
 		m := strings.ReplaceAll(
 			validManifest,
 			"      driver: exec",
@@ -391,8 +391,8 @@ domains:`,
 		}
 	})
 
-	t.Run("no warnings when PATH is allowed or set and minAppVersion is 1.0.0", func(t *testing.T) {
-		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.4.0", "minAppVersion: 1.0.0")
+	t.Run("no warnings when PATH is allowed or set and minAppVersion is 0.1.0", func(t *testing.T) {
+		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.0.9", "minAppVersion: 0.1.0")
 		m = strings.ReplaceAll(
 			m,
 			"      driver: exec",
@@ -420,8 +420,8 @@ func TestValidateProcesses(t *testing.T) {
 		"questions/q2.md": "ok",
 	}
 
-	t.Run("valid processes register implicit port output and require 1.0.0", func(t *testing.T) {
-		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.4.0", "minAppVersion: 1.0.0")
+	t.Run("valid processes register implicit port output and require 0.1.0", func(t *testing.T) {
+		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.0.9", "minAppVersion: 0.1.0")
 		m = strings.ReplaceAll(m, `outputs: ["bucket_name"]`, `outputs: []`)
 		m = strings.ReplaceAll(
 			m,
@@ -461,7 +461,7 @@ func TestValidateProcesses(t *testing.T) {
 			t.Fatalf("expected valid processes pack, got issues: %+v", rep.Issues)
 		}
 		if len(rep.Warnings) != 0 {
-			t.Fatalf("expected 0 warnings with minAppVersion 1.0.0, got %+v", rep.Warnings)
+			t.Fatalf("expected 0 warnings with minAppVersion 0.1.0, got %+v", rep.Warnings)
 		}
 	})
 
@@ -521,7 +521,7 @@ func TestValidateProcesses(t *testing.T) {
 			}
 		}
 		if len(rep.Warnings) == 0 {
-			t.Fatal("expected minAppVersion warning when using processes with 0.4.0")
+			t.Fatal("expected minAppVersion warning when using processes with 0.0.9")
 		}
 	})
 }
@@ -536,7 +536,7 @@ func TestValidateRejectsUnsafeMetadataURLs(t *testing.T) {
 
 	for _, scheme := range []string{"javascript:alert(1)", "file:///etc/passwd", "vscode://file/tmp/x", "data:text/html,hi"} {
 		refYAML := validManifest + "\n"
-		refYAML = strings.Replace(refYAML, "  minAppVersion: 0.4.0\n", "  minAppVersion: 0.4.0\n  references:\n    - title: Bad\n      url: \""+scheme+"\"\n", 1)
+		refYAML = strings.Replace(refYAML, "  minAppVersion: 0.0.9\n", "  minAppVersion: 0.0.9\n  references:\n    - title: Bad\n      url: \""+scheme+"\"\n", 1)
 		rep, err := Validate(writePackFixture(t, refYAML, files))
 		if err != nil {
 			t.Fatalf("Validate error for ref %q: %v", scheme, err)
@@ -545,7 +545,7 @@ func TestValidateRejectsUnsafeMetadataURLs(t *testing.T) {
 			t.Fatalf("expected unsafe reference URL %q to fail validation", scheme)
 		}
 
-		authYAML := strings.Replace(validManifest, "  minAppVersion: 0.4.0\n", "  minAppVersion: 0.4.0\n  authors:\n    - name: Alice\n      url: \""+scheme+"\"\n", 1)
+		authYAML := strings.Replace(validManifest, "  minAppVersion: 0.0.9\n", "  minAppVersion: 0.0.9\n  authors:\n    - name: Alice\n      url: \""+scheme+"\"\n", 1)
 		rep2, err := Validate(writePackFixture(t, authYAML, files))
 		if err != nil {
 			t.Fatalf("Validate error for author %q: %v", scheme, err)
@@ -555,7 +555,7 @@ func TestValidateRejectsUnsafeMetadataURLs(t *testing.T) {
 		}
 	}
 
-	goodYAML := strings.Replace(validManifest, "  minAppVersion: 0.4.0\n", "  minAppVersion: 0.4.0\n  authors:\n    - name: Alice\n      url: \"http://example.com\"\n  references:\n    - title: Docs\n      url: \"https://example.com/docs\"\n", 1)
+	goodYAML := strings.Replace(validManifest, "  minAppVersion: 0.0.9\n", "  minAppVersion: 0.0.9\n  authors:\n    - name: Alice\n      url: \"http://example.com\"\n  references:\n    - title: Docs\n      url: \"https://example.com/docs\"\n", 1)
 	rep, err := Validate(writePackFixture(t, goodYAML, files))
 	if err != nil || !rep.Valid {
 		t.Fatalf("expected http/https metadata URLs to pass validation, rep=%+v err=%v", rep, err)

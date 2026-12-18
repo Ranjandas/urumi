@@ -470,7 +470,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	return report, nil
 }
 
-func selectProfile(p *schema.ExamPack, requested string) (string, schema.ProfileSpec, error) {
+func selectProfile(p *schema.Scenario, requested string) (string, schema.ProfileSpec, error) {
 	if p == nil || len(p.Infrastructure.Profiles) == 0 {
 		return "", schema.ProfileSpec{}, errors.New("exam pack defines no infrastructure profiles")
 	}
@@ -546,7 +546,7 @@ func hasAllLabQuestionsPassing(rep *grader.ExamReport) bool {
 	return labCount > 0
 }
 
-func buildCanonicalAnswers(p *schema.ExamPack) map[string]store.AnswerRecord {
+func buildCanonicalAnswers(p *schema.Scenario) map[string]store.AnswerRecord {
 	out := make(map[string]store.AnswerRecord)
 	if p == nil {
 		return out

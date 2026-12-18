@@ -85,8 +85,8 @@ func TestReviewForBundledPacks(t *testing.T) {
 // TestReviewOfSandboxSettings checks the state, the asks and the area grants for each setting a profile
 // can have.
 func TestReviewOfSandboxSettings(t *testing.T) {
-	exam := func(spec *schema.SandboxSpec) *schema.ExamPack {
-		return &schema.ExamPack{Infrastructure: schema.Infrastructure{
+	exam := func(spec *schema.SandboxSpec) *schema.Scenario {
+		return &schema.Scenario{Infrastructure: schema.Infrastructure{
 			DefaultProfile: "local",
 			Profiles: map[string]schema.ProfileSpec{"local": {
 				Driver:  "exec",

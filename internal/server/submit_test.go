@@ -25,8 +25,8 @@ func slowPackDir(t *testing.T, checkSeconds string) (packs, log string) {
 	packs = t.TempDir()
 	log = filepath.Join(packs, "events.log")
 	files := map[string]string{
-		"exam.yaml": `apiVersion: urumi.dev/v1
-kind: ExamPack
+		"urumi.yaml": `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: slow
   title: Slow check
@@ -88,7 +88,7 @@ questions:
 
 func startSlowSession(t *testing.T, srv *Server, baseURL string) string {
 	t.Helper()
-	status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"exam"}`)
+	status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"strict"}`)
 	if status != http.StatusCreated {
 		t.Fatalf("create session = %d %s", status, raw)
 	}
@@ -250,7 +250,7 @@ func TestFailedBuildTearsDownOnce(t *testing.T) {
 				}
 			}
 			if tc.targets != "" {
-				yamlPath := filepath.Join(dir, "exam.yaml")
+				yamlPath := filepath.Join(dir, "urumi.yaml")
 				rawYAML, err := os.ReadFile(yamlPath)
 				if err != nil {
 					t.Fatal(err)
@@ -272,7 +272,7 @@ func TestFailedBuildTearsDownOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			srv, baseURL, _ := newTestServer(t, []string{packs})
-			if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"exam"}`); status != http.StatusUnprocessableEntity {
+			if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"strict"}`); status != http.StatusUnprocessableEntity {
 				t.Fatalf("create session = %d %s, want 422", status, raw)
 			}
 			sessions, err := srv.store.ListSessions(t.Context())
@@ -295,7 +295,7 @@ func TestCancelDuringBuildTearsDownOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv, baseURL, _ := newTestServer(t, []string{packs})
-	status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"exam","async":true}`)
+	status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions", `{"packId":"slow","mode":"strict","async":true}`)
 	if status != http.StatusAccepted {
 		t.Fatalf("create session = %d %s", status, raw)
 	}

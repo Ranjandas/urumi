@@ -13,8 +13,8 @@ import (
 
 func TestPackValidateCLI(t *testing.T) {
 	dir := t.TempDir()
-	manifest := `apiVersion: urumi.dev/v1
-kind: ExamPack
+	manifest := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: cli-pack
   title: CLI Pack
@@ -52,7 +52,7 @@ questions:
     answer:
       correct: ["a"]
 `
-	if err := os.WriteFile(filepath.Join(dir, "exam.yaml"), []byte(manifest), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "q1.md"), []byte("Question"), 0o600); err != nil {
@@ -95,8 +95,8 @@ func TestPackAndCatalogCLIWorkflow(t *testing.T) {
 	packDir := filepath.Join(tmp, "my-cli-pack")
 	_ = os.MkdirAll(packDir, 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "q1.md"), []byte("Question"), 0o600)
-	_ = os.WriteFile(filepath.Join(packDir, "exam.yaml"), []byte(`apiVersion: urumi.dev/v1
-kind: ExamPack
+	_ = os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(`apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: my-cli-pack
   title: My CLI Pack

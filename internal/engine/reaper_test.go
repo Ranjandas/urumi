@@ -80,7 +80,7 @@ func TestReaperDiscoverAndCleanup(t *testing.T) {
 		PackDir:          tmp,
 		Profile:          "default",
 		Driver:           "stubdrv",
-		Mode:             "exam",
+		Mode:             "strict",
 		State:            string(StateActive),
 		DurationSeconds:  600,
 		RemainingSeconds: 500,
@@ -96,7 +96,7 @@ func TestReaperDiscoverAndCleanup(t *testing.T) {
 		PackDir:     tmp,
 		Profile:     "default",
 		Driver:      "stubdrv",
-		Mode:        "exam",
+		Mode:        "strict",
 		State:       string(StateCompleted),
 	}); err != nil {
 		t.Fatalf("create sess-done: %v", err)
@@ -160,7 +160,7 @@ func TestReaperDiscoverAndCleanup(t *testing.T) {
 		PackDir:     tmp,
 		Profile:     "default",
 		Driver:      "stubdrv",
-		Mode:        "exam",
+		Mode:        "strict",
 		State:       string(StatePaused),
 	}); err != nil {
 		t.Fatalf("create sess-fail: %v", err)
@@ -186,7 +186,7 @@ func TestReaperNeverRemovesUnverifiedResources(t *testing.T) {
 	ctx := context.Background()
 	if err := st.CreateSession(ctx, &store.SessionRecord{
 		ID: "sess-ours", PackID: "p1", PackVersion: "1.0.0", PackDir: tmp, Profile: "default",
-		Driver: "stubdrv", Mode: "exam", State: string(StateCompleted),
+		Driver: "stubdrv", Mode: "strict", State: string(StateCompleted),
 	}); err != nil {
 		t.Fatal(err)
 	}

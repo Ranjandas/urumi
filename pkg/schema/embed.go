@@ -2,10 +2,11 @@ package schema
 
 import _ "embed"
 
-// ExamV1SchemaJSON contains the embedded JSON Schema (Draft 2020-12) for urumi.dev/v1.
+// ScenarioV1beta1SchemaJSON contains the embedded JSON Schema (Draft 2020-12) for a scenario manifest
+// (urumi.dev/v1beta1, kind: Scenario).
 //
-//go:embed exam.v1.schema.json
-var ExamV1SchemaJSON []byte
+//go:embed scenario.v1beta1.schema.json
+var ScenarioV1beta1SchemaJSON []byte
 
 // CatalogV1SchemaJSON contains the embedded JSON Schema (Draft 2020-12) for catalog.v1.
 //

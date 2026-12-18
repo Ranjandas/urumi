@@ -15,7 +15,7 @@ func TestParseInlineMarkdown(t *testing.T) {
 		"*one* and _two_":              {{text: "one", italic: true}, plain(" and "), {text: "two", italic: true}},
 		"[docs](https://example.com)!": {plain("docs"), plain("!")},
 		"snake_case_name, 2 * 3 * 4":   {plain("snake_case_name, 2 * 3 * 4")},
-		"`exam.yaml`, `solutions/`":    {code("exam.yaml"), plain(", "), code("solutions/")},
+		"`urumi.yaml`, `solutions/`":   {code("urumi.yaml"), plain(", "), code("solutions/")},
 		"unclosed `tick and **star":    {plain("unclosed `tick and **star")},
 	} {
 		if got := parseInlineMarkdown(in); !reflect.DeepEqual(got, want) {

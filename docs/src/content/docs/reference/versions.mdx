@@ -9,8 +9,8 @@ This page is for anyone who needs to know which versions work together.
 
 | Part | Version | What it means |
 | --- | --- | --- |
-| Urumi | `1.0.0` | The program. It follows [semantic versioning](https://semver.org/): a change to the first number can break things. |
-| Exam packs | `urumi.dev/v1` | The format of `exam.yaml`, in `apiVersion`. |
+| Urumi | `0.1.0` | The program. It follows [semantic versioning](https://semver.org/). Before 1.0, a change to the second number can break things, and its release notes say how to move on. |
+| Scenarios | `urumi.dev/v1beta1` | The format of a scenario's `urumi.yaml`, in `apiVersion`. It becomes `urumi.dev/v1` at 1.0. |
 | Catalogs | `catalog.v1` | The format of a catalog file, in `schemaVersion`. |
 | Score reports | `report.v1` | The format of an exported JSON report. |
 | Driver plugins | `driver.v0` | How Urumi talks to a plugin driver. |
@@ -27,7 +27,11 @@ brew upgrade urumi
 
 `urumi pack validate` checks whether a pack uses features that are newer than its `metadata.minAppVersion`, and warns if it is missing or too low.
 
-Everything in the `urumi.dev/v1` format works from `1.0.0`. Later versions list here what they add.
+Everything in the `urumi.dev/v1beta1` format works from `0.1.0`. Later versions list here what they add.
+
+## Previews before 1.0
+
+Versions before 1.0 are previews. The format may change in a new minor version, such as 0.2, but never in a patch. Each change comes with a note in the release notes, and `urumi pack validate` says what to rename. Folders that still have the old `exam.yaml` are listed with how to move them to `urumi.yaml`.
 
 ## Check your version
 
@@ -36,14 +40,14 @@ urumi version
 ```
 
 ```text
-Urumi:         v1.0.0
+Urumi:            v0.1.0
 Commit:           6e64e88
 Built:            2026-12-16T04:19:49Z
 Go:               go1.26.0
 Platform:         linux/amd64
 Plugin Protocol:  driver.v0
-Schemas:          exam=urumi.dev/v1, catalog=catalog.v1, report=report.v1
-Drivers:          docker-compose v1.0.0 (builtin), exec v1.0.0 (builtin), terraform v1.0.0 (builtin)
+Schemas:          scenario=urumi.dev/v1beta1, catalog=catalog.v1, report=report.v1
+Drivers:          docker-compose v0.1.0 (builtin), exec v0.1.0 (builtin), terraform v0.1.0 (builtin)
 ```
 
 In the app, select the version number at the top of the library or the workbench to open **About Urumi**, which shows the same details.

@@ -236,7 +236,7 @@ func (t sessionTopology) TargetByID(id string) (driver.TargetEndpoint, bool) {
 }
 
 type liveSession struct {
-	pack        *schema.ExamPack
+	pack        *schema.Scenario
 	profileSpec schema.ProfileSpec
 	driver      driver.Driver
 	sessionCtx  driver.SessionContext
@@ -595,7 +595,6 @@ type packSummary struct {
 	Title          string                  `json:"title"`
 	Version        string                  `json:"version"`
 	MinAppVersion  string                  `json:"minAppVersion,omitempty"`
-	Track          string                  `json:"track,omitempty"`
 	Difficulty     string                  `json:"difficulty,omitempty"`
 	Authors        []schema.Author         `json:"authors,omitempty"`
 	License        string                  `json:"license,omitempty"`
@@ -680,26 +679,27 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 		out = append(out, summarizePack(p, absDir, sourceType))
 	}
 
+	// A --pack-dir folder can be a scenario, a pack, or a folder with scenarios and packs below it. Folders that
+	// look like scenarios but can't be read as one, such as ones with the old urumi.yaml, are reported too.
 	for _, root := range s.packDirs {
 		if root == "" {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(root, pack.ManifestFileName)); err == nil {
-			addPackDir(root, "local", nil)
-			continue
-		}
-		entries, err := os.ReadDir(root)
+		absRoot, err := filepath.Abs(root)
 		if err != nil {
 			continue
 		}
-		for _, entry := range entries {
-			if !entry.IsDir() {
+		found := pack.FindScenarios(absRoot)
+		for _, sub := range found.Scenarios {
+			addPackDir(filepath.Join(absRoot, sub), "local", nil)
+		}
+		for _, prob := range found.Problems {
+			dir := filepath.Join(absRoot, prob.Subpath)
+			if _, dup := seenPaths[dir]; dup {
 				continue
 			}
-			candidate := filepath.Join(root, entry.Name())
-			if _, err := os.Stat(filepath.Join(candidate, pack.ManifestFileName)); err == nil {
-				addPackDir(candidate, "local", nil)
-			}
+			seenPaths[dir] = struct{}{}
+			problems = append(problems, packProblem{Path: dir, SourceType: "local", Reason: loadProblemReason(prob.Err, dir)})
 		}
 	}
 
@@ -728,7 +728,7 @@ func loadProblemReason(err error, dir string) string {
 	return strings.ReplaceAll(err.Error(), dir+string(filepath.Separator), "")
 }
 
-func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
+func summarizePack(p *schema.Scenario, absDir, sourceType string) packSummary {
 	profiles := make(map[string]profileBrief, len(p.Infrastructure.Profiles))
 	costWarn := ""
 	if p.Settings.Preflight != nil {
@@ -755,7 +755,6 @@ func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
 		Title:          p.Metadata.Title,
 		Version:        p.Metadata.Version,
 		MinAppVersion:  p.Metadata.MinAppVersion,
-		Track:          p.Metadata.Track,
 		Difficulty:     p.Metadata.Difficulty,
 		Authors:        p.Metadata.Authors,
 		License:        p.Metadata.License,
@@ -1084,8 +1083,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 				Percentage:    rep.Percentage,
 				CreatedAt:     rep.CreatedAt.UTC().Format(time.RFC3339),
 			}
-			var decoded grader.ExamReport
-			if rep.ReportJSON != "" && json.Unmarshal([]byte(rep.ReportJSON), &decoded) == nil {
+			if decoded, decErr := grader.DecodeReport([]byte(rep.ReportJSON)); rep.ReportJSON != "" && decErr == nil {
 				summary.Incomplete = decoded.IsIncomplete()
 				summary.ErrorCount = decoded.EffectiveErrorCount()
 				if summary.Incomplete {
@@ -1121,8 +1119,8 @@ func (s *Server) loadPersistedReport(ctx context.Context, sessionID string) (*gr
 		return nil, http.StatusInternalServerError, err
 	}
 
-	var parsed grader.ExamReport
-	if err := json.Unmarshal([]byte(rec.ReportJSON), &parsed); err != nil {
+	parsed, err := grader.DecodeReport([]byte(rec.ReportJSON))
+	if err != nil {
 		return nil, http.StatusInternalServerError, fmt.Errorf("decode persisted report: %w", err)
 	}
 	return &parsed, http.StatusOK, nil
@@ -1252,13 +1250,13 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	mode := strings.TrimSpace(req.Mode)
 	if mode == "" {
 		if p.Settings.Modes.Practice != nil && p.Settings.Modes.Practice.Enabled {
-			mode = "practice"
+			mode = store.ModePractice
 		} else {
-			mode = "exam"
+			mode = store.ModeStrict
 		}
 	}
-	if mode != "exam" && mode != "practice" {
-		writeError(w, http.StatusBadRequest, "mode must be 'exam' or 'practice'")
+	if mode != store.ModeStrict && mode != store.ModePractice {
+		writeError(w, http.StatusBadRequest, "mode must be 'strict' or 'practice'")
 		return
 	}
 
@@ -1291,10 +1289,10 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 
 	maxBreaks := 0
 	breakDurSec := 0
-	if mode == "exam" && p.Settings.Modes.Exam != nil && p.Settings.Modes.Exam.AllowPause {
-		maxBreaks = p.Settings.Modes.Exam.MaxBreaks
-		if p.Settings.Modes.Exam.MaxBreakDuration != "" {
-			if bd, err := time.ParseDuration(p.Settings.Modes.Exam.MaxBreakDuration); err == nil && bd > 0 {
+	if mode == store.ModeStrict && p.Settings.Modes.Strict != nil && p.Settings.Modes.Strict.AllowPause {
+		maxBreaks = p.Settings.Modes.Strict.MaxBreaks
+		if p.Settings.Modes.Strict.MaxBreakDuration != "" {
+			if bd, err := time.ParseDuration(p.Settings.Modes.Strict.MaxBreakDuration); err == nil && bd > 0 {
 				breakDurSec = int(bd.Seconds())
 			}
 		}
@@ -1809,7 +1807,7 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 	s.mu.RLock()
 	ls := s.sessions[id]
 	var rendered *engine.RenderedExam
-	var loadedPack *schema.ExamPack
+	var loadedPack *schema.Scenario
 	if ls != nil {
 		rendered = ls.rendered
 		loadedPack = ls.pack
@@ -1986,11 +1984,11 @@ func (s *Server) handleCancelSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rec)
 }
 
-func (s *Server) resolveSessionRuntime(rec *store.SessionRecord, ls *liveSession) (*schema.ExamPack, driver.Driver, sessionTopology, engine.RuntimeContext, bool) {
+func (s *Server) resolveSessionRuntime(rec *store.SessionRecord, ls *liveSession) (*schema.Scenario, driver.Driver, sessionTopology, engine.RuntimeContext, bool) {
 	if rec == nil || rec.PackDir == "" {
 		return nil, nil, sessionTopology{}, engine.RuntimeContext{}, false
 	}
-	var p *schema.ExamPack
+	var p *schema.Scenario
 	var drv driver.Driver
 	var topo sessionTopology
 
@@ -2703,7 +2701,7 @@ func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive
 	ls := s.sessions[id]
 	s.mu.RUnlock()
 	if keepAlive && rec.Mode == "practice" {
-		var p *schema.ExamPack
+		var p *schema.Scenario
 		if ls != nil {
 			p = ls.pack
 		} else if loaded, err := pack.Load(rec.PackDir); err == nil {

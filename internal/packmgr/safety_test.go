@@ -95,7 +95,7 @@ func TestFailedUpdateKeepsInstalledPack(t *testing.T) {
 	}
 
 	// A version for a newer Urumi, with a field this one does not know.
-	manifest := filepath.Join(repo, "exam.yaml")
+	manifest := filepath.Join(repo, "urumi.yaml")
 	raw, _ := os.ReadFile(manifest)
 	next := strings.Replace(string(raw), `minAppVersion: "1.0.0"`, `minAppVersion: "9.0.0"`, 1) + "futureField: true\n"
 	if err := os.WriteFile(manifest, []byte(next), 0o644); err != nil {

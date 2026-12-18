@@ -105,7 +105,7 @@ func newLab(t *testing.T) lab {
 
 	state := t.TempDir()
 	pack := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(pack, "exam.yaml"), []byte("pack-file\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(pack, "urumi.yaml"), []byte("pack-file\n"), 0o644))
 	l.helper = filepath.Join(pack, "helper.exe")
 	copyFile(t, l.helper)
 	l.policy = ForSession(state, pack)
@@ -241,7 +241,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"write the session home", `echo x > "$HOME/.profile" && echo ok`, "ok"},
 		{"HOME is the session home", `echo "$HOME"`, "home"},
 		{"USERPROFILE is the session home", `echo "$USERPROFILE"`, "home"},
-		{"read the pack", "cat " + slash(filepath.Join(l.policy.PackDir, "exam.yaml")), "pack-file"},
+		{"read the pack", "cat " + slash(filepath.Join(l.policy.PackDir, "urumi.yaml")), "pack-file"},
 		{"read a readable folder", "ls " + slash(systemDrive()+"Windows") + " | grep -i -m1 system32", "ystem32"},
 		{"use mktemp", `f=$(mktemp) && echo x > "$f" && rm "$f" && echo ok`, "ok"},
 		{"use a here-document", "cat <<EOF\nheredoc\nEOF", "heredoc"},
@@ -252,7 +252,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"run a background job and stop it", "sleep 30 & kill $! && echo ok", "ok"},
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + slash(l.helper), "ok"},
 		{"cd up and down", `mkdir -p d && cd d && cd .. && cd ./d/../d && echo ok`, "ok"},
-		{"cd into the pack", "cd " + slash(l.policy.PackDir) + " && cat exam.yaml", "pack-file"},
+		{"cd into the pack", "cd " + slash(l.policy.PackDir) + " && cat urumi.yaml", "pack-file"},
 		{"empty the workspace", `mkdir -p d/e && touch d/e/f x && rm -rf ./* && ls -A | wc -l | tr -d ' '`, "0"},
 	}
 	for _, c := range allowed {

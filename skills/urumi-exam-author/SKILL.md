@@ -1,16 +1,16 @@
 ---
 name: urumi-exam-author
-description: Converts static exam repos, Markdown gists, study guides, or terminal challenges into validated, host-isolated Urumi Exam Packs (urumi.dev/v1) verified end-to-end with urumi pack validate and urumi pack test.
+description: Converts static exam repos, Markdown gists, study guides, or terminal challenges into validated, host-isolated Urumi Exam Packs (urumi.dev/v1beta1) verified end-to-end with urumi pack validate and urumi pack test.
 ---
 
 # Urumi Exam Author
 
-Use this skill whenever asked to turn a static exam repository (e.g. a GitHub lab repo, Markdown gist, workshop guide, or study notes) into a runnable **Urumi Exam Pack** (`apiVersion: urumi.dev/v1`).
+Use this skill whenever asked to turn a static exam repository (e.g. a GitHub lab repo, Markdown gist, workshop guide, or study notes) into a runnable **Urumi Exam Pack** (`apiVersion: urumi.dev/v1beta1`).
 
 ## Core Authoring Principles
 
 1. **Zero-Cost Local-First Labs**: Prefer `docker-compose` (using containers such as `hashicorp/vault`, `ghcr.io/blackbirdworks/gopherstack` for AWS, etc.) or the `exec` driver so anyone can run the exam at `$0` cost on their laptop or in CI.
-2. **Strict Host-Side Grader Isolation**: Urumi executes all probes and `solutions/solve-all.sh` from the host control plane. Never copy or bind-mount `exam.yaml`, `solutions/`, or grading checks into candidate containers.
+2. **Strict Host-Side Grader Isolation**: Urumi executes all probes and `solutions/solve-all.sh` from the host control plane. Never copy or bind-mount `urumi.yaml`, `solutions/`, or grading checks into candidate containers.
 3. **Deterministic Readiness**: Never rely on blind sleeps in tests. Use Docker `healthcheck` + `depends_on: condition: service_healthy` and idempotent `post_start` hooks to wait until services actually respond before handing control to the candidate.
 4. **Keep the Host List Short**: before an exam starts, Urumi shows the person everything it does on their computer: host scripts, hooks, processes and checks, the files and environment variables it reads, and Compose settings that reach the host (`privileged`, Docker's socket, folders from outside the pack, `host` namespaces, `cap_add`, `devices`, secrets from environment variables, `extends` files and build folders, extra contexts or Dockerfiles from outside the pack, and `build.ssh`). Items are grouped by area (programs, files, environment, network, Docker and system) and marked High risk, Caution or Limited. Prefer containers, run hooks and checks on a target rather than the host, use `env.inherit: allowlist`, and fix every warning `pack validate` prints about Compose unless the lab can't work without it.
 5. **No Guessing Probe Fields**: Always use exact Urumi probe result fields (`file` → `content`, `command` → `exit_code` / `stdout` / `raw_stdout` / `parsed.<key>`, `http` → `status` / `body` / `raw_body` / `parsed.<key>`). See `references/probes-and-envfrom.md`.
@@ -37,7 +37,7 @@ Write Urumi values as `${{ .outputs.name }}`. A plain `{{ }}` is passed through 
 
 Read the input source (repo, gist, or notes) and produce a blueprint before writing YAML:
 
-- **Metadata**: Choose a kebab-case `metadata.id`, SemVer `metadata.version` (`1.0.0`), `minAppVersion` (`"1.0.0"`), `track`, `difficulty` (`foundational`, `intermediate`, or `advanced`), `duration`, and `passingScore` (default `70`).
+- **Metadata**: Choose a kebab-case `metadata.id`, SemVer `metadata.version` (`1.0.0`), `minAppVersion` (`"0.1.0"`), `difficulty` (`foundational`, `intermediate`, or `advanced`), `duration`, and `passingScore` (default `70`).
 - **Domains**: Group objectives into 2–5 `domains` (`{ id, title }`).
 - **Questions**: Break tasks into:
   - `lab` questions for hands-on configuration, debugging, CLI, Terraform, Kubernetes, Vault, or system changes (70–90% of exam points).
@@ -71,11 +71,11 @@ Pick the lightest driver that accurately models the exam:
     }
     ```
 
-### Step 3 — Write `exam.yaml`, `INFRA.md`, and Prompts
+### Step 3 — Write `urumi.yaml`, `INFRA.md`, and Prompts
 
 Follow `references/schema-cheatsheet.md`:
 
-- Declare `apiVersion: urumi.dev/v1` and `kind: ExamPack`.
+- Declare `apiVersion: urumi.dev/v1beta1` and `kind: Scenario`.
 - Put pictures for prompts and `INFRA.md` in the pack (`![alt text](./images/x.png)`, relative to the Markdown file; hints and `connectionHint` are relative to the pack root). Use `.png`, `.jpg`, `.gif`, `.webp` or `.svg` up to 10 MB, never in `graders/` or `solutions/`, and never link pictures on the web: Urumi doesn't load them. `urumi pack validate` warns about each of these.
 - Render dynamic connection info in `INFRA.md`, `connectionHint`, and `prompts/*.md` using Go `text/template` (`${{ .targets.<id>.host }}`, `${{ .targets.<id>.urls.web }}`, `${{ .outputs.<key> }}`, `${{ .vars.<KEY> }}`).
 - Lay out each lab prompt (`prompts/qXX.md`) in this order, leaving out what it doesn't need:
@@ -121,6 +121,6 @@ Repeat until both commands succeed with exit code `0`:
 
 ## Reference Files in This Skill
 
-- `references/schema-cheatsheet.md` — Concise `urumi.dev/v1` structure, targets, hooks, and question fields.
+- `references/schema-cheatsheet.md` — Concise `urumi.dev/v1beta1` structure, targets, hooks, and question fields.
 - `references/probes-and-envfrom.md` — Exact probe fields, parser types, matchers, CEL expressions, and `envFrom` secret redaction.
 - `references/starter-pack/` — Minimal runnable `exec` pack you can copy and test immediately with `urumi pack test ./skills/urumi-exam-author/references/starter-pack`.

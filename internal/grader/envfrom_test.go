@@ -195,7 +195,7 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 	_ = os.WriteFile(publicFile, []byte("public-nonsecret-ok"), 0o600)
 
 	falseVal := false
-	pack := &schema.ExamPack{
+	pack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "env-prec", Title: "Env Precedence Pack"},
 		Settings: schema.Settings{Duration: "30m", PassingScore: 70},
 		Domains:  []schema.Domain{{ID: "sec", Title: "Security"}},
@@ -281,7 +281,7 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 	rep := GradeExam(context.Background(), ExamOptions{
 		SessionID: "sess-envfrom-test",
 		PackDir:   tmp,
-		Mode:      "exam",
+		Mode:      "strict",
 		Pack:      pack,
 	})
 

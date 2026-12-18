@@ -193,7 +193,7 @@ func (e *ChangesError) Error() string {
 
 // checkPack validates a pack's files. It looks at minAppVersion first, because a newer pack may use
 // fields that this version does not know.
-func (m *Manager) checkPack(packDir string) (*schema.ExamPack, error) {
+func (m *Manager) checkPack(packDir string) (*schema.Scenario, error) {
 	var early struct {
 		Metadata struct {
 			MinAppVersion string `yaml:"minAppVersion"`
@@ -336,7 +336,7 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 // Add installs an exam pack from a local directory, Git repository URL (with optional #ref/Subpath), or
 // subscribed catalog ID. If the folder has no exam of its own but its subfolders do, it installs nothing
 // and returns a SeveralPacksError that lists them.
-func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, *schema.ExamPack, error) {
+func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, *schema.Scenario, error) {
 	src, err := m.resolveSource(ctx, opts)
 	if err != nil {
 		return nil, nil, err
@@ -362,7 +362,7 @@ func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPac
 
 // addFrom installs the pack at src.subpath in root. For a Git source, root is a fetched repository at
 // commit, and becomes the pack's own folder. For a local source, commit is empty and root stays in place.
-func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, replace bool) (*store.InstalledPackRecord, *schema.ExamPack, error) {
+func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, replace bool) (*store.InstalledPackRecord, *schema.Scenario, error) {
 	checkDir, err := resolveSubpath(root, src.subpath)
 	if err != nil {
 		return nil, nil, err
@@ -423,7 +423,7 @@ func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, 
 	return rec, p, nil
 }
 
-func fillFromManifest(rec *store.InstalledPackRecord, p *schema.ExamPack) {
+func fillFromManifest(rec *store.InstalledPackRecord, p *schema.Scenario) {
 	rawManifest, _ := json.Marshal(p)
 	rec.ID = p.Metadata.ID
 	rec.Title = p.Metadata.Title
