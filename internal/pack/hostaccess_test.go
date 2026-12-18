@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,6 +46,11 @@ func TestReviewForBundledPacks(t *testing.T) {
 		if c.none {
 			if len(rv.Items) != 0 {
 				t.Errorf("%s: want nothing, got %+v", name, rv.Items)
+			}
+			// The app reads both lists, so an empty review must send [] rather than null.
+			js, _ := json.Marshal(rv)
+			if !strings.Contains(string(js), `"items":[]`) || !strings.Contains(string(js), `"areas":[]`) {
+				t.Errorf("%s: empty review must send empty lists, got %s", name, js)
 			}
 			continue
 		}
