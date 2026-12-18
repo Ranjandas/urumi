@@ -35,6 +35,7 @@ import { CopyChip } from '../components/ui/CopyChip';
 import { Input } from '../components/ui/Input';
 import { useConfirm } from '../components/ui/useConfirm';
 import { ThemeMenu } from '../theme/ThemeMenu';
+import { ContainmentMark } from '../components/Containment';
 import { HostAccessPanel } from '../components/HostAccessPanel';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
@@ -637,6 +638,7 @@ export function ExamLibrary({
           ) : (
             filteredPacks.map((pack) => {
               const isSelected = selectedPack?.id === pack.id;
+              const defaultReview = pack.profiles[pack.defaultProfile]?.review;
               const drvName =
                 pack.profiles[pack.defaultProfile]?.driver ??
                 Object.values(pack.profiles)[0]?.driver ??
@@ -679,7 +681,10 @@ export function ExamLibrary({
                     <span>
                       {pack.questionCount} questions • Pass {pack.settings.passingScore}%
                     </span>
-                    {pack.difficulty && <span className="capitalize">{pack.difficulty}</span>}
+                    <span className="flex items-center gap-2">
+                      {pack.difficulty && <span className="capitalize">{pack.difficulty}</span>}
+                      {defaultReview && <ContainmentMark state={defaultReview.state} selected={isSelected} />}
+                    </span>
                   </div>
                 </button>
               );
@@ -852,9 +857,7 @@ export function ExamLibrary({
                     </div>
                   )}
 
-                  {activeProfileBrief?.hostAccess && activeProfileBrief.hostAccess.length > 0 && (
-                    <HostAccessPanel items={activeProfileBrief.hostAccess} />
-                  )}
+                  {activeProfileBrief?.review && <HostAccessPanel review={activeProfileBrief.review} />}
 
                   <KeptLabsNotice
                     sessions={sessions}

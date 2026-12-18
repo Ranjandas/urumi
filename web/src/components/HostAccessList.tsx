@@ -1,5 +1,6 @@
 import { Container, FolderOpen, Globe, KeyRound, ShieldCheck, SquareTerminal, type LucideIcon } from 'lucide-react';
-import type { HostArea, HostItem, HostLevel } from '../api/types';
+import type { HostArea, HostGrant, HostItem, HostLevel, HostReview } from '../api/types';
+import { ContainmentBadge, SandboxLimitsLink, stateSentence } from './Containment';
 
 interface AreaInfo {
   id: HostArea;
@@ -23,7 +24,14 @@ const LEVEL_RANK: Record<HostLevel, number> = { high: 0, caution: 1, info: 2 };
 export const LEVEL_LABEL: Record<HostLevel, string> = {
   high: 'High risk',
   caution: 'Caution',
-  info: 'Limited',
+  info: 'Note',
+};
+
+/** How much of an area the exam's commands can reach, in a word. */
+export const GRANT_LABEL: Record<HostGrant, string> = {
+  allowed: 'Allowed',
+  limited: 'Limited',
+  blocked: 'Blocked',
 };
 
 /** Colours for each level, from the theme, so that every theme and dark mode work. */
@@ -49,51 +57,80 @@ export interface HostAreaGroup extends AreaInfo {
   items: HostItem[];
   /** The riskiest level in the area. */
   level: HostLevel;
+  /** How much of the area the exam can reach. */
+  grant?: HostGrant;
 }
 
-/** Groups items by area, riskiest first within each, and drops areas the exam doesn't touch. */
-export function groupHostAccess(items: HostItem[]): HostAreaGroup[] {
+/** Groups a review's items by area, riskiest first within each, and drops areas the exam doesn't touch. */
+export function groupHostAccess(review: HostReview): HostAreaGroup[] {
   return HOST_AREAS.flatMap((area) => {
-    const inArea = items
+    const inArea = review.items
       .filter((it) => it.area === area.id)
       .sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
     if (inArea.length === 0) return [];
-    return [{ ...area, items: inArea, level: inArea[0].level }];
+    const grant = review.areas.find((a) => a.area === area.id)?.grant;
+    return [{ ...area, items: inArea, level: inArea[0].level, grant }];
   });
 }
 
-function LevelBadge({ level }: { level: HostLevel }) {
+/** The area's grant, coloured by how risky it is. */
+function GrantBadge({ level, grant }: { level: HostLevel; grant?: HostGrant }) {
   return (
     <span
+      title={LEVEL_LABEL[level]}
       className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${TONE[level].badge}`}
     >
-      {LEVEL_LABEL[level]}
+      {grant ? GRANT_LABEL[grant] : LEVEL_LABEL[level]}
+      {grant && <span className="sr-only">, {LEVEL_LABEL[level]}</span>}
     </span>
   );
 }
 
-/** A row of chips, one per area the exam touches, for a quick look. */
-export function HostAccessSummary({ items }: { items: HostItem[] }) {
-  const groups = groupHostAccess(items);
+/** A row of chips, one per area the exam touches, with how much of it the exam can reach. */
+export function HostAccessSummary({ review }: { review: HostReview }) {
+  const groups = groupHostAccess(review);
   return (
     <ul className="flex flex-wrap gap-2" aria-label="Areas of your computer this exam uses">
-      {groups.map(({ id, title, Icon, level }) => (
+      {groups.map(({ id, title, Icon, level, grant }) => (
         <li
           key={id}
+          title={LEVEL_LABEL[level]}
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${TONE[level].badge}`}
         >
           <Icon className="h-3.5 w-3.5" aria-hidden />
           {title}
-          <span className="sr-only">: {LEVEL_LABEL[level]}</span>
+          {grant && <span className="font-normal opacity-80">· {GRANT_LABEL[grant]}</span>}
+          <span className="sr-only">, {LEVEL_LABEL[level]}</span>
         </li>
       ))}
     </ul>
   );
 }
 
+/** The state of the exam, in a banner: its badge, one sentence, and for a contained exam what that doesn't mean. */
+export function ContainmentBanner({ review }: { review: HostReview }) {
+  const tone = {
+    contained: 'border-[var(--pass)]/30 bg-[var(--passt)]',
+    more: 'border-[var(--flagf)]/45 bg-[var(--flagt)]',
+    unsandboxed: 'border-[var(--fail)]/35 bg-[var(--failt)]',
+  }[review.state];
+  const ink = { contained: 'text-[var(--pass)]', more: 'text-[var(--flag)]', unsandboxed: 'text-[var(--fail)]' }[
+    review.state
+  ];
+  return (
+    <div className={`flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-lg border px-3.5 py-3 ${tone}`}>
+      <ContainmentBadge state={review.state} tone="surface" />
+      <div className={`min-w-0 flex-1 basis-60 text-sm ${ink}`}>
+        <p className="font-medium">{stateSentence(review)}</p>
+        {review.state === 'contained' && review.why === 'sandbox' && <SandboxLimitsLink className="mt-0.5 text-xs" />}
+      </div>
+    </div>
+  );
+}
+
 /** Lists what an exam does on this computer, grouped by area, so that each permission is easy to find. */
-export function HostAccessList({ items }: { items: HostItem[] }) {
-  const groups = groupHostAccess(items);
+export function HostAccessList({ review }: { review: HostReview }) {
+  const groups = groupHostAccess(review);
   if (groups.length === 0) {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-[var(--line)] bg-[var(--well)] px-4 py-3">
@@ -106,9 +143,9 @@ export function HostAccessList({ items }: { items: HostItem[] }) {
   }
   return (
     <div className="space-y-3">
-      <HostAccessSummary items={items} />
+      <HostAccessSummary review={review} />
       <ul className="space-y-2.5" aria-label="What this exam does on your computer">
-        {groups.map(({ id, title, blurb, Icon, level, items: areaItems }) => (
+        {groups.map(({ id, title, blurb, Icon, level, grant, items: areaItems }) => (
           <li key={id} className="rounded-lg border border-[var(--line)] bg-[var(--surface)]">
             <div className="flex items-center gap-3 px-3.5 pt-3 pb-2">
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${TONE[level].tile}`}>
@@ -118,7 +155,7 @@ export function HostAccessList({ items }: { items: HostItem[] }) {
                 <h3 className="text-sm font-semibold leading-tight text-[var(--ink)]">{title}</h3>
                 <p className="text-xs text-[var(--ink3)]">{blurb}</p>
               </div>
-              <LevelBadge level={level} />
+              <GrantBadge level={level} grant={grant} />
             </div>
             <ul className="space-y-2 px-3.5 pb-3 pl-[3.75rem]">
               {areaItems.map((it, i) => (

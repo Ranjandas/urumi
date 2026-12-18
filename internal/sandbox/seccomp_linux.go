@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -115,7 +116,9 @@ func argLow(i int) uint32 { return offArgs + uint32(i)*8 } // both supported arc
 //   - io_uring, which makes calls the filter can't see, is refused, as are kernel keyrings and new user
 //     namespaces;
 //   - calls from another architecture, such as 32-bit calls on amd64, kill the process.
-func filterProgram() ([]unix.SockFilter, error) {
+//
+// With internet, UDP sockets are allowed too, so that names can be looked up, and sends need no check.
+func filterProgram(internet bool) ([]unix.SockFilter, error) {
 	p := &bpfProg{labels: map[string]int{}}
 	p.load(offArch)
 	p.jump(unix.BPF_JEQ, auditArch, "", "kill")
@@ -158,6 +161,9 @@ func filterProgram() ([]unix.SockFilter, error) {
 	p.label("socket_inet")
 	p.load(argLow(1))
 	p.and(sockTypeMask)
+	if internet {
+		p.jeq(unix.SOCK_DGRAM, "allow")
+	}
 	p.jump(unix.BPF_JEQ, unix.SOCK_STREAM, "", "eacces")
 	p.load(argLow(2))
 	p.jeq(0, "allow")
@@ -191,8 +197,8 @@ func filterProgram() ([]unix.SockFilter, error) {
 
 // installFilter installs the filter on the calling thread and returns the listener for the broker.
 // no_new_privs must already be set.
-func installFilter() (int, error) {
-	insns, err := filterProgram()
+func installFilter(internet bool) (int, error) {
+	insns, err := filterProgram(internet)
 	if err != nil {
 		return -1, err
 	}
@@ -208,7 +214,7 @@ func installFilter() (int, error) {
 // serveNotifications answers the filter's calls until the listener closes, which happens when nothing
 // in the sandbox is left. A call that arrives after that fails with ENOSYS, so nothing connects
 // unchecked.
-func serveNotifications(listener int) {
+func serveNotifications(listener int, r resolved) {
 	for {
 		var n seccompNotif
 		if err := ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)); err != nil {
@@ -219,7 +225,7 @@ func serveNotifications(listener int) {
 		}
 		go func(n seccompNotif) {
 			resp := seccompNotifResp{ID: n.ID}
-			val, errno := answer(listener, n)
+			val, errno := answer(listener, n, r)
 			resp.Val = val
 			if errno != 0 {
 				resp.Error = -int32(errno)
@@ -238,7 +244,7 @@ func ioctlPtr(fd int, req uint, arg unsafe.Pointer) error {
 
 // answer makes the call for the sandboxed process if it is allowed, on the process's own socket, with
 // the broker's checked copy of the address.
-func answer(listener int, n seccompNotif) (int64, unix.Errno) {
+func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 	valid := func() bool {
 		id := n.ID
 		return ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_ID_VALID, unsafe.Pointer(&id)) == nil
@@ -280,7 +286,7 @@ func answer(listener int, n seccompNotif) (int64, unix.Errno) {
 	}
 	switch n.Data.Nr {
 	case unix.SYS_CONNECT:
-		if !connectAllowed(addr) {
+		if !connectAllowed(addr, r) {
 			return 0, unix.EACCES
 		}
 		return rawSockCall(unix.SYS_CONNECT, sock, addr)
@@ -337,9 +343,15 @@ func sockAddr(b []byte) (family uint16, ip netip.Addr, port uint16, ok bool) {
 
 // connectAllowed allows connections to this computer's loopback address, except DNS, which could carry
 // what a command read out through the computer's resolver. Connecting to 0.0.0.0 or :: also reaches this
-// computer. AF_UNSPEC drops a connection. Unix sockets are refused: Docker's, the SSH agent and the
-// desktop's all live there.
-func connectAllowed(b []byte) bool {
+// computer. AF_UNSPEC drops a connection. Unix sockets are refused, because Docker's, the SSH agent and
+// the desktop's all live there, except Docker's when the person agreed to it. With internet, every
+// address is allowed, and so is systemd-resolved's socket, through which many systems look up names.
+func connectAllowed(b []byte, r resolved) bool {
+	family := binary.LittleEndian.Uint16(b[:2])
+	if family == unix.AF_UNIX {
+		path := unixPath(b)
+		return (r.DockerSocket != "" && path == r.DockerSocket) || (r.Allow.Internet && path == resolvedSocket)
+	}
 	family, ip, port, ok := sockAddr(b)
 	if !ok {
 		return false
@@ -347,7 +359,25 @@ func connectAllowed(b []byte) bool {
 	if family == unix.AF_UNSPEC || family == unix.AF_NETLINK {
 		return true
 	}
+	if r.Allow.Internet {
+		return true
+	}
 	return (ip.IsLoopback() || ip.IsUnspecified()) && port != dnsPort
+}
+
+// resolvedSocket is where systemd-resolved answers name lookups.
+const resolvedSocket = "/run/systemd/resolve/io.systemd.Resolve"
+
+// unixPath returns the path in a Unix socket address, or "" for an abstract or unnamed one.
+func unixPath(b []byte) string {
+	path := b[2:]
+	if len(path) == 0 || path[0] == 0 {
+		return ""
+	}
+	if i := bytes.IndexByte(path, 0); i >= 0 {
+		path = path[:i]
+	}
+	return string(path)
 }
 
 // bindAllowed allows binding to the loopback address only, so nothing outside this computer can

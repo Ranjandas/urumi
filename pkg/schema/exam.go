@@ -134,6 +134,7 @@ type ProfileSpec struct {
 	Config        map[string]any    `yaml:"config,omitempty" json:"config,omitempty"`
 	Vars          map[string]string `yaml:"vars,omitempty" json:"vars,omitempty"`
 	Env           *EnvPolicy        `yaml:"env,omitempty" json:"env,omitempty"`
+	Sandbox       *SandboxSpec      `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
 	Processes     []ProcessSpec     `yaml:"processes,omitempty" json:"processes,omitempty"`
 	Outputs       []string          `yaml:"outputs,omitempty" json:"outputs,omitempty"`
 	OutputMapping map[string]string `yaml:"outputMapping,omitempty" json:"outputMapping,omitempty"`

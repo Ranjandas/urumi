@@ -1,0 +1,298 @@
+package pack
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/Ranjandas/urumi/pkg/schema"
+)
+
+// States say how contained an exam is, in one word, for the library and the trust question.
+const (
+	// StateContained means the exam runs only in containers or machines, or its commands on the computer
+	// run in the sandbox with its defaults, and nothing in it is high risk.
+	StateContained = "contained"
+	// StateMore means the exam asks for more than the sandbox's defaults, or does something high risk.
+	StateMore = "more"
+	// StateUnsandboxed means the exam's commands run on the computer without the sandbox.
+	StateUnsandboxed = "unsandboxed"
+)
+
+// Reasons for a state.
+const (
+	// WhyContainers: the exam runs no commands on the computer.
+	WhyContainers = "containers"
+	// WhySandbox: the exam's commands run in the sandbox.
+	WhySandbox = "sandbox"
+	// WhyPack: the exam turns the sandbox off.
+	WhyPack = "pack"
+	// WhyComputer: the sandbox is off on this computer.
+	WhyComputer = "computer"
+)
+
+// Grants say how much of an area the exam's commands can reach.
+const (
+	GrantAllowed = "allowed"
+	GrantLimited = "limited"
+	GrantBlocked = "blocked"
+)
+
+// AreaGrant is how much of one area the exam can reach, and its riskiest level.
+type AreaGrant struct {
+	Area  string `json:"area"`
+	Grant string `json:"grant"`
+	Level string `json:"level"`
+}
+
+// HostReview is what a person reads before an exam runs on their computer.
+type HostReview struct {
+	// State is contained, more or unsandboxed.
+	State string `json:"state"`
+	// Why is containers or sandbox for contained, and pack or computer for unsandboxed.
+	Why string `json:"why,omitempty"`
+	// Asks lists, in a few words each, what the exam asks for beyond the sandbox's defaults, such as
+	// "use the internet" or "read ~/.kube/config".
+	Asks []string `json:"asks,omitempty"`
+	// Areas has one entry per area in Items, in the order of Areas.
+	Areas []AreaGrant `json:"areas"`
+	// Items lists what the exam does on the computer.
+	Items []HostItem `json:"items"`
+}
+
+// Review describes what the exam does on the computer with the given profile, and what the sandbox lets
+// it reach. sandboxOn says whether this computer runs pack commands in the sandbox. It reads exam.yaml
+// and the Compose file; it runs nothing.
+func Review(packDir string, p *schema.ExamPack, profileName string, sandboxOn bool) HostReview {
+	rv := HostReview{State: StateContained, Why: WhyContainers, Items: []HostItem{}, Areas: []AreaGrant{}}
+	if p == nil {
+		return rv
+	}
+	if profileName == "" {
+		profileName = p.Infrastructure.DefaultProfile
+	}
+	prof, ok := p.Infrastructure.Profiles[profileName]
+	if !ok {
+		return rv
+	}
+	items, runsCommands := hostItems(packDir, p, prof)
+	spec := prof.Sandbox
+	if spec == nil {
+		spec = &schema.SandboxSpec{}
+	}
+	add := func(area, level, text string, details ...string) {
+		items = append(items, HostItem{Area: area, Level: level, Text: text, Details: details})
+	}
+	grants := map[string]string{}
+	allowAll := prof.Env == nil || prof.Env.Inherit != "allowlist"
+
+	switch {
+	case !runsCommands:
+		// Nothing runs on the computer, so there is nothing to sandbox.
+	case spec.Off || !sandboxOn:
+		rv.State, rv.Why = StateUnsandboxed, WhyComputer
+		why := "Urumi's sandbox is off on this computer."
+		if spec.Off {
+			rv.Why = WhyPack
+			why = "This exam turns Urumi's sandbox off."
+			add(AreaPrograms, LevelHigh, "Turns Urumi's sandbox off, so its commands can do anything you can.")
+		}
+		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. "+why)
+		add(AreaNetwork, LevelHigh, "Commands can connect to the internet and to other programs on your computer, so they could send out what they read. "+why)
+		add(AreaSystem, LevelHigh, "Commands can use Docker and the other services on your computer. "+why)
+		grants[AreaPrograms], grants[AreaFiles], grants[AreaNetwork], grants[AreaSystem] = GrantAllowed, GrantAllowed, GrantAllowed, GrantAllowed
+		if allowAll {
+			add(AreaEnv, LevelHigh, "Commands see all your environment variables, which can include passwords and tokens.")
+		}
+	default:
+		rv.Why = WhySandbox
+		grants[AreaPrograms], grants[AreaFiles], grants[AreaNetwork], grants[AreaSystem] = GrantLimited, GrantLimited, GrantLimited, GrantBlocked
+		add(AreaPrograms, LevelInfo, "Commands run in Urumi's sandbox. They can't see or stop your other programs.")
+		add(AreaFiles, LevelInfo, "Commands can change only the lab's own folders. They can't read your home folder, other disks or temporary folders.")
+		// Reading the person's files is only a risk if what was read can leave: through the internet, or
+		// through Docker, which can do anything.
+		leaks := spec.Internet() || spec.Docker
+		readLevel := LevelCaution
+		if leaks {
+			readLevel = LevelHigh
+		}
+		if len(spec.Read) > 0 {
+			add(AreaFiles, readLevel, "Commands can read these files and folders from your computer.", spec.Read...)
+			for _, r := range spec.Read {
+				rv.Asks = append(rv.Asks, "read "+r)
+			}
+		}
+		if spec.Internet() {
+			level := LevelCaution
+			text := "Commands can connect to the internet and look up names. They can still read only the lab's files."
+			if len(spec.Read) > 0 || spec.Docker {
+				level = LevelHigh
+				text = "Commands can connect to the internet, so they could send out what they read."
+			}
+			add(AreaNetwork, level, text)
+			grants[AreaNetwork] = GrantAllowed
+			rv.Asks = append([]string{"use the internet"}, rv.Asks...)
+		} else {
+			add(AreaNetwork, LevelInfo, "Commands can connect only to this computer, and can't look up names, so what they read can't leave it.")
+		}
+		if spec.Docker {
+			add(AreaSystem, LevelHigh, "Commands can use Docker. Docker can reach every file on your computer, so this is as much as turning the sandbox off for files.")
+			grants[AreaSystem] = GrantAllowed
+			rv.Asks = append(rv.Asks, "use Docker")
+		} else {
+			add(AreaSystem, LevelInfo, "Commands can't reach Docker, or services such as the SSH agent.")
+		}
+		if allowAll {
+			level := LevelCaution
+			if leaks {
+				level = LevelHigh
+			}
+			add(AreaEnv, level, "Commands see all your environment variables, which can include passwords and tokens.")
+		}
+	}
+	if runsCommands && !allowAll {
+		add(AreaEnv, LevelInfo, "Commands see only these of your environment variables.", uniq(append([]string(nil), prof.Env.Allow...))...)
+	}
+	if runsCommands {
+		if allowAll {
+			grants[AreaEnv] = GrantAllowed
+		} else {
+			grants[AreaEnv] = GrantLimited
+		}
+	}
+
+	rv.Items = SortHostItems(items)
+	riskiest := map[string]string{}
+	for _, it := range rv.Items {
+		if cur, ok := riskiest[it.Area]; !ok || levelRank[it.Level] < levelRank[cur] {
+			riskiest[it.Area] = it.Level
+		}
+	}
+	for _, a := range Areas {
+		level, ok := riskiest[a.ID]
+		if !ok {
+			continue
+		}
+		grant := grants[a.ID]
+		if grant == "" {
+			// Not one of the sandbox's areas: Urumi or the containers reach it.
+			grant = GrantLimited
+			if level == LevelHigh {
+				grant = GrantAllowed
+			}
+		}
+		rv.Areas = append(rv.Areas, AreaGrant{Area: a.ID, Grant: grant, Level: level})
+	}
+	if rv.State != StateUnsandboxed {
+		// What else is high risk, after what the profile asks of the sandbox.
+		for _, it := range rv.Items {
+			if it.ask != "" && !slices.Contains(rv.Asks, it.ask) {
+				rv.Asks = append(rv.Asks, it.ask)
+			}
+		}
+	}
+	if rv.State == StateContained && len(rv.Asks) > 0 {
+		rv.State = StateMore
+	}
+	for _, it := range rv.Items {
+		if rv.State == StateContained && it.Level == LevelHigh {
+			rv.State = StateMore
+		}
+	}
+	return rv
+}
+
+// levelRank orders levels, riskiest first.
+var levelRank = map[string]int{LevelHigh: 0, LevelCaution: 1, LevelInfo: 2}
+
+// Grant is what a person agreed to let a profile reach, kept so that Urumi asks again when an update
+// asks for more.
+type Grant struct {
+	Off      bool     `json:"off,omitempty"`
+	Internet bool     `json:"internet,omitempty"`
+	Read     []string `json:"read,omitempty"`
+	Docker   bool     `json:"docker,omitempty"`
+}
+
+// GrantOf is what the profile asks for.
+func GrantOf(spec *schema.SandboxSpec) Grant {
+	if spec == nil {
+		return Grant{}
+	}
+	if spec.Off {
+		return Grant{Off: true}
+	}
+	return Grant{Internet: spec.Internet(), Read: uniq(append([]string(nil), spec.Read...)), Docker: spec.Docker}
+}
+
+// Extra reports whether g is more than the sandbox's defaults.
+func (g Grant) Extra() bool {
+	return g.Off || g.Internet || len(g.Read) > 0 || g.Docker
+}
+
+// Covers reports whether a person who agreed to g has agreed to everything in asked.
+func (g Grant) Covers(asked Grant) bool {
+	if g.Off {
+		return true
+	}
+	if asked.Off || (asked.Internet && !g.Internet) || (asked.Docker && !g.Docker) {
+		return false
+	}
+	for _, r := range asked.Read {
+		found := false
+		for _, have := range g.Read {
+			if have == r {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// Merge is what a person has agreed to after agreeing to g and then to more.
+func (g Grant) Merge(more Grant) Grant {
+	return Grant{
+		Off:      g.Off || more.Off,
+		Internet: g.Internet || more.Internet,
+		Read:     uniq(append(append([]string(nil), g.Read...), more.Read...)),
+		Docker:   g.Docker || more.Docker,
+	}
+}
+
+// checkSandboxSpec reports problems in a profile's sandbox settings.
+func checkSandboxSpec(path string, spec *schema.SandboxSpec, issues, warnings *[]Issue) {
+	if spec == nil {
+		return
+	}
+	if spec.Off {
+		addIssue(warnings, path, "turns the sandbox off, so the profile's commands can read and change any file the person can, and reach the internet; people are asked twice before it starts")
+		return
+	}
+	if spec.Network != "" && spec.Network != schema.NetworkLocal && spec.Network != schema.NetworkInternet {
+		addIssue(issues, path+".network", fmt.Sprintf("must be local or internet, not %q", spec.Network))
+	}
+	for i, entry := range spec.Read {
+		p := fmt.Sprintf("%s.read[%d]", path, i)
+		clean := filepath.ToSlash(filepath.Clean(strings.TrimPrefix(entry, "~")))
+		switch {
+		case strings.ContainsAny(entry, "*?[$"):
+			addIssue(issues, p, fmt.Sprintf("%q can't hold wildcards or variables; name each file or folder", entry))
+		case entry == "~" || (strings.HasPrefix(entry, "~/") && clean == "/"):
+			addIssue(issues, p, "can't be the whole home folder; name the files or folders the lab needs, such as ~/.kube/config")
+		case !strings.HasPrefix(entry, "~/") && !filepath.IsAbs(entry) && !strings.HasPrefix(entry, "/"):
+			addIssue(issues, p, fmt.Sprintf("%q must start with ~/ or be a full path", entry))
+		case strings.HasPrefix(entry, "/") && filepath.ToSlash(filepath.Clean(entry)) == "/":
+			addIssue(issues, p, "can't be the whole disk")
+		case strings.Contains(entry, ".."):
+			addIssue(issues, p, fmt.Sprintf("%q can't use ..", entry))
+		}
+	}
+	if spec.Docker {
+		addIssue(warnings, path+".docker", "lets commands use Docker, which can reach every file on the computer; people are told this is high risk")
+	}
+}

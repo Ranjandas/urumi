@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Ranjandas/urumi/internal/sandbox"
 )
 
 const trustPack = `apiVersion: urumi.dev/v1
@@ -137,5 +139,55 @@ func TestInstallSeveralPacks(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &added); err != nil || status != http.StatusOK || len(added.Results) != 2 ||
 		added.Results[0].ID != "second-pack" || added.Results[1].Error == "" {
 		t.Fatalf("install: %d %s", status, raw)
+	}
+}
+
+// TestAnUnsandboxedExamIsAskedAboutTwice starts, with the sandbox on, an exam that turns it off. Trusting
+// the source is not enough: the page must also send allowUnsandboxed, which it does after asking again.
+// Once agreed, the exam's commands run without the sandbox, and later starts don't ask.
+func TestAnUnsandboxedExamIsAskedAboutTwice(t *testing.T) {
+	t.Setenv(sandbox.EnvVar, "on")
+	root := t.TempDir()
+	dir := filepath.Join(root, "trust-pack")
+	marker := filepath.Join(root, "ran")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := strings.Replace(trustPack, "      driver: exec\n", "      driver: exec\n      sandbox: off\n", 1)
+	for name, body := range map[string]string{"exam.yaml": manifest, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv, baseURL, _ := newTestServer(t, nil)
+	call := func(body string) (int, map[string]any) {
+		status, raw := apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/sessions", body)
+		out := map[string]any{}
+		_ = json.Unmarshal([]byte(raw), &out)
+		return status, out
+	}
+	if status, raw := apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/packs/install", `{"source":"`+filepath.ToSlash(dir)+`"}`); status != http.StatusCreated {
+		t.Fatalf("install: %d %s", status, raw)
+	}
+
+	status, body := call(`{"packId":"trust-pack","mode":"practice"}`)
+	review, _ := body["review"].(map[string]any)
+	if status != http.StatusConflict || body["unsandboxed"] != true || review["state"] != "unsandboxed" || review["why"] != "pack" {
+		t.Fatalf("first ask: %d %v", status, body)
+	}
+	if status, body := call(`{"packId":"trust-pack","mode":"practice","trustSource":true}`); status != http.StatusConflict || body["unsandboxed"] != true {
+		t.Fatalf("trusting the source without the second confirmation started it: %d %v", status, body)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a script ran before the second confirmation")
+	}
+	if status, body := call(`{"packId":"trust-pack","mode":"practice","trustSource":true,"allowUnsandboxed":true}`); status != http.StatusCreated {
+		t.Fatalf("start after both confirmations: %d %v", status, body)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Error("the exam's script did not run outside the sandbox, as it asked")
+	}
+	if status, body := call(`{"packId":"trust-pack","mode":"practice"}`); status != http.StatusCreated {
+		t.Fatalf("asked again after agreeing: %d %v", status, body)
 	}
 }

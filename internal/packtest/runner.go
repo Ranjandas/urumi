@@ -136,9 +136,18 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		return report, err
 	}
 	report.StateDir = stateDir
-	// The pack's commands on this computer run in the sandbox when it is on. So do the solution scripts of
-	// exec labs; other labs' solutions use Docker or a cluster tool, which need the permissions that come
-	// with the sandbox settings.
+	// The pack's commands on this computer run in the sandbox when it is on, with what the profile asks
+	// for. So do the solution scripts of exec labs; other labs' solutions drive their containers or
+	// machines with Docker or a cluster tool, which the sandbox keeps away from the pack's own commands.
+	perms, err := sandbox.PermissionsOf(profSpec.Sandbox)
+	if err == nil {
+		err = sandbox.Record(stateDir, perms)
+	}
+	if err != nil {
+		report.FailureReason = fmt.Sprintf("record the sandbox permissions: %v", err)
+		_ = os.RemoveAll(stateDir)
+		return report, err
+	}
 	ctx = sandbox.WithPolicy(ctx, sandbox.ForSession(stateDir, absPack))
 
 	envState, err := engine.PrepareSessionEnvPass1(stateDir, sessionID, p.Metadata.ID, absPack, profName, p.Settings.Duration, profSpec)

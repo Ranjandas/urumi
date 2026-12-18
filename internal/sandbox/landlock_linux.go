@@ -69,6 +69,10 @@ func landlockRules(r resolved) []llRule {
 		rules = append(rules, llRule{dir, llRead})
 	}
 	rules = append(rules, llRule{r.PackDir, llRead})
+	// What the person agreed to let commands read, such as ~/.kube/config.
+	for _, path := range r.Read {
+		rules = append(rules, llRule{path, llRead})
+	}
 	for _, dir := range []string{r.Workspace, r.Home, r.Tmp} {
 		rules = append(rules, llRule{dir, 0})
 	}

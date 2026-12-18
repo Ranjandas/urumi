@@ -8,33 +8,46 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-// requireTrust lets a session start only if the user has agreed to run packs from its source. If
-// not, it answers with the source and what the exam does on the computer, so that the page can ask.
-func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, packDir string, agreed bool, access []pack.HostItem) bool {
-	source := s.packMgr.SourceOf(r.Context(), packDir)
-	trusted, err := s.store.IsSourceTrusted(r.Context(), source)
-	if err == nil && !trusted && agreed {
-		trusted, err = true, s.store.TrustSource(r.Context(), source)
+// requireTrust lets a session start only if the person trusts the pack's source and agreed to what the
+// profile asks for beyond the sandbox's defaults. If not, it answers with the source and the review of
+// what the exam does on the computer, so that the page can ask. An exam that turns the sandbox off also
+// needs allowUnsandboxed, which the page sends after asking a second time.
+func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req createSessionRequest, packDir, packID, profile string, review pack.HostReview, asked pack.Grant) bool {
+	if !sandbox.Enabled() || review.Why == pack.WhyContainers {
+		// Nothing to grant: the sandbox isn't running commands, or nothing runs on the computer.
+		asked = pack.Grant{}
+	}
+	c, err := s.packMgr.CheckConsent(r.Context(), packDir, packID, profile, asked)
+	if err == nil && c.Needed() && req.TrustSource && (!c.NeedsUnsandboxed() || req.AllowUnsandboxed) {
+		if err = s.packMgr.Agree(r.Context(), c, packID, profile); err == nil {
+			return true
+		}
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return false
 	}
-	if !trusted {
-		if access == nil {
-			access = []pack.HostItem{}
-		}
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":  "This exam can run commands on your computer as you. Confirm that you trust its source to start it.",
-			"code":   "trust_required",
-			"source": source,
-			"access": access,
-		})
+	if !c.Needed() {
+		return true
 	}
-	return trusted
+	msg := "This exam can run commands on your computer. Confirm that you trust its source to start it."
+	if c.Trusted {
+		msg = "This exam now asks for more than you agreed to. Confirm to start it."
+	}
+	writeJSON(w, http.StatusConflict, map[string]any{
+		"error":       msg,
+		"code":        "trust_required",
+		"source":      c.Source,
+		"trusted":     c.Trusted,
+		"unsandboxed": c.NeedsUnsandboxed(),
+		"review":      review,
+		"access":      review.Items,
+	})
+	return false
 }
 
 // writePackError answers for a pack that could not be added, updated or removed.

@@ -236,7 +236,7 @@ func runOuter(args []string) int {
 // runBroker starts the locked-in command, answers its network calls, and reaps whatever it leaves
 // behind. It exits when nothing in the sandbox is left.
 func runBroker(args []string) int {
-	_, argv, err := splitArgs(args)
+	r, argv, err := splitArgs(args)
 	if err != nil {
 		return stageFail(125, "%v", err)
 	}
@@ -279,7 +279,7 @@ func runBroker(args []string) int {
 	signal.Ignore(syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU, syscall.SIGPIPE)
 
 	if listener, err := receiveFD(pair[0]); err == nil {
-		go serveNotifications(listener)
+		go serveNotifications(listener, r)
 	}
 	unix.Close(pair[0])
 
@@ -337,7 +337,7 @@ func runInner(args []string) int {
 	if err := landlockRestrict(landlockRules(r), abi); err != nil {
 		return stageFail(126, "Landlock: %v", err)
 	}
-	listener, err := installFilter()
+	listener, err := installFilter(r.Allow.Internet)
 	if err != nil {
 		return stageFail(126, "seccomp: %v", err)
 	}

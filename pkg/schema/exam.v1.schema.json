@@ -206,6 +206,24 @@
             }
           }
         },
+        "sandbox": {
+          "description": "What the profile's commands on the computer may reach beyond the sandbox's defaults, or off to run them without the sandbox.",
+          "oneOf": [
+            { "type": "string", "const": "off" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "network": { "type": "string", "enum": ["local", "internet"] },
+                "read": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "docker": { "type": "boolean" }
+              }
+            }
+          ]
+        },
         "processes": {
           "type": "array",
           "items": { "$ref": "#/$defs/process" }

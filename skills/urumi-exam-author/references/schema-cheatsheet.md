@@ -78,6 +78,10 @@ infrastructure:
         allow: ["PATH", "LANG", "TERM", "TMPDIR"]
         set:
           EXAMPLE_VAR: "${{ .session.workspace }}"
+      sandbox:               # Optional: only what the lab can't work without; omit it to stay Contained
+        network: internet    # local (default) | internet
+        read: ["~/.kube/config"] # read-only paths outside the lab: ~/... or /...
+        docker: true         # Docker's socket; shown as high risk. `sandbox: off` disables the sandbox (asks twice)
       processes:             # Optional foreground local binaries supervised by Urumi (macOS/Linux)
         - name: api
           command: ["my-api", "--port", "${{ .ports.http }}"]
@@ -128,7 +132,7 @@ infrastructure:
 
 ## Hooks Contract (`$URUMI_ENV_FILE` / `$URUMI_OUTPUT_FILE`)
 
-Hooks receive `URUMI_SESSION_ID`, `URUMI_PACK_DIR`, `URUMI_SESSION_WORKSPACE`, `URUMI_SESSION_HOME`, `URUMI_ENV_FILE`, and `URUMI_OUTPUT_FILE` (respecting the profile's `env` allowlist/set and two-pass output availability; note local `exec` labs are not a sandbox and still run as the host user):
+Hooks receive `URUMI_SESSION_ID`, `URUMI_PACK_DIR`, `URUMI_SESSION_WORKSPACE`, `URUMI_SESSION_HOME`, `URUMI_ENV_FILE`, and `URUMI_OUTPUT_FILE` (respecting the profile's `env` allowlist/set and two-pass output availability; with the sandbox on, host hooks run in it with the profile's `sandbox` permissions; without it they run as the host user):
 
 - Append `KEY=VALUE` lines to `$URUMI_ENV_FILE` to populate `${{ .vars.KEY }}` and export them to later hooks and `solve-all.sh`.
 - Append `key=value` lines to `$URUMI_OUTPUT_FILE` to populate `${{ .outputs.key }}` and `URUMI_OUTPUT_<KEY>`.

@@ -189,9 +189,35 @@ To make a pack work in the sandbox:
 - Write only to `${{ .session.workspace }}`, `${{ .session.home }}` and `$TMPDIR`. Read the pack's own files through `URUMI_PACK_DIR`.
 - Don't download anything from a host script. Put downloads in a container image, or run them on a target.
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
-- Run hooks and checks that need Docker or `kubectl` on a target with `where: target`. A host hook can't reach Docker in the sandbox, because Docker can reach every file on the computer.
+- Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
 Docker Compose, Terraform, and the `solve-all.sh` of other kinds of labs run outside the sandbox for now.
+
+#### Ask for more
+
+When a lab can't work within those limits, a profile can ask for more under `sandbox`:
+
+```yaml
+profiles:
+  local:
+    driver: exec
+    sandbox:
+      network: internet          # default: local
+      read: ["~/.kube/config"]   # files and folders outside the lab, read-only
+      docker: true               # Docker's socket
+```
+
+| Setting | What it allows |
+| --- | --- |
+| `network: internet` | Connections to any address, and looking up names. Without it, `local`: this computer only. |
+| `read` | Reading these files and folders. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
+| `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet. |
+
+The person sees what you ask for before the exam starts: the start panel says **Asks for more** in amber, and the trust question says, for example, "This exam can use the internet and read `~/.kube/config`." Reading files and the internet together, or Docker, is marked high risk, because that is how what a command reads could leave the computer. If an update asks for more than the person agreed to, Urumi asks again. A running session keeps what was agreed when it started.
+
+Ask for as little as you can. A profile without `sandbox`, or one that runs only in containers or machines, shows as **Contained**.
+
+To run a profile's commands without the sandbox, write `sandbox: off`. Use it only when nothing else works: the exam shows as **Unsandboxed** in red, Urumi asks the person twice before it starts, `pack validate` warns, and `pack test --trust` also needs `--allow-unsandboxed`.
 
 ### Supervised local processes
 

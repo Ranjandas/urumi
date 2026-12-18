@@ -74,12 +74,14 @@ func TestReadRootsSkipsHiddenFolders(t *testing.T) {
 }
 
 func TestFilterAssembles(t *testing.T) {
-	insns, err := filterProgram()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(insns) > 255 {
-		t.Fatalf("the filter has %d instructions; keep it short", len(insns))
+	for _, internet := range []bool{false, true} {
+		insns, err := filterProgram(internet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(insns) > 255 {
+			t.Fatalf("the filter has %d instructions; keep it short", len(insns))
+		}
 	}
 }
 
@@ -103,29 +105,50 @@ func TestBrokerAddressRules(t *testing.T) {
 	unixAddr := make([]byte, 20)
 	binary.LittleEndian.PutUint16(unixAddr, unix.AF_UNIX)
 	copy(unixAddr[2:], "/run/docker.sock")
+	otherUnix := make([]byte, 30)
+	binary.LittleEndian.PutUint16(otherUnix, unix.AF_UNIX)
+	copy(otherUnix[2:], "/run/docker.sock.evil")
+	abstract := []byte{1, 0, 0, 'd', 'o', 'c', 'k', 'e', 'r'}
+	resolver := make([]byte, 2+len(resolvedSocket)+1)
+	binary.LittleEndian.PutUint16(resolver, unix.AF_UNIX)
+	copy(resolver[2:], resolvedSocket)
 	unspec := make([]byte, 16)
 	cases := []struct {
 		name          string
 		addr          []byte
 		connect, bind bool
+		// With the internet, and with Docker, as the person agreed.
+		internet, docker bool
 	}{
-		{"127.0.0.1", inet4([4]byte{127, 0, 0, 1}, 8080), true, true},
-		{"127.0.0.53, not DNS", inet4([4]byte{127, 0, 0, 53}, 80), true, true},
-		{"DNS on 127.0.0.53", inet4([4]byte{127, 0, 0, 53}, 53), false, true},
-		{"0.0.0.0", inet4([4]byte{0, 0, 0, 0}, 8080), true, false},
-		{"the internet", inet4([4]byte{1, 1, 1, 1}, 443), false, false},
-		{"a private network", inet4([4]byte{192, 168, 1, 10}, 22), false, false},
-		{"::1", inet6(net.IPv6loopback, 8080), true, true},
-		{"::ffff:127.0.0.1", inet6(net.ParseIP("::ffff:127.0.0.1"), 8080), true, true},
-		{"::ffff:1.1.1.1", inet6(net.ParseIP("::ffff:1.1.1.1"), 443), false, false},
-		{"an IPv6 internet address", inet6(net.ParseIP("2606:4700::1111"), 443), false, false},
-		{"a Unix socket", unixAddr, false, false},
-		{"AF_UNSPEC", unspec, true, false},
-		{"too short", []byte{2, 0}, false, false},
+		{"127.0.0.1", inet4([4]byte{127, 0, 0, 1}, 8080), true, true, true, true},
+		{"127.0.0.53, not DNS", inet4([4]byte{127, 0, 0, 53}, 80), true, true, true, true},
+		{"DNS on 127.0.0.53", inet4([4]byte{127, 0, 0, 53}, 53), false, true, true, false},
+		{"0.0.0.0", inet4([4]byte{0, 0, 0, 0}, 8080), true, false, true, true},
+		{"the internet", inet4([4]byte{1, 1, 1, 1}, 443), false, false, true, false},
+		{"a private network", inet4([4]byte{192, 168, 1, 10}, 22), false, false, true, false},
+		{"::1", inet6(net.IPv6loopback, 8080), true, true, true, true},
+		{"::ffff:127.0.0.1", inet6(net.ParseIP("::ffff:127.0.0.1"), 8080), true, true, true, true},
+		{"::ffff:1.1.1.1", inet6(net.ParseIP("::ffff:1.1.1.1"), 443), false, false, true, false},
+		{"an IPv6 internet address", inet6(net.ParseIP("2606:4700::1111"), 443), false, false, true, false},
+		{"a Unix socket", unixAddr, false, false, false, true},
+		{"AF_UNSPEC", unspec, true, false, true, true},
+		{"too short", []byte{2, 0}, false, false, false, false},
+		{"another Unix socket", otherUnix, false, false, false, false},
+		{"an abstract Unix socket", abstract, false, false, false, false},
+		{"systemd-resolved", resolver, false, false, true, false},
 	}
+	local := resolved{}
+	internet := resolved{Policy: Policy{Allow: Permissions{Internet: true}}}
+	docker := resolved{DockerSocket: "/run/docker.sock"}
 	for _, c := range cases {
-		if got := connectAllowed(c.addr); got != c.connect {
+		if got := connectAllowed(c.addr, local); got != c.connect {
 			t.Errorf("connect to %s allowed = %v, want %v", c.name, got, c.connect)
+		}
+		if got := connectAllowed(c.addr, internet); got != c.internet {
+			t.Errorf("with the internet, connect to %s allowed = %v, want %v", c.name, got, c.internet)
+		}
+		if got := connectAllowed(c.addr, docker); got != c.docker {
+			t.Errorf("with Docker, connect to %s allowed = %v, want %v", c.name, got, c.docker)
 		}
 		if got := bindAllowed(c.addr); got != c.bind {
 			t.Errorf("bind to %s allowed = %v, want %v", c.name, got, c.bind)

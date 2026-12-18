@@ -613,8 +613,8 @@ type profileBrief struct {
 	Driver      string   `json:"driver"`
 	TargetIDs   []string `json:"targetIds"`
 	CostWarning string   `json:"costWarning,omitempty"`
-	// HostAccess lists what the exam does on this computer with this profile.
-	HostAccess []pack.HostItem `json:"hostAccess,omitempty"`
+	// Review is what the exam does on this computer with this profile, and how contained it is.
+	Review pack.HostReview `json:"review"`
 }
 
 func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]string, error) {
@@ -694,7 +694,7 @@ func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
 			Driver:      prof.Driver,
 			TargetIDs:   ids,
 			CostWarning: costWarn,
-			HostAccess:  pack.HostAccess(absDir, p, name),
+			Review:      pack.Review(absDir, p, name, sandbox.Enabled()),
 		}
 	}
 	domainWeights := make(map[string]float64, len(p.Domains))
@@ -1131,8 +1131,11 @@ type createSessionRequest struct {
 	Profile string `json:"profile"`
 	Mode    string `json:"mode"`
 	Async   bool   `json:"async"`
-	// TrustSource says that the user agreed to run packs from this pack's source.
+	// TrustSource says that the user agreed to run packs from this pack's source, and to what the profile
+	// asks for beyond the sandbox's defaults.
 	TrustSource bool `json:"trustSource"`
+	// AllowUnsandboxed says that the user confirmed a second time that the exam may turn the sandbox off.
+	AllowUnsandboxed bool `json:"allowUnsandboxed"`
 }
 
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
@@ -1212,7 +1215,13 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Nothing from a pack may run before this point.
-	if !s.requireTrust(w, r, absPackDir, req.TrustSource, pack.HostAccess(absPackDir, p, profileName)) {
+	review := pack.Review(absPackDir, p, profileName, sandbox.Enabled())
+	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review, pack.GrantOf(profSpec.Sandbox)) {
+		return
+	}
+	perms, err := sandbox.PermissionsOf(profSpec.Sandbox)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	packHash, err := pack.ContentHash(absPackDir)
@@ -1239,6 +1248,11 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessionStateDir := filepath.Join(s.stateDir, sessionID)
+	// The session keeps the permissions the person agreed to, even if the pack changes while it runs.
+	if err := sandbox.Record(sessionStateDir, perms); err != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Sprintf("record the session's sandbox permissions: %v", err))
+		return
+	}
 	envState, err := engine.PrepareSessionEnvPass1(sessionStateDir, sessionID, p.Metadata.ID, absPackDir, profileName, p.Settings.Duration, profSpec)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("prepare session environment: %v", err))

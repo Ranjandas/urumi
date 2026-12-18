@@ -362,8 +362,8 @@ type mxcRequest struct {
 }
 
 // request builds the MXC request that runs argv in the sandbox. Commands may write the session's
-// folders, read the pack and the readable system folders, and connect only to this computer. They may
-// use Windows' UI layer, which many programs need to start, but not the clipboard or other programs'
+// folders, read the pack, the readable system folders and the paths the person agreed to, and connect
+// only to this computer unless the person agreed to the internet. They may use Windows' UI layer, which many programs need to start, but not the clipboard or other programs'
 // windows and input.
 func request(p outerPolicy, argv, env []string, cwd string) mxcRequest {
 	var q mxcRequest
@@ -374,8 +374,11 @@ func request(p outerPolicy, argv, env []string, cwd string) mxcRequest {
 	q.Process.Cwd = cwd
 	q.Process.Env = env
 	q.Filesystem.ReadWrite = []string{p.Workspace, p.Home, p.Tmp}
-	q.Filesystem.ReadOnly = append([]string{p.PackDir}, readRoots(p.resolved)...)
+	q.Filesystem.ReadOnly = append(append([]string{p.PackDir}, readRoots(p.resolved)...), p.Read...)
 	q.Network.Egress.Default = "deny"
+	if p.Allow.Internet {
+		q.Network.Egress.Default = "allow"
+	}
 	q.Network.Ingress.Default = "deny"
 	q.Network.Ingress.HostLoopback = "allow"
 	q.UI.Disable = false
@@ -524,4 +527,9 @@ func platformEnv(r resolved) []string {
 		}
 	}
 	return env
+}
+
+// prepareDocker refuses: Docker on Windows is a named pipe, which the container can't be given yet.
+func prepareDocker(*resolved) error {
+	return errors.New("this exam needs Docker, and Urumi's sandbox can't give commands Docker on Windows yet")
 }

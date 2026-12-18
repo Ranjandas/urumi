@@ -7,7 +7,7 @@ import type {
   FileListResponse,
   FileReadResponse,
   FoundPack,
-  HostItem,
+  HostReview,
   PackSummary,
   PreflightReport,
   QuestionCheckResult,
@@ -26,8 +26,12 @@ export interface APIErrorDetails {
   files?: string[];
   packs?: FoundPack[];
   incomplete?: boolean;
-  /** What the exam does on this computer, sent with trust_required. */
-  access?: HostItem[];
+  /** What the exam does on this computer and how contained it is, sent with trust_required. */
+  review?: HostReview;
+  /** The person already trusts the source; the exam now asks for more than they agreed to. */
+  trusted?: boolean;
+  /** The exam turns the sandbox off, so the page must ask a second time and send allowUnsandboxed. */
+  unsandboxed?: boolean;
 }
 
 export class APIError extends Error {
@@ -146,6 +150,7 @@ export const apiClient = {
     mode: SessionMode;
     async?: boolean;
     trustSource?: boolean;
+    allowUnsandboxed?: boolean;
   }) =>
     requestJSON<SessionDetailResponse>('/api/sessions', {
       method: 'POST',

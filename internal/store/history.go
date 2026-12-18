@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -49,5 +50,25 @@ func (s *Store) IsSourceTrusted(ctx context.Context, source string) (bool, error
 // TrustSource remembers that the user agreed to run packs from source.
 func (s *Store) TrustSource(ctx context.Context, source string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO trusted_sources (source, trusted_at) VALUES (?, ?)`, source, formatTime(time.Now()))
+	return err
+}
+
+// SandboxGrant returns what the person let a profile reach beyond the sandbox's defaults, as the JSON that
+// SetSandboxGrant kept, or "" if they haven't been asked.
+func (s *Store) SandboxGrant(ctx context.Context, source, packID, profile string) (string, error) {
+	var grant string
+	err := s.db.QueryRowContext(ctx, `SELECT grant_json FROM sandbox_grants WHERE source = ? AND pack_id = ? AND profile = ?`,
+		source, packID, profile).Scan(&grant)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return grant, err
+}
+
+// SetSandboxGrant keeps what the person let a profile reach.
+func (s *Store) SetSandboxGrant(ctx context.Context, source, packID, profile, grantJSON string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sandbox_grants (source, pack_id, profile, grant_json, granted_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (source, pack_id, profile) DO UPDATE SET grant_json = excluded.grant_json, granted_at = excluded.granted_at`,
+		source, packID, profile, grantJSON, formatTime(time.Now()))
 	return err
 }

@@ -2,9 +2,11 @@ package pack
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -111,6 +113,9 @@ func Validate(packDir string) (*ValidationReport, error) {
 	validateSemantics(absDir, &p, &report.Issues, &report.Warnings)
 	warnOutsidePaths(absDir, &p, &report.Warnings)
 	warnComposeHostReach(absDir, &p, &report.Warnings)
+	for _, name := range slices.Sorted(maps.Keys(p.Infrastructure.Profiles)) {
+		checkSandboxSpec("infrastructure.profiles."+name+".sandbox", p.Infrastructure.Profiles[name].Sandbox, &report.Issues, &report.Warnings)
+	}
 	report.Valid = len(report.Issues) == 0
 	return report, nil
 }

@@ -17,13 +17,17 @@ package sandbox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
 // EnvVar turns the sandbox on when it is "on".
@@ -51,17 +55,95 @@ type Policy struct {
 	Tmp       string
 	// PackDir is the pack's folder. Commands may read it.
 	PackDir string
+	// Allow is what the person agreed to let commands reach beyond the defaults.
+	Allow Permissions
+	// err is why the session's permissions couldn't be read. A policy with an error runs nothing.
+	err error
 }
 
-// ForSession returns the policy for a session whose state lives in stateDir. The session folder itself
-// holds Urumi's own records, so only its workspace, home and tmp folders are writable.
+// Permissions are what a pack's commands may reach beyond the sandbox's defaults, as the person agreed.
+type Permissions struct {
+	// Off runs commands without the sandbox.
+	Off bool `json:"off,omitempty"`
+	// Internet lets commands connect anywhere and look up names.
+	Internet bool `json:"internet,omitempty"`
+	// Read lists files and folders, as full paths, that commands may read.
+	Read []string `json:"read,omitempty"`
+	// Docker lets commands use Docker's socket.
+	Docker bool `json:"docker,omitempty"`
+}
+
+// PermissionsOf turns a profile's sandbox settings into permissions, with ~ as the person's home folder.
+func PermissionsOf(spec *schema.SandboxSpec) (Permissions, error) {
+	if spec == nil {
+		return Permissions{}, nil
+	}
+	if spec.Off {
+		return Permissions{Off: true}, nil
+	}
+	perms := Permissions{Internet: spec.Internet(), Docker: spec.Docker}
+	for _, entry := range spec.Read {
+		path, err := expandRead(entry)
+		if err != nil {
+			return Permissions{}, err
+		}
+		perms.Read = append(perms.Read, path)
+	}
+	return perms, nil
+}
+
+func expandRead(entry string) (string, error) {
+	switch {
+	case strings.HasPrefix(entry, "~/"):
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("sandbox: find the home folder for %s: %w", entry, err)
+		}
+		return filepath.Join(home, filepath.FromSlash(entry[2:])), nil
+	case filepath.IsAbs(entry):
+		return filepath.Clean(entry), nil
+	}
+	return "", fmt.Errorf("sandbox: %s must start with ~/ or be a full path", entry)
+}
+
+// permissionsFile holds a session's permissions in its state folder, where sandboxed commands can't
+// write.
+const permissionsFile = "sandbox.json"
+
+// Record keeps the permissions the person agreed to for the session whose state lives in stateDir. Every
+// command of the session gets them, even if the pack changes while it runs.
+func Record(stateDir string, perms Permissions) error {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return err
+	}
+	b, err := json.Marshal(perms)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(stateDir, permissionsFile), b, 0o600)
+}
+
+// ForSession returns the policy for a session whose state lives in stateDir, with the permissions Record
+// kept. The session folder itself holds Urumi's own records, so only its workspace, home and tmp folders
+// are writable. A session without a record gets the defaults.
 func ForSession(stateDir, packDir string) Policy {
-	return Policy{
+	p := Policy{
 		Workspace: filepath.Join(stateDir, "workspace"),
 		Home:      filepath.Join(stateDir, "home"),
 		Tmp:       filepath.Join(stateDir, "tmp"),
 		PackDir:   packDir,
 	}
+	b, err := os.ReadFile(filepath.Join(stateDir, permissionsFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		p.err = fmt.Errorf("sandbox: read the session's permissions: %w", err)
+	default:
+		if err := json.Unmarshal(b, &p.Allow); err != nil {
+			p.err = fmt.Errorf("sandbox: read the session's permissions: %w", err)
+		}
+	}
+	return p
 }
 
 type policyKey struct{}
@@ -90,9 +172,16 @@ func Wrap(ctx context.Context, cmd *exec.Cmd) error {
 	return WrapWith(cmd, p)
 }
 
-// WrapWith makes cmd run in the sandbox with p. It does nothing when the sandbox is off.
+// WrapWith makes cmd run in the sandbox with p. It does nothing when the sandbox is off, or when the
+// person agreed to run the session's commands without it.
 func WrapWith(cmd *exec.Cmd, p Policy) error {
 	if !Enabled() {
+		return nil
+	}
+	if p.err != nil {
+		return p.err
+	}
+	if p.Allow.Off {
 		return nil
 	}
 	if cmd.Process != nil {
@@ -118,6 +207,12 @@ func WrapWith(cmd *exec.Cmd, p Policy) error {
 // themselves, such as the supervisor. It returns argv and env unchanged when the sandbox is off.
 func Command(p Policy, argv, env []string) ([]string, []string, error) {
 	if !Enabled() {
+		return argv, env, nil
+	}
+	if p.err != nil {
+		return nil, nil, p.err
+	}
+	if p.Allow.Off {
 		return argv, env, nil
 	}
 	if len(argv) == 0 {
@@ -151,10 +246,19 @@ type resolved struct {
 	Policy
 	// RealHome is the person's home folder, which commands may not read.
 	RealHome string
+	// Read is Allow.Read with links resolved, without the paths that don't exist.
+	Read []string
+	// DockerSocket is the real path of Docker's socket, when Allow.Docker is set. DockerHost is how
+	// commands reach it, for DOCKER_HOST.
+	DockerSocket string
+	DockerHost   string
 }
 
 func (p Policy) resolve() (resolved, error) {
 	var r resolved
+	if p.err != nil {
+		return r, p.err
+	}
 	if p.Workspace == "" || p.Home == "" || p.Tmp == "" || p.PackDir == "" {
 		return r, errors.New("sandbox: the policy needs a workspace, home, tmp and pack folder")
 	}
@@ -195,6 +299,29 @@ func (p Policy) resolve() (resolved, error) {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
 	}
+	r.Allow = p.Allow
+	for _, path := range p.Allow.Read {
+		if !filepath.IsAbs(path) {
+			return r, fmt.Errorf("sandbox: %s must be a full path", path)
+		}
+		ev, err := filepath.EvalSymlinks(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			// Nothing to read. A file made later stays hidden, as the sandbox can't name it in advance.
+			continue
+		}
+		if err != nil {
+			return r, fmt.Errorf("sandbox: %s: %w", path, err)
+		}
+		if ev == r.RealHome || filepath.Dir(ev) == ev {
+			return r, fmt.Errorf("sandbox: %s is too wide to read; name the files or folders the lab needs", path)
+		}
+		r.Read = append(r.Read, ev)
+	}
+	if p.Allow.Docker {
+		if err := prepareDocker(&r); err != nil {
+			return r, err
+		}
+	}
 	return r, nil
 }
 
@@ -211,6 +338,10 @@ func sandboxEnv(r resolved, env []string) []string {
 		switch envKey(k) {
 		case "TMPDIR":
 			continue
+		case "DOCKER_HOST", "DOCKER_CONTEXT":
+			if r.DockerHost != "" {
+				continue
+			}
 		case "PATH":
 			kv = k + "=" + visiblePath(r, v)
 		case "HOME":
@@ -226,6 +357,10 @@ func sandboxEnv(r resolved, env []string) []string {
 	}
 	if !homeSet {
 		out = append(out, "HOME="+r.Home)
+	}
+	if r.DockerHost != "" {
+		// The person's Docker settings are in the home folder the sandbox hides, so say where Docker is.
+		out = append(out, "DOCKER_HOST="+r.DockerHost)
 	}
 	return append(append(out, "TMPDIR="+r.Tmp), platformEnv(r)...)
 }
