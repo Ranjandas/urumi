@@ -17,9 +17,9 @@ func TestHostAccessForBundledPacks(t *testing.T) {
 		{dir: "../../packs/kubernetes-ops-mini", profile: "minikube", none: true},
 		{dir: "../../packs/kubernetes-ops-mini", profile: "docker", want: []string{"cluster: runs privileged"}},
 		{dir: "../../packs/smoke-local", profile: "exec", want: []string{
-			"scripts that run on your computer", "up: ./infra/up.sh", "Opens a terminal", "<vars.WORKSPACE>",
+			"scripts that run as you", "up: ./infra/up.sh", "Opens a terminal", "<vars.WORKSPACE>",
 			"after start, Seed smoke workspace", "Grading runs commands", "<outputs.workdir>/.smoke-secret",
-			"see only these of your environment variables",
+			"see only these of your environment variables", "any file you can", "connect to the internet",
 		}},
 	}
 	for _, c := range cases {
@@ -36,6 +36,9 @@ func TestHostAccessForBundledPacks(t *testing.T) {
 		}
 		var all []string
 		for _, it := range items {
+			if it.Area == "" || it.Level == "" {
+				t.Errorf("%s %s: item without area or level: %+v", c.dir, c.profile, it)
+			}
 			all = append(all, it.Text)
 			all = append(all, it.Details...)
 		}

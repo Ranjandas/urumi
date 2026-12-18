@@ -41,22 +41,29 @@ func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profil
 	return st.TrustSource(cmd.Context(), source)
 }
 
-// writeHostAccess prints what an exam does on this computer. Items that can expose files or secrets
-// start with "!".
+// writeHostAccess prints what an exam does on this computer, grouped by area, with each item's
+// level in words so that it reads without colour.
 func writeHostAccess(out io.Writer, access []pack.HostItem) {
 	if len(access) == 0 {
 		fmt.Fprintln(out, "\nIt names nothing that it runs or reads on your computer.")
 		return
 	}
-	fmt.Fprintln(out, "\nOn your computer, it:")
-	for _, it := range access {
-		mark := "-"
-		if it.Warning {
-			mark = "!"
-		}
-		fmt.Fprintf(out, "  %s %s\n", mark, it.Text)
-		for _, d := range it.Details {
-			fmt.Fprintf(out, "      %s\n", d)
+	access = pack.SortHostItems(append([]pack.HostItem(nil), access...))
+	fmt.Fprintln(out, "\nWhat it does on your computer:")
+	for _, area := range pack.Areas {
+		first := true
+		for _, it := range access {
+			if it.Area != area.ID {
+				continue
+			}
+			if first {
+				fmt.Fprintf(out, "\n  %s\n", area.Title)
+				first = false
+			}
+			fmt.Fprintf(out, "    %-9s %s\n", "["+it.Level+"]", it.Text)
+			for _, d := range it.Details {
+				fmt.Fprintf(out, "              %s\n", d)
+			}
 		}
 	}
 	fmt.Fprintln(out)

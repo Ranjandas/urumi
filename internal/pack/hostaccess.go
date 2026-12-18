@@ -14,17 +14,42 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
+// Areas group what an exam does on the computer by the boundary it crosses.
+const (
+	AreaPrograms = "programs" // commands that run as the person
+	AreaFiles    = "files"    // files and folders it reads or changes
+	AreaEnv      = "env"      // environment variables, which often hold tokens
+	AreaNetwork  = "network"  // connections from the computer
+	AreaSystem   = "system"   // Docker and operating system access from containers
+)
+
+// Areas lists the areas in the order they are shown, with their titles.
+var Areas = []struct{ ID, Title string }{
+	{AreaPrograms, "Programs"},
+	{AreaFiles, "Files"},
+	{AreaEnv, "Environment variables"},
+	{AreaNetwork, "Network"},
+	{AreaSystem, "Docker and system"},
+}
+
+// Levels say how much an item can expose.
+const (
+	LevelHigh    = "high"    // can expose the person's files, secrets or computer
+	LevelCaution = "caution" // runs as the person, but within the lab
+	LevelInfo    = "info"    // a limit, or something harmless worth knowing
+)
+
 // HostItem is one thing an exam does on the person's computer, written for them to read before
 // they agree to run it.
 type HostItem struct {
-	// Kind groups items: "commands", "files", "env", "containers", "terminal" or "editor".
-	Kind string `json:"kind"`
+	// Area is the boundary it crosses: programs, files, env, network or system.
+	Area string `json:"area"`
+	// Level is high, caution or info.
+	Level string `json:"level"`
 	// Text is one plain sentence.
 	Text string `json:"text"`
 	// Details lists the commands, files or settings, if any.
 	Details []string `json:"details,omitempty"`
-	// Warning marks items that can expose the person's files or secrets.
-	Warning bool `json:"warning,omitempty"`
 }
 
 // maxDetail limits how much of one command is shown.
@@ -58,11 +83,11 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 
 	var items []HostItem
 	runsCommands := false
-	add := func(it HostItem) {
-		if it.Kind == "commands" || it.Kind == "terminal" {
+	add := func(area, level, text string, details ...string) {
+		if area == AreaPrograms {
 			runsCommands = true
 		}
-		items = append(items, it)
+		items = append(items, HostItem{Area: area, Level: level, Text: text, Details: details})
 	}
 
 	switch prof.Driver {
@@ -73,14 +98,12 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 				scripts = append(scripts, key+": "+short(s))
 			}
 		}
-		add(HostItem{Kind: "commands", Text: "Builds and removes the lab with scripts that run on your computer as you.", Details: scripts, Warning: true})
+		add(AreaPrograms, LevelCaution, "Builds and removes the lab with scripts that run as you.", scripts...)
 	case "terraform":
-		add(HostItem{Kind: "commands", Text: "Runs Terraform or OpenTofu on your computer as you. Its providers, and any local-exec commands, run as you too.", Warning: true})
+		add(AreaPrograms, LevelHigh, "Runs Terraform or OpenTofu as you. Its providers and any local-exec commands run as you too.")
 	case "docker-compose":
 		if file, _ := prof.Config["file"].(string); file != "" {
-			if found := composeHostReach(packDir, file); len(found) > 0 {
-				add(HostItem{Kind: "containers", Text: "Its containers can reach parts of your computer:", Details: found, Warning: true})
-			}
+			items = append(items, composeHostItems(packDir, file)...)
 		}
 	}
 
@@ -89,10 +112,10 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 			continue
 		}
 		if t.Capabilities.Terminal {
-			add(HostItem{Kind: "terminal", Text: fmt.Sprintf("Opens a terminal on your computer as you (%s).", labelOf(t))})
+			add(AreaPrograms, LevelCaution, fmt.Sprintf("Opens a terminal as you (%s).", labelOf(t)))
 		}
 		if t.Capabilities.Editor != nil && t.Capabilities.Editor.Enabled {
-			add(HostItem{Kind: "editor", Text: "The editor can change files on your computer in " + readable(t.Capabilities.Editor.RootPath) + "."})
+			add(AreaFiles, LevelCaution, "The editor can change files in the lab's folder.", readable(t.Capabilities.Editor.RootPath))
 		}
 	}
 
@@ -109,7 +132,7 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 		}
 	}
 	if len(hooks) > 0 {
-		add(HostItem{Kind: "commands", Text: "Runs commands on your computer as you, before and after the lab:", Details: hooks, Warning: true})
+		add(AreaPrograms, LevelCaution, "Runs commands as you, before and after the lab.", hooks...)
 	}
 
 	var procs []string
@@ -120,7 +143,7 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 		procs = append(procs, pr.Name+": "+short(strings.Join(pr.Command, " ")))
 	}
 	if len(procs) > 0 {
-		add(HostItem{Kind: "commands", Text: "Keeps programs running on your computer as you while the lab is open:", Details: procs, Warning: true})
+		add(AreaPrograms, LevelCaution, "Keeps programs running as you while the lab is open.", procs...)
 	}
 
 	var checkCmds, files, envNames, credCmds []string
@@ -175,26 +198,57 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 		}
 	}
 	if len(checkCmds) > 0 {
-		add(HostItem{Kind: "commands", Text: "Grading runs commands on your computer as you:", Details: checkCmds, Warning: true})
+		add(AreaPrograms, LevelCaution, "Grading runs commands as you.", checkCmds...)
 	}
 	if len(credCmds) > 0 {
-		add(HostItem{Kind: "commands", Text: "Runs commands on your computer to get values for grading:", Details: credCmds, Warning: true})
+		add(AreaPrograms, LevelHigh, "Runs commands as you to get values for grading, such as tokens.", credCmds...)
 	}
 	if files = uniq(files); len(files) > 0 {
-		add(HostItem{Kind: "files", Text: "Reads these files on your computer:", Details: files, Warning: true})
+		var inLab, elsewhere []string
+		for _, f := range files {
+			if strings.HasPrefix(f, "<") {
+				inLab = append(inLab, f)
+			} else {
+				elsewhere = append(elsewhere, f)
+			}
+		}
+		if len(elsewhere) > 0 {
+			add(AreaFiles, LevelHigh, "Reads files outside the lab's folders.", elsewhere...)
+		}
+		if len(inLab) > 0 {
+			add(AreaFiles, LevelCaution, "Reads files in the lab's folders.", inLab...)
+		}
 	}
 	if envNames = uniq(envNames); len(envNames) > 0 {
-		add(HostItem{Kind: "env", Text: "Reads these environment variables from your computer:", Details: envNames, Warning: true})
+		add(AreaEnv, LevelHigh, "Reads these environment variables.", envNames...)
 	}
 
 	if runsCommands {
+		// Until commands run in a sandbox, they can do anything the person can. Say so.
+		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. Urumi doesn't limit this yet.")
+		add(AreaNetwork, LevelCaution, "Commands can connect to the internet and to other programs on your computer. Urumi doesn't limit this yet.")
 		if prof.Env != nil && prof.Env.Inherit == "allowlist" {
-			allow := uniq(append([]string(nil), prof.Env.Allow...))
-			add(HostItem{Kind: "env", Text: "Commands on your computer see only these of your environment variables:", Details: allow})
+			add(AreaEnv, LevelInfo, "Commands see only these of your environment variables.", uniq(append([]string(nil), prof.Env.Allow...))...)
 		} else {
-			add(HostItem{Kind: "env", Text: "Commands on your computer see all your environment variables, which can include passwords and tokens.", Warning: true})
+			add(AreaEnv, LevelHigh, "Commands see all your environment variables, which can include passwords and tokens.")
 		}
 	}
+	return SortHostItems(items)
+}
+
+// SortHostItems orders items by area, as in Areas, and puts the riskiest first within an area.
+func SortHostItems(items []HostItem) []HostItem {
+	areaRank := map[string]int{}
+	for i, a := range Areas {
+		areaRank[a.ID] = i
+	}
+	levelRank := map[string]int{LevelHigh: 0, LevelCaution: 1, LevelInfo: 2}
+	slices.SortStableFunc(items, func(a, b HostItem) int {
+		if d := areaRank[a.Area] - areaRank[b.Area]; d != 0 {
+			return d
+		}
+		return levelRank[a.Level] - levelRank[b.Level]
+	})
 	return items
 }
 
@@ -234,10 +288,47 @@ func uniq(in []string) []string {
 	return out
 }
 
-// composeHostReach lists Compose settings that give containers a way into the computer: folders
+// composeHostItems groups composeHostReach's findings by area for the trust question.
+func composeHostItems(packDir, file string) []HostItem {
+	var system, files, network []string
+	for _, f := range composeHostFindings(packDir, file) {
+		switch f.area {
+		case AreaFiles:
+			files = append(files, f.text)
+		case AreaNetwork:
+			network = append(network, f.text)
+		default:
+			system = append(system, f.text)
+		}
+	}
+	var items []HostItem
+	if len(system) > 0 {
+		items = append(items, HostItem{Area: AreaSystem, Level: LevelHigh, Text: "Containers get extra access to Docker or your computer.", Details: system})
+	}
+	if len(files) > 0 {
+		items = append(items, HostItem{Area: AreaFiles, Level: LevelHigh, Text: "Containers can use files and folders from your computer.", Details: files})
+	}
+	if len(network) > 0 {
+		items = append(items, HostItem{Area: AreaNetwork, Level: LevelHigh, Text: "A container shares your computer's network.", Details: network})
+	}
+	return items
+}
+
+type composeFinding struct{ area, text string }
+
+// composeHostReach lists Compose settings, as text, for pack validate.
+func composeHostReach(packDir, file string) []string {
+	var out []string
+	for _, f := range composeHostFindings(packDir, file) {
+		out = append(out, f.text)
+	}
+	return out
+}
+
+// composeHostFindings lists Compose settings that give containers a way into the computer: folders
 // from outside the pack, Docker's socket, privileged mode, the host's network or processes, extra
 // capabilities and devices. Folders inside the pack are fine, because the person can read them.
-func composeHostReach(packDir, file string) []string {
+func composeHostFindings(packDir, file string) []composeFinding {
 	absPack, err := filepath.Abs(packDir)
 	if err != nil {
 		return nil
@@ -255,7 +346,7 @@ func composeHostReach(packDir, file string) []string {
 		Include  []any                     `yaml:"include"`
 	}
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return []string{"The Compose file could not be read, so Urumi cannot tell what it reaches."}
+		return []composeFinding{{AreaSystem, "The Compose file could not be read, so Urumi cannot tell what it reaches."}}
 	}
 	base := filepath.Dir(composePath)
 	outside := func(src string) bool {
@@ -270,8 +361,10 @@ func composeHostReach(packDir, file string) []string {
 	}
 	isSocket := func(src string) bool { return strings.HasSuffix(src, "docker.sock") }
 
-	var found []string
-	note := func(format string, args ...any) { found = append(found, fmt.Sprintf(format, args...)) }
+	var found []composeFinding
+	note := func(area, format string, args ...any) {
+		found = append(found, composeFinding{area, fmt.Sprintf(format, args...)})
+	}
 
 	names := make([]string, 0, len(doc.Services))
 	for n := range doc.Services {
@@ -281,42 +374,42 @@ func composeHostReach(packDir, file string) []string {
 	for _, name := range names {
 		svc := doc.Services[name]
 		if b, _ := svc["privileged"].(bool); b {
-			note("%s: runs privileged, so it can take over Docker and often the computer", name)
+			note(AreaSystem, "%s: runs privileged, so it can take over Docker and often the computer", name)
 		}
 		for _, key := range []string{"network_mode", "pid", "ipc", "userns_mode", "uts", "cgroup"} {
 			if v, _ := svc[key].(string); v == "host" {
-				note("%s: uses the computer's %s (%s: host)", name, map[string]string{"network_mode": "network", "pid": "processes", "ipc": "shared memory", "userns_mode": "users", "uts": "host name", "cgroup": "control groups"}[key], key)
+				note(areaOfNamespace(key), "%s: uses the computer's %s (%s: host)", name, map[string]string{"network_mode": "network", "pid": "processes", "ipc": "shared memory", "userns_mode": "users", "uts": "host name", "cgroup": "control groups"}[key], key)
 			}
 		}
 		if caps := strList(svc["cap_add"]); len(caps) > 0 {
-			note("%s: adds capabilities %s", name, strings.Join(caps, ", "))
+			note(AreaSystem, "%s: adds capabilities %s", name, strings.Join(caps, ", "))
 		}
 		if devs := strList(svc["devices"]); len(devs) > 0 {
-			note("%s: uses devices %s", name, strings.Join(devs, ", "))
+			note(AreaSystem, "%s: uses devices %s", name, strings.Join(devs, ", "))
 		}
 		for _, opt := range strList(svc["security_opt"]) {
 			if strings.Contains(opt, "unconfined") {
-				note("%s: turns off a protection (%s)", name, opt)
+				note(AreaSystem, "%s: turns off a protection (%s)", name, opt)
 			}
 		}
 		for _, src := range bindSources(svc["volumes"]) {
 			switch {
 			case isSocket(src):
-				note("%s: uses Docker's socket (%s), so it can control Docker and often the computer", name, src)
+				note(AreaSystem, "%s: uses Docker's socket (%s), so it can control Docker and often the computer", name, src)
 			case outside(src):
-				note("%s: mounts %s from your computer", name, src)
+				note(AreaFiles, "%s: mounts %s from your computer", name, src)
 			}
 		}
 		for _, src := range strList(svc["env_file"]) {
 			if outside(src) {
-				note("%s: reads environment file %s from your computer", name, src)
+				note(AreaFiles, "%s: reads environment file %s from your computer", name, src)
 			}
 		}
 		if m, ok := svc["env_file"].([]any); ok {
 			for _, e := range m {
 				if em, ok := e.(map[string]any); ok {
 					if p, _ := em["path"].(string); p != "" && outside(p) {
-						note("%s: reads environment file %s from your computer", name, p)
+						note(AreaFiles, "%s: reads environment file %s from your computer", name, p)
 					}
 				}
 			}
@@ -333,7 +426,7 @@ func composeHostReach(packDir, file string) []string {
 		sort.Strings(keys)
 		for _, k := range keys {
 			if f, _ := kind.m[k]["file"].(string); f != "" && outside(f) {
-				note("%s %s: reads %s from your computer", kind.name, k, f)
+				note(AreaFiles, "%s %s: reads %s from your computer", kind.name, k, f)
 			}
 		}
 	}
@@ -345,14 +438,21 @@ func composeHostReach(packDir, file string) []string {
 	for _, k := range volNames {
 		if opts, ok := doc.Volumes[k]["driver_opts"].(map[string]any); ok {
 			if dev, _ := opts["device"].(string); dev != "" && outside(dev) {
-				note("volume %s: is %s on your computer", k, dev)
+				note(AreaFiles, "volume %s: is %s on your computer", k, dev)
 			}
 		}
 	}
 	if len(doc.Include) > 0 {
-		note("includes other Compose files, which Urumi does not check")
+		note(AreaSystem, "includes other Compose files, which Urumi does not check")
 	}
 	return slices.Compact(found)
+}
+
+func areaOfNamespace(key string) string {
+	if key == "network_mode" {
+		return AreaNetwork
+	}
+	return AreaSystem
 }
 
 // bindSources returns the host side of each bind mount in a service's volumes.

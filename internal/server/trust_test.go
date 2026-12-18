@@ -67,7 +67,7 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 		texts = append(texts, it.(map[string]any)["text"].(string))
 	}
 	joined := strings.Join(texts, "\n")
-	for _, want := range []string{"scripts that run on your computer", "Opens a terminal on your computer", "before and after the lab", "all your environment variables"} {
+	for _, want := range []string{"scripts that run as you", "Opens a terminal as you", "before and after the lab", "all your environment variables", "any file you can"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the trust question does not say %q; it says:\n%s", want, joined)
 		}

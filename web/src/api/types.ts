@@ -399,11 +399,16 @@ export interface ExamReport {
   generatedAt: string;
 }
 
+/** The boundary on the computer that an item crosses. */
+export type HostArea = 'programs' | 'files' | 'env' | 'network' | 'system';
+
+/** How much an item can expose: high can reach files, secrets or the computer. */
+export type HostLevel = 'high' | 'caution' | 'info';
+
 /** One thing an exam does on this computer, shown before the person agrees to run it. */
 export interface HostItem {
-  kind: 'commands' | 'files' | 'env' | 'containers' | 'terminal' | 'editor';
+  area: HostArea;
+  level: HostLevel;
   text: string;
   details?: string[];
-  /** The item can expose the person's files or secrets. */
-  warning?: boolean;
 }

@@ -6,6 +6,8 @@ export interface ConfirmOptions {
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  /** A wider dialog, such as 'max-w-2xl'. */
+  maxWidthClass?: string;
 }
 
 /** Asks a question in a dialog. Render the returned element, and await confirm() for the answer. */
@@ -30,9 +32,14 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
   );
 
   const element = options && (
-    <Dialog open onOpenChange={(open) => !open && answer(false)} title={options.title}>
+    <Dialog
+      open
+      onOpenChange={(open) => !open && answer(false)}
+      title={options.title}
+      maxWidthClass={options.maxWidthClass}
+    >
       <div className="px-5 py-4 space-y-4 text-sm">
-        <div className="space-y-2 max-h-[60vh] overflow-y-auto">{options.body}</div>
+        <div className="space-y-2 max-h-[65vh] overflow-y-auto -mx-1 px-1">{options.body}</div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={() => answer(false)}>
             Cancel

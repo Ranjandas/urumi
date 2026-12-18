@@ -231,14 +231,19 @@ function AppShell() {
           title: 'Do you trust this exam?',
           body: (
             <>
-              <p>This exam can run commands on your computer as you. Start it only if you trust where it came from.</p>
-              <p className="break-all font-mono-tabular text-xs text-[var(--ink2)]">
-                {err.details.source}
+              <p className="text-[var(--ink2)]">
+                Exams can run commands on your computer as you. Read what this one does, and start it only if you
+                trust where it came from.
               </p>
+              <div className="rounded-md border border-[var(--line)] bg-[var(--well)] px-3 py-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink3)]">Source</div>
+                <div className="break-all font-mono-tabular text-xs text-[var(--ink)]">{err.details.source}</div>
+              </div>
               <HostAccessList items={err.details.access ?? []} />
             </>
           ),
           confirmLabel: 'Trust and start',
+          maxWidthClass: 'max-w-2xl',
         });
         return agreed ? apiClient.createSession({ ...payload, trustSource: true }) : null;
       }

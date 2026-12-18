@@ -115,7 +115,7 @@ func newPackTestCmd() *cobra.Command {
 				return err
 			}
 			dataDir := filepath.Dir(dbPath)
-			solutions := pack.HostItem{Kind: "commands", Text: "pack test also runs the pack's solution scripts on your computer as you.", Warning: true}
+			solutions := pack.HostItem{Area: pack.AreaPrograms, Level: pack.LevelCaution, Text: "pack test also runs the pack's solution scripts as you."}
 			if trust {
 				// --trust skips the question, but the log still says what the pack does.
 				var access []pack.HostItem
