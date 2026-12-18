@@ -29,18 +29,31 @@ func listIn(t *testing.T, m *Manager, source string) (*SeveralPacksError, error)
 	return several, err
 }
 
-func TestSeveralScenariosFromOneRepository(t *testing.T) {
+// writeOnePack writes a pack at dir with one scenario in dir/scenario, called <id>-scenario.
+func writeOnePack(t *testing.T, dir, id, title, version, minApp string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "apiVersion: urumi.dev/v1beta1\nkind: Pack\nmetadata:\n  id: " + id + "\n  title: " + title + "\n  version: \"" + version + "\"\n  minAppVersion: \"" + minApp + "\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSamplePack(t, filepath.Join(dir, "scenario"), id+"-scenario", title, "1.0.0", "0.1.0")
+}
+
+func TestSeveralPacksFromOneRepository(t *testing.T) {
 	ctx := context.Background()
 	m, _, tmp := newSafetyManager(t)
 	repo := filepath.Join(tmp, "repo")
 	for _, id := range []string{"one", "two"} {
-		writeSamplePack(t, filepath.Join(repo, "packs", id), id, "Scenario "+id, "1.0.0", "1.0.0")
+		writeOnePack(t, filepath.Join(repo, "packs", id), id, "Pack "+id, "1.0.0", "1.0.0")
 	}
 	listed := commitAll(t, repo)
 	src := "file://" + repo
 
 	several, _ := listIn(t, m, src)
-	if several.Commit != listed || len(several.Packs) != 2 || several.Packs[0].Title != "Scenario one" || several.Packs[0].Problem != "" {
+	if several.Commit != listed || len(several.Packs) != 2 || several.Packs[0].Title != "Pack one" || several.Packs[0].Problem != "" {
 		t.Fatalf("list = %+v", several)
 	}
 	if recs, _ := m.List(ctx); len(recs) != 0 {
@@ -49,7 +62,7 @@ func TestSeveralScenariosFromOneRepository(t *testing.T) {
 
 	// The repository changes after the user saw the list.
 	for _, id := range []string{"one", "two"} {
-		writeSamplePack(t, filepath.Join(repo, "packs", id), id, "Scenario "+id, "2.0.0", "1.0.0")
+		writeOnePack(t, filepath.Join(repo, "packs", id), id, "Pack "+id, "2.0.0", "1.0.0")
 	}
 	latest := commitAll(t, repo)
 
@@ -69,13 +82,13 @@ func TestSeveralScenariosFromOneRepository(t *testing.T) {
 		}
 	}
 	if one, two := added[0].Record.LocalPath, added[2].Record.LocalPath; m.SourceOf(ctx, one) != m.SourceOf(ctx, two) {
-		t.Error("the scenarios have different sources, so each would ask for trust")
+		t.Error("the packs have different sources, so each would ask for trust")
 	}
 	if got := findIn(t, m, src)["packs/one"]; !got.Installed || got.Problem != "" {
 		t.Errorf("listed again: %+v", got)
 	}
 
-	// Each scenario is updated and removed alone, and updates follow the branch.
+	// Each pack is updated and removed alone, and updates follow the branch.
 	if _, err := m.Update(ctx, UpdateOptions{PackID: "one"}); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +106,7 @@ func TestSeveralScenariosFromOneRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(added[2].Record.LocalPath, "urumi.yaml")); err != nil {
-		t.Errorf("removing one scenario broke the other: %v", err)
+		t.Errorf("removing one pack broke the other: %v", err)
 	}
 	leftovers, _ := filepath.Glob(filepath.Join(tmp, "packs", fetchPrefix+"*"))
 	if len(leftovers) > 0 {
@@ -101,33 +114,33 @@ func TestSeveralScenariosFromOneRepository(t *testing.T) {
 	}
 }
 
-func TestFoundScenariosShowTheirProblems(t *testing.T) {
+func TestFoundPacksShowTheirProblems(t *testing.T) {
 	ctx := context.Background()
 	m, _, tmp := newSafetyManager(t)
 	root := filepath.Join(tmp, "folder")
-	writeSamplePack(t, filepath.Join(root, "good"), "good", "Good", "1.0.0", "1.0.0")
-	writeSamplePack(t, filepath.Join(root, "newer"), "newer", "Newer", "1.0.0", "9.0.0")
-	writeSamplePack(t, filepath.Join(root, "same"), "good", "Same ID", "1.0.0", "1.0.0")
-	writeSamplePack(t, filepath.Join(root, "taken"), "taken", "Taken", "1.0.0", "1.0.0")
-	writeSamplePack(t, filepath.Join(root, "broken"), "broken", "Broken", "1.0.0", "1.0.0")
-	if err := os.Remove(filepath.Join(root, "broken", "prompts", "q01.md")); err != nil {
+	writeOnePack(t, filepath.Join(root, "good"), "good", "Good", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, "newer"), "newer", "Newer", "1.0.0", "9.0.0")
+	writeOnePack(t, filepath.Join(root, "same"), "good", "Same ID", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, "taken"), "taken", "Taken", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, "broken"), "broken", "Broken", "1.0.0", "1.0.0")
+	if err := os.Remove(filepath.Join(root, "broken", "scenario", "prompts", "q01.md")); err != nil {
 		t.Fatal(err)
 	}
 	elsewhere := filepath.Join(tmp, "elsewhere")
-	writeSamplePack(t, elsewhere, "taken", "Taken", "1.0.0", "1.0.0")
+	writeOnePack(t, elsewhere, "taken", "Taken", "1.0.0", "1.0.0")
 	if _, err := m.Add(ctx, AddOptions{Source: elsewhere}); err != nil {
 		t.Fatal(err)
 	}
 
 	found := findIn(t, m, root)
-	for path, want := range map[string]string{"good": "", "newer": "9.0.0", "same": "same ID as the scenario in good", "taken": elsewhere, "broken": "q01.md"} {
+	for path, want := range map[string]string{"good": "", "newer": "9.0.0", "same": "same ID as the pack in good", "taken": elsewhere, "broken": "q01.md"} {
 		p, ok := found[path]
 		if !ok || (want == "") != (p.Problem == "") || !strings.Contains(p.Problem, want) {
 			t.Errorf("%s: %+v, want a problem with %q", path, p, want)
 		}
 	}
 	if found["broken"].Title != "Broken" {
-		t.Errorf("a broken scenario lost its title: %+v", found["broken"])
+		t.Errorf("a broken pack lost its title: %+v", found["broken"])
 	}
 	added, err := m.AddSeveral(ctx, root, "", []string{"good"})
 	if err != nil || added[0].Err != nil || added[0].Record.LocalPath != filepath.Join(root, "good") {
@@ -135,13 +148,13 @@ func TestFoundScenariosShowTheirProblems(t *testing.T) {
 	}
 }
 
-func TestSearchForScenariosHasLimits(t *testing.T) {
+func TestSearchForPacksHasLimits(t *testing.T) {
 	m, _, tmp := newSafetyManager(t)
 	root, outside := filepath.Join(tmp, "root"), filepath.Join(tmp, "outside")
-	writeSamplePack(t, filepath.Join(root, "a", "b", "c"), "deep", "Deep", "1.0.0", "1.0.0")
-	writeSamplePack(t, filepath.Join(root, "a", "b", "d", "e"), "deeper", "Deeper", "1.0.0", "1.0.0")
-	writeSamplePack(t, filepath.Join(root, ".hidden"), "hidden", "Hidden", "1.0.0", "1.0.0")
-	writeSamplePack(t, outside, "outside", "Outside", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, "a", "b", "c"), "deep", "Deep", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, "a", "b", "d", "e"), "deeper", "Deeper", "1.0.0", "1.0.0")
+	writeOnePack(t, filepath.Join(root, ".hidden"), "hidden", "Hidden", "1.0.0", "1.0.0")
+	writeOnePack(t, outside, "outside", "Outside", "1.0.0", "1.0.0")
 	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
 		t.Skipf("no links here: %v", err)
 	}
@@ -160,40 +173,85 @@ func TestSearchForScenariosHasLimits(t *testing.T) {
 	}
 }
 
+// Next to packs, a scenario outside any pack is listed unless its author marked it as unlisted.
 func TestUnlistedScenarios(t *testing.T) {
 	ctx := context.Background()
 	m, _, tmp := newSafetyManager(t)
 	root := filepath.Join(tmp, "root")
-	for _, id := range []string{"normal", "example", "broken"} {
+	writeOnePack(t, filepath.Join(root, "normal"), "normal", "Normal", "1.0.0", "1.0.0")
+	for _, id := range []string{"loose", "example"} {
 		writeSamplePack(t, filepath.Join(root, id), id, id, "1.0.0", "1.0.0")
 	}
-	for _, id := range []string{"example", "broken"} {
-		file := filepath.Join(root, id, "urumi.yaml")
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(strings.Replace(string(raw), "metadata:\n", "metadata:\n  unlisted: true\n", 1)), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	file := filepath.Join(root, "example", "urumi.yaml")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(root, "broken", "prompts", "q01.md")); err != nil {
+	if err := os.WriteFile(file, []byte(strings.Replace(string(raw), "metadata:\n", "metadata:\n  unlisted: true\n", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if found := findIn(t, m, root); len(found) != 1 || found["normal"].ID != "normal" {
-		t.Errorf("found %+v, want only the normal scenario", found)
+	found := findIn(t, m, root)
+	if len(found) != 2 || found["normal"].Kind != "Pack" || found["loose"].Kind != "Scenario" {
+		t.Errorf("found %+v, want the pack and the listed scenario", found)
 	}
 	if rec, err := m.Add(ctx, AddOptions{Source: root, Subpath: "example"}); err != nil || rec.ID != "example" {
 		t.Errorf("adding an unlisted scenario by its folder: %+v, %v", rec, err)
 	}
+}
 
-	if err := os.RemoveAll(filepath.Join(root, "normal")); err != nil {
+// A folder of scenarios without a Pack manifest is added as one pack, named after the folder or repository.
+func TestAFolderOfScenariosIsOnePack(t *testing.T) {
+	ctx := context.Background()
+	m, _, tmp := newSafetyManager(t)
+	root := filepath.Join(tmp, "My Labs.git")
+	writeSamplePack(t, filepath.Join(root, "one"), "one", "One", "1.0.0", "1.0.0")
+	writeSamplePack(t, filepath.Join(root, "deeper", "two"), "two", "Two", "1.0.0", "1.0.0")
+
+	rec, err := m.Add(ctx, AddOptions{Source: root})
+	if err != nil {
+		t.Fatalf("add a folder of scenarios: %v", err)
+	}
+	if rec.ID != "my-labs" || rec.LocalPath != root || !strings.Contains(rec.ManifestJSON, `"implicit":true`) {
+		t.Errorf("record = %+v, want the pack my-labs at the folder", rec)
+	}
+	if got := m.SourceOf(ctx, filepath.Join(root, "deeper", "two")); got != root {
+		t.Errorf("source of a scenario in it = %q, want the folder", got)
+	}
+	if _, err := m.Update(ctx, UpdateOptions{PackID: "my-labs"}); err != nil {
+		t.Errorf("update a pack without a manifest: %v", err)
+	}
+
+	// The name comes from the subpath when there is one, and one scenario is its own pack.
+	single := filepath.Join(tmp, "single")
+	writeSamplePack(t, filepath.Join(single, "labs", "inner", "solo"), "solo", "Solo", "1.2.0", "1.0.0")
+	if rec, err := m.Add(ctx, AddOptions{Source: single, Subpath: "labs"}); err != nil || rec.ID != "solo" || rec.Version != "1.2.0" || rec.Title != "Solo" {
+		t.Errorf("one scenario in a subfolder: %+v, %v", rec, err)
+	}
+	two := filepath.Join(tmp, "two")
+	writeSamplePack(t, filepath.Join(two, "labs", "a"), "a", "A", "1.0.0", "1.0.0")
+	writeSamplePack(t, filepath.Join(two, "labs", "b"), "b", "B", "1.0.0", "1.0.0")
+	if rec, err := m.Add(ctx, AddOptions{Source: two, Subpath: "labs"}); err != nil || rec.ID != "labs" {
+		t.Errorf("several scenarios in a subpath: %+v, %v", rec, err)
+	}
+
+	// Duplicate IDs and broken scenarios keep the folder out, and say where.
+	dup := filepath.Join(tmp, "dup")
+	writeSamplePack(t, filepath.Join(dup, "a"), "same", "A", "1.0.0", "1.0.0")
+	writeSamplePack(t, filepath.Join(dup, "b"), "same", "B", "1.0.0", "1.0.0")
+	if os.Remove(filepath.Join(dup, "a", "prompts", "q01.md")) != nil {
+		t.Fatal("remove a prompt")
+	}
+	_, err = m.Add(ctx, AddOptions{Source: dup})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) || !strings.Contains(err.Error(), "a/questions[0]") {
+		t.Errorf("broken scenario in a folder: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dup, "a", "prompts", "q01.md"), []byte("Q"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := m.Add(ctx, AddOptions{Source: root})
-	if err == nil || !strings.Contains(err.Error(), "unlisted") || !strings.Contains(err.Error(), "broken, example") {
-		t.Errorf("only unlisted scenarios: %v", err)
+	if _, err := m.Add(ctx, AddOptions{Source: dup}); err == nil || !strings.Contains(err.Error(), `the scenario ID "same" is also used by a`) {
+		t.Errorf("duplicate IDs in a folder: %v", err)
 	}
 }
 

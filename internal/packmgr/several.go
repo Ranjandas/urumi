@@ -48,32 +48,50 @@ func (e *SeveralPacksError) Error() string {
 	return fmt.Sprintf("there is no pack or scenario at the top of this source, but there are %d in its subfolders", len(e.Packs))
 }
 
-// checkForSeveral returns nil if src points to a folder that is a scenario or a pack. For a folder that has packs or
-// scenarios in its subfolders, it returns a SeveralPacksError that lists them. A pack is listed as one: the
-// scenarios in it are installed with it.
-func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit string) error {
+// checkForSeveral decides what Add installs from src. A folder that is a scenario or a pack is installed as it is. A
+// folder with scenarios in its subfolders and no pack among them is installed as one pack, and checkForSeveral
+// returns that pack's ID: the scenario's ID if there is one scenario, else the folder's or repository's name. For a
+// folder with packs in its subfolders, it returns a SeveralPacksError that lists them, and the scenarios outside
+// them.
+func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit string) (implicitID string, err error) {
 	dir, err := resolveSubpath(root, src.subpath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	head, err := pack.ReadHeader(dir)
 	switch {
 	case err == nil && (head.Kind == pack.KindScenario || head.Kind == pack.KindPack):
-		return nil
+		return "", nil
 	case err == nil && head.Kind == pack.KindCollection:
-		return errors.New("this folder is a collection. Add the pack that holds it, or one of its scenarios")
+		return "", errors.New("this folder is a collection. Add the pack that holds it, or one of its scenarios")
 	case errors.Is(err, pack.ErrNoManifest):
 		if !isDir(dir) {
-			return fmt.Errorf("there is no folder %q in this source", src.subpath)
+			return "", fmt.Errorf("there is no folder %q in this source", src.subpath)
 		}
 	default:
-		return err
+		return "", err
 	}
 	res := pack.FindScenarios(dir)
-	if len(res.Scenarios) == 0 && len(res.Problems) == 0 {
-		return fmt.Errorf("there is no %s in this folder, or in its subfolders up to %d levels down", pack.ManifestFileName, pack.MaxSearchDepth)
+	if len(res.Scenarios) == 0 && len(res.Packs) == 0 && len(res.Problems) == 0 {
+		return "", fmt.Errorf("there is no %s in this folder, or in its subfolders up to %d levels down", pack.ManifestFileName, pack.MaxSearchDepth)
 	}
+	if len(res.Packs) == 0 {
+		if len(res.Scenarios) == 1 && len(res.Problems) == 0 {
+			if found, _ := m.describePack(filepath.Join(dir, res.Scenarios[0])); found.ID != "" {
+				return found.ID, nil
+			}
+		}
+		name := src.base
+		if src.subpath != "" {
+			name = src.subpath
+		}
+		return pack.ImplicitPackID(name), nil
+	}
+	return "", m.listSeveral(ctx, src, dir, commit, res)
+}
 
+// listSeveral returns a SeveralPacksError that lists the packs in dir, and the scenarios outside them.
+func (m *Manager) listSeveral(ctx context.Context, src source, dir, commit string, res pack.SearchResult) error {
 	byID := map[string]store.InstalledPackRecord{}
 	installed, err := m.store.ListInstalledPacks(ctx)
 	if err != nil {
@@ -194,7 +212,7 @@ func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
 	if head.Metadata.Unlisted {
 		return found, true
 	}
-	if _, err := m.checkFolder(dir); err != nil {
+	if _, err := m.checkFolder(dir, ""); err != nil {
 		var tooOld *IncompatibleVersionError
 		var invalid *ValidationError
 		switch {
@@ -262,7 +280,7 @@ func (m *Manager) AddSeveral(ctx context.Context, rawSource, commit string, subp
 			_, result.Err = git(ctx, "", "file", "clone", "--quiet", "--", root, dir)
 		}
 		if result.Err == nil {
-			result.Record, result.Err = m.addFrom(ctx, one, dir, head, false)
+			result.Record, result.Err = m.addFrom(ctx, one, dir, head, "", false)
 		}
 		results = append(results, result)
 	}
