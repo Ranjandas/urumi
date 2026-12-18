@@ -7,6 +7,7 @@ import type {
   FileListResponse,
   FileReadResponse,
   FoundPack,
+  HostItem,
   PackSummary,
   PreflightReport,
   QuestionCheckResult,
@@ -25,6 +26,8 @@ export interface APIErrorDetails {
   files?: string[];
   packs?: FoundPack[];
   incomplete?: boolean;
+  /** What the exam does on this computer, sent with trust_required. */
+  access?: HostItem[];
 }
 
 export class APIError extends Error {

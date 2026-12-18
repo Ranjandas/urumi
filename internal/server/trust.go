@@ -6,13 +6,14 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
 // requireTrust lets a session start only if the user has agreed to run packs from its source. If
-// not, it answers with the source, so that the page can ask.
-func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, packDir string, agreed bool) bool {
+// not, it answers with the source and what the exam does on the computer, so that the page can ask.
+func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, packDir string, agreed bool, access []pack.HostItem) bool {
 	source := s.packMgr.SourceOf(r.Context(), packDir)
 	trusted, err := s.store.IsSourceTrusted(r.Context(), source)
 	if err == nil && !trusted && agreed {
@@ -23,10 +24,14 @@ func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, packDir st
 		return false
 	}
 	if !trusted {
-		writeJSON(w, http.StatusConflict, map[string]string{
+		if access == nil {
+			access = []pack.HostItem{}
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":  "This exam can run commands on your computer as you. Confirm that you trust its source to start it.",
 			"code":   "trust_required",
 			"source": source,
+			"access": access,
 		})
 	}
 	return trusted

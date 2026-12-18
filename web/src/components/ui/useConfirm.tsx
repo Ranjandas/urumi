@@ -32,7 +32,7 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
   const element = options && (
     <Dialog open onOpenChange={(open) => !open && answer(false)} title={options.title}>
       <div className="px-5 py-4 space-y-4 text-sm">
-        <div className="space-y-2">{options.body}</div>
+        <div className="space-y-2 max-h-[60vh] overflow-y-auto">{options.body}</div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={() => answer(false)}>
             Cancel

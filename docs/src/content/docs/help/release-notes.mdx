@@ -23,11 +23,12 @@ The first release, coming soon.
 
 - Two practice exams to start with, for [Linux and Kubernetes](/urumi/take-exams/add-exams/#exams-that-come-with-urumi).
 - Packs from Git, local folders and catalogs. A repository can hold several exams, and you pick the ones you want.
-- Urumi asks once per source before it runs a pack, and shows which files that run commands changed in an update. A failed update keeps the version you have.
+- Urumi asks once per source before it runs a pack, and lists what the exam does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
 
 **Labs**
 
 - Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview.
+- The editor never follows links out of the lab's folder, and an editor on your computer must name a folder.
 - Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
 - `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
 - Keep a lab after practice, and stop it later from the library.

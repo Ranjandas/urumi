@@ -60,6 +60,18 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("a script of the pack ran before the user trusted it")
 	}
+	// The question says what the exam does on the computer, so that the person can decide.
+	access, _ := body["access"].([]any)
+	var texts []string
+	for _, it := range access {
+		texts = append(texts, it.(map[string]any)["text"].(string))
+	}
+	joined := strings.Join(texts, "\n")
+	for _, want := range []string{"scripts that run on your computer", "Opens a terminal on your computer", "before and after the lab", "all your environment variables"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the trust question does not say %q; it says:\n%s", want, joined)
+		}
+	}
 
 	if status, body := call(http.MethodPost, "/api/sessions", `{"packId":"trust-pack","mode":"practice","trustSource":true}`); status != http.StatusCreated {
 		t.Fatalf("start with trust: %d %v", status, body)

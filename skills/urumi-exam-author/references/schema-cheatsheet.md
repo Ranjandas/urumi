@@ -107,7 +107,7 @@ infrastructure:
             terminal: true   # Opt-in (false if omitted); required on >=1 non-http-proxy target
             editor:
               enabled: true
-              rootPath: "${{ .vars.WORKSPACE }}" # Supports templates; local exec labs should use ${{ .session.workspace }}
+              rootPath: "${{ .vars.WORKSPACE }}" # Supports templates; required on the person's computer (exec), never "/"
         - id: web-app
           label: "Local Dashboard"
           transport:

@@ -110,6 +110,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 
 	validateSemantics(absDir, &p, &report.Issues, &report.Warnings)
 	warnOutsidePaths(absDir, &p, &report.Warnings)
+	warnComposeHostReach(absDir, &p, &report.Warnings)
 	report.Valid = len(report.Issues) == 0
 	return report, nil
 }
@@ -231,8 +232,9 @@ func validateSemantics(packDir string, p *schema.ExamPack, issues *[]Issue, warn
 				validateTemplateTextForProfile(issues, fmt.Sprintf("infrastructure.profiles.%s.targets[%d].transport.shell[%d]", profName, j, si), arg, profName, profOutputs)
 			}
 			if tgt.Capabilities.Editor != nil {
-				if prof.Driver == "exec" && tgt.Capabilities.Editor.Enabled && tgt.Capabilities.Editor.RootPath == "" {
-					addIssue(warnings, fmt.Sprintf("infrastructure.profiles.%s.targets[%d].capabilities.editor.rootPath", profName, j), "without rootPath the editor shows the person's whole computer; set it to a lab folder, such as \"${{ .session.workspace }}\"")
+				hostTarget := tgt.Transport.Type == "" || tgt.Transport.Type == "local-pty"
+				if hostTarget && tgt.Capabilities.Editor.Enabled && (tgt.Capabilities.Editor.RootPath == "" || tgt.Capabilities.Editor.RootPath == "/") {
+					addIssue(issues, fmt.Sprintf("infrastructure.profiles.%s.targets[%d].capabilities.editor.rootPath", profName, j), "an editor on this computer needs rootPath set to a lab folder, such as \"${{ .session.workspace }}\"; it must not show the person's whole computer")
 				}
 				if tgt.Capabilities.Editor.RootPath != "" {
 					validateTemplateTextForProfile(issues, fmt.Sprintf("infrastructure.profiles.%s.targets[%d].capabilities.editor.rootPath", profName, j), tgt.Capabilities.Editor.RootPath, profName, profOutputs)
@@ -716,4 +718,24 @@ func sortedMapKeys[V any](m map[string]V) []string {
 
 func addIssue(issues *[]Issue, path, msg string) {
 	*issues = append(*issues, Issue{Path: path, Message: msg})
+}
+
+// warnComposeHostReach warns about Compose settings that let containers reach the computer. They
+// are allowed, but the person is told about them before the exam starts.
+func warnComposeHostReach(packDir string, p *schema.ExamPack, warnings *[]Issue) {
+	names := make([]string, 0, len(p.Infrastructure.Profiles))
+	for name := range p.Infrastructure.Profiles {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		prof := p.Infrastructure.Profiles[name]
+		if prof.Driver != "docker-compose" {
+			continue
+		}
+		file, _ := prof.Config["file"].(string)
+		for _, found := range composeHostReach(packDir, file) {
+			addIssue(warnings, fmt.Sprintf("infrastructure.profiles.%s.config.file", name), found+"; people are told about this before the exam starts")
+		}
+	}
 }

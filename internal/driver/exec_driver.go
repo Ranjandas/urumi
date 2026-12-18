@@ -244,11 +244,7 @@ func (d *ExecDriver) OpenPTY(ctx context.Context, target driver.TargetEndpoint, 
 }
 
 func (d *ExecDriver) FileSystem(_ context.Context, target driver.TargetEndpoint) (driver.TargetFS, error) {
-	root := "/"
-	if target.Capabilities.Editor != nil && target.Capabilities.Editor.RootPath != "" {
-		root = target.Capabilities.Editor.RootPath
-	}
-	return NewLocalFS(root)
+	return NewLocalFS(localEditorRoot(target))
 }
 
 func (d *ExecDriver) Teardown(ctx context.Context, session driver.SessionContext, log driver.LogSink) error {

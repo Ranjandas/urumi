@@ -68,6 +68,8 @@ export interface ProfileBrief {
   driver: string;
   targetIds: string[];
   costWarning?: string;
+  /** What the exam does on this computer with this profile. */
+  hostAccess?: HostItem[];
 }
 
 export interface PackSummary {
@@ -395,4 +397,13 @@ export interface ExamReport {
   domains: DomainScore[];
   questions: QuestionCheckResult[];
   generatedAt: string;
+}
+
+/** One thing an exam does on this computer, shown before the person agrees to run it. */
+export interface HostItem {
+  kind: 'commands' | 'files' | 'env' | 'containers' | 'terminal' | 'editor';
+  text: string;
+  details?: string[];
+  /** The item can expose the person's files or secrets. */
+  warning?: boolean;
 }

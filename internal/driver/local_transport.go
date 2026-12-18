@@ -92,62 +92,103 @@ func LocalOpenPTY(ctx context.Context, target driver.TargetEndpoint, opts driver
 	return sess, nil
 }
 
-// LocalFS implements root-jailed TargetFS on the local filesystem.
+// LocalFS reads and writes files inside one folder on this computer. Every call goes through os.Root,
+// so a link inside the folder that points outside it is refused instead of followed. Without this, a
+// lab could put a link called notes.txt in its workspace that points to ~/.zshrc, and saving it in
+// the editor would change ~/.zshrc.
 type LocalFS struct {
 	root string
 }
 
-// NewLocalFS constructs a LocalFS rooted at root (defaults to "/" if empty).
+// NewLocalFS returns a LocalFS for root. Root must be set and must not be the top of the file system,
+// because the editor would then show the whole computer.
 func NewLocalFS(root string) (*LocalFS, error) {
-	if root == "" {
-		root = "/"
+	if strings.TrimSpace(root) == "" {
+		return nil, errors.New("the lab has no folder for the editor: set capabilities.editor.rootPath")
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
+	if abs == filepath.VolumeName(abs)+string(filepath.Separator) {
+		return nil, fmt.Errorf("the editor's folder must not be %s: set capabilities.editor.rootPath to a lab folder", abs)
+	}
 	return &LocalFS{root: abs}, nil
 }
 
-func (fs *LocalFS) resolve(reqPath string) (string, error) {
+// localEditorRoot is the folder a host target's editor may use.
+func localEditorRoot(target driver.TargetEndpoint) string {
+	if target.Capabilities.Editor != nil {
+		return target.Capabilities.Editor.RootPath
+	}
+	return ""
+}
+
+// rel turns a request path into a path relative to the root. Absolute paths must be inside the root.
+func (fs *LocalFS) rel(reqPath string) (string, error) {
 	if reqPath == "" || reqPath == "." || reqPath == "/" {
-		return fs.root, nil
+		return ".", nil
 	}
 	if filepath.IsAbs(reqPath) {
-		cleaned := filepath.Clean(reqPath)
-		rel, err := filepath.Rel(fs.root, cleaned)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		r, err := filepath.Rel(fs.root, filepath.Clean(reqPath))
+		if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 			return "", fmt.Errorf("path %q escapes root %q", reqPath, fs.root)
 		}
-		return cleaned, nil
+		return r, nil
 	}
-	joined := filepath.Clean(filepath.Join(fs.root, reqPath))
-	rel, err := filepath.Rel(fs.root, joined)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	r := filepath.Clean(reqPath)
+	if r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("path %q escapes root %q", reqPath, fs.root)
 	}
-	return joined, nil
+	return r, nil
+}
+
+// plain rewrites os.Root's error for a link that leaves the folder, so that the person can read it.
+func plain(reqPath string, err error) error {
+	if err != nil && strings.Contains(err.Error(), "path escapes from parent") {
+		return fmt.Errorf("%s points outside the lab's folder, so the editor won't open it: %w", reqPath, err)
+	}
+	return err
+}
+
+// open opens the root and resolves reqPath in it. The caller must close the root.
+func (fs *LocalFS) open(reqPath string) (*os.Root, string, error) {
+	r, err := fs.rel(reqPath)
+	if err != nil {
+		return nil, "", err
+	}
+	root, err := os.OpenRoot(fs.root)
+	if err != nil {
+		return nil, "", err
+	}
+	return root, r, nil
 }
 
 func (fs *LocalFS) List(_ context.Context, path string) ([]driver.FileEntry, error) {
-	resolved, err := fs.resolve(path)
+	root, r, err := fs.open(path)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(resolved)
+	defer root.Close()
+	dir, err := root.Open(r)
+	if err != nil {
+		return nil, plain(path, err)
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(-1)
 	if err != nil {
 		return nil, err
 	}
+	resolved := filepath.Join(fs.root, r)
 	out := make([]driver.FileEntry, 0, len(entries))
 	for _, e := range entries {
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		full := filepath.Join(resolved, e.Name())
 		out = append(out, driver.FileEntry{
 			Name:  e.Name(),
-			Path:  full,
+			Path:  filepath.Join(resolved, e.Name()),
 			IsDir: e.IsDir(),
 			Size:  info.Size(),
 			Mode:  fmt.Sprintf("%04o", info.Mode().Perm()),
@@ -158,16 +199,17 @@ func (fs *LocalFS) List(_ context.Context, path string) ([]driver.FileEntry, err
 }
 
 func (fs *LocalFS) Stat(_ context.Context, path string) (*driver.FileStat, error) {
-	resolved, err := fs.resolve(path)
+	root, r, err := fs.open(path)
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(resolved)
+	defer root.Close()
+	info, err := root.Stat(r)
 	if err != nil {
-		return nil, err
+		return nil, plain(path, err)
 	}
 	return &driver.FileStat{
-		Path:  resolved,
+		Path:  filepath.Join(fs.root, r),
 		IsDir: info.IsDir(),
 		Size:  info.Size(),
 		Mode:  fmt.Sprintf("%04o", info.Mode().Perm()),
@@ -176,41 +218,38 @@ func (fs *LocalFS) Stat(_ context.Context, path string) (*driver.FileStat, error
 }
 
 func (fs *LocalFS) ReadFile(_ context.Context, path string) ([]byte, error) {
-	resolved, err := fs.resolve(path)
+	root, r, err := fs.open(path)
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(resolved)
+	defer root.Close()
+	b, err := root.ReadFile(r)
+	return b, plain(path, err)
 }
 
 func (fs *LocalFS) WriteFile(_ context.Context, path string, data []byte, perm uint32) error {
-	resolved, err := fs.resolve(path)
-	if err != nil {
-		return err
-	}
-	if perm == 0 {
-		perm = 0o644
-	}
-	if err := os.MkdirAll(filepath.Dir(resolved), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(resolved, data, os.FileMode(perm))
+	return fs.write(path, data, perm, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 }
 
 func (fs *LocalFS) WriteFileExclusive(_ context.Context, path string, data []byte, perm uint32) error {
-	resolved, err := fs.resolve(path)
+	return fs.write(path, data, perm, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+}
+
+func (fs *LocalFS) write(path string, data []byte, perm uint32, flag int) error {
+	root, r, err := fs.open(path)
 	if err != nil {
 		return err
 	}
+	defer root.Close()
 	if perm == 0 {
 		perm = 0o644
 	}
-	if err := os.MkdirAll(filepath.Dir(resolved), 0o755); err != nil {
-		return err
+	if err := root.MkdirAll(filepath.Dir(r), 0o755); err != nil {
+		return plain(path, err)
 	}
-	f, err := os.OpenFile(resolved, os.O_WRONLY|os.O_CREATE|os.O_EXCL, os.FileMode(perm))
+	f, err := root.OpenFile(r, flag, os.FileMode(perm))
 	if err != nil {
-		return err
+		return plain(path, err)
 	}
 	if _, wErr := f.Write(data); wErr != nil {
 		_ = f.Close()
@@ -220,11 +259,12 @@ func (fs *LocalFS) WriteFileExclusive(_ context.Context, path string, data []byt
 }
 
 func (fs *LocalFS) MkdirAll(_ context.Context, path string) error {
-	resolved, err := fs.resolve(path)
+	root, r, err := fs.open(path)
 	if err != nil {
 		return err
 	}
-	return os.MkdirAll(resolved, 0o755)
+	defer root.Close()
+	return plain(path, root.MkdirAll(r, 0o755))
 }
 
 // waitCtxSleep is a small helper to pause cleanly honoring ctx.

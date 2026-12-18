@@ -20,6 +20,7 @@ import { ExamLibrary } from './screens/ExamLibrary';
 import { ScoreReport } from './screens/ScoreReport';
 import { Workbench } from './screens/Workbench';
 import { ThemeProvider } from './theme/ThemeProvider';
+import { HostAccessList } from './components/HostAccessList';
 
 type ActiveRoute =
   | { view: 'library' }
@@ -230,10 +231,11 @@ function AppShell() {
           title: 'Do you trust this exam?',
           body: (
             <>
-              <p>This exam can run commands on your computer as you.</p>
+              <p>This exam can run commands on your computer as you. Start it only if you trust where it came from.</p>
               <p className="break-all font-mono-tabular text-xs text-[var(--ink2)]">
                 {err.details.source}
               </p>
+              <HostAccessList items={err.details.access ?? []} />
             </>
           ),
           confirmLabel: 'Trust and start',

@@ -327,11 +327,7 @@ func (d *TerraformDriver) FileSystem(_ context.Context, target driver.TargetEndp
 	if target.Transport.Type == "ssh" {
 		return NewSFTPFS(target)
 	}
-	root := "/"
-	if target.Capabilities.Editor != nil && target.Capabilities.Editor.RootPath != "" {
-		root = target.Capabilities.Editor.RootPath
-	}
-	return NewLocalFS(root)
+	return NewLocalFS(localEditorRoot(target))
 }
 
 func (d *TerraformDriver) Teardown(ctx context.Context, session driver.SessionContext, log driver.LogSink) error {

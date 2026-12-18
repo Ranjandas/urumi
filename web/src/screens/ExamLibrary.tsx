@@ -851,6 +851,32 @@ export function ExamLibrary({
                     </div>
                   )}
 
+                  {activeProfileBrief?.hostAccess?.some((it) => it.warning) && (
+                    <details className="rounded-md bg-[var(--heroflagt)] border border-[var(--herowarn)]/60 px-3.5 py-2.5 text-xs text-[var(--heroflag)]">
+                      <summary className="flex items-start gap-2 cursor-pointer">
+                        <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--herowarn)] mt-0.5" />
+                        <span>
+                          This exam runs commands or reads files on your computer as you. Start it only if you trust
+                          where it came from. <span className="underline">See what it does</span>
+                        </span>
+                      </summary>
+                      <ul className="mt-2 ml-6 space-y-1.5" aria-label="What this exam does on your computer">
+                        {activeProfileBrief.hostAccess.map((it, i) => (
+                          <li key={i}>
+                            {it.text}
+                            {it.details && it.details.length > 0 && (
+                              <ul className="mt-0.5 font-mono-tabular break-all opacity-90">
+                                {it.details.map((d) => (
+                                  <li key={d}>{d}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+
                   <KeptLabsNotice
                     sessions={sessions}
                     packTitle={(id) => packs.find((p) => p.id === id)?.title ?? id}

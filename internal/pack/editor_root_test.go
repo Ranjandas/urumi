@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestValidateWarnsWhenEditorShowsTheWholeComputer(t *testing.T) {
+func TestValidateRefusesAnEditorOnTheWholeComputer(t *testing.T) {
 	src := "../../skills/urumi-exam-author/references/starter-pack"
 	raw, err := os.ReadFile(filepath.Join(src, "exam.yaml"))
 	if err != nil {
@@ -33,22 +33,22 @@ func TestValidateWarnsWhenEditorShowsTheWholeComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	warned := func(path string) bool {
+	refused := func(path string) bool {
 		rep, err := Validate(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, w := range rep.Warnings {
+		for _, w := range rep.Issues {
 			if strings.Contains(w.Message, "whole computer") {
 				return true
 			}
 		}
 		return false
 	}
-	if warned(src) {
-		t.Error("warned about a pack that sets rootPath")
+	if refused(src) {
+		t.Error("refused a pack that sets rootPath")
 	}
-	if !warned(dir) {
-		t.Error("no warning for an exec target without rootPath")
+	if !refused(dir) {
+		t.Error("no error for an exec target without rootPath")
 	}
 }
