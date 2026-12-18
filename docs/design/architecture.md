@@ -443,7 +443,7 @@ Strong versioning across the binary, schemas, and plugin contracts prevents comp
 ### 7.2 User-Facing Surfaces
 - **CLI**: `urumi version` (human-readable table) and `urumi version --json` (full build + schema matrix).
 - **Backend API**: `GET /api/version` returning app metadata, supported schema/protocol versions, and loaded built-in/external driver versions.
-- **Web UI**: Subtle `vX.Y.Z` version pill in the persistent top chrome / footer + a dedicated **About Urumi** dialog displaying App Version, Commit SHA, Build Date, Go Runtime, Supported Schemas (`ExamPack`, `DriverPlugin`, `Catalog`, `Report`), Active Drivers, License (`MIT`), and direct links to the User Guide & Release Notes.
+- **Web UI**: Subtle `vX.Y.Z` version pill in the persistent top chrome / footer + a dedicated **About Urumi** dialog displaying App Version, Commit SHA, Build Date, Go Runtime, Supported Schemas (`ExamPack`, `DriverPlugin`, `Catalog`, `Report`), Active Drivers, License (`Apache-2.0`), and direct links to the User Guide & Release Notes.
 
 ---
 

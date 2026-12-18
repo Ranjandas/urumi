@@ -11,6 +11,7 @@ metadata:
   authors:
     - name: "Urumi Maintainers"
       url: "https://github.com/Ranjandas/urumi"
+  license: "Apache-2.0"
   tags: ["linux", "permissions", "nginx", "logs", "cron", "shell"]
   summary: "Look after a small web server: share a folder safely, bring a broken website back, find errors in a log and schedule a backup."
 

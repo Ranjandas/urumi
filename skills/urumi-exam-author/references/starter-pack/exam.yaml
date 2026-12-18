@@ -11,7 +11,7 @@ metadata:
   authors:
     - name: "Urumi Exam Author Skill"
       url: "https://github.com/Ranjandas/urumi"
-  license: "MIT"
+  license: "MIT-0"
   tags: ["linux", "json", "starter", "exec"]
   summary: "Minimal local starter Exam Pack template demonstrating exec provisioning, JSON config assertions, envFrom secret redaction, and single-choice and short-answer questions."
   rules:

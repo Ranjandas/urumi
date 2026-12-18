@@ -2,7 +2,9 @@
 
 Bug reports and ideas are welcome as [issues](https://github.com/Ranjandas/urumi/issues). Report security problems as described in [SECURITY.md](SECURITY.md).
 
-The terms for outside code contributions are not published yet. Until they are, please open an issue instead of a pull request.
+Contributions are accepted under the [Apache License 2.0](LICENSE), the same licence as the project. You keep the copyright on your work.
+
+Sign off every commit with `git commit -s`. This adds a `Signed-off-by:` line, which says that you wrote the change or have the right to submit it under this licence, as described in the [Developer Certificate of Origin](https://developercertificate.org/).
 
 ## Set up
 

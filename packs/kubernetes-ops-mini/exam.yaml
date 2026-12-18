@@ -11,6 +11,7 @@ metadata:
   authors:
     - name: "Urumi Maintainers"
       url: "https://github.com/Ranjandas/urumi"
+  license: "Apache-2.0"
   tags: ["kubernetes", "kubectl", "deployments", "services", "configuration", "rbac"]
   summary: "Run an app on a real Kubernetes cluster: deploy it, repair a broken one, pass it settings and limit who can do what."
 
