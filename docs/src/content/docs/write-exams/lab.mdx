@@ -143,9 +143,9 @@ A local lab still runs as the user and can read any file the user can. `env` all
 Before a lab starts, Urumi shows the person what it does on their computer: the scripts, hooks, background programs and checks that run there, the files and environment variables it reads, and whether commands see all their environment variables, grouped by area and marked by risk. Keep that list short.
 </Aside>
 
-### The sandbox (experimental, macOS)
+### The sandbox (experimental)
 
-Urumi is adding a sandbox for everything a pack runs on the person's computer. It is off by default while it's tested. To try it on macOS, start Urumi with `URUMI_SANDBOX=on`:
+Urumi is adding a sandbox for everything a pack runs on the person's computer. It works on macOS and Linux, and is off by default while it's tested. To try it, start Urumi with `URUMI_SANDBOX=on`:
 
 ```bash
 URUMI_SANDBOX=on urumi ui
@@ -156,18 +156,30 @@ With the sandbox on, `exec` scripts, host hooks, supervised processes, host chec
 
 | Area | Allowed | Blocked |
 | --- | --- | --- |
-| Files | Read and write the session's `workspace`, `home` and `tmp` folders. Read the pack's folder and system programs. | The person's home folder, other users' folders, `/Volumes`, and shared temporary folders. |
-| Environment | `HOME` is the session's home folder and `TMPDIR` is its `tmp` folder. `PATH` keeps only folders outside the home folder. | Programs installed in the home folder, such as `~/.local/bin` or a Homebrew under the home folder. |
-| Network | Connections to this computer, such as `127.0.0.1` and `localhost`. | The internet and other computers. Unix sockets, which includes Docker's. |
+| Files | Read and write the session's `workspace`, `home` and `tmp` folders. Read the pack's folder and system programs. | The person's home folder, other users' folders, other disks, and shared temporary folders. On Linux also `/run/user`, `/dev/shm`, mail and logs. |
+| Environment | `HOME` is the session's home folder and `TMPDIR` is its `tmp` folder. `PATH` keeps only folders outside the home folder. | Programs installed in the home folder, such as `~/.local/bin`, or a Homebrew under `/home` on Linux. |
+| Network | Connections to this computer, such as `127.0.0.1` and `localhost`. | The internet and other computers. Unix sockets, which include Docker's. |
 | Programs | Starting programs, and signals to programs in the same sandbox. | Signals to the person's other programs, and changing system settings. |
+
+Programs a script leaves running keep these limits, and can still connect to this computer after the script ends.
+
+On Linux the sandbox is also stricter about the network: a program can only listen on `127.0.0.1` or `::1`, not on every address; it can't use UDP; and it can't reach DNS on this computer, which could carry what it read out through the computer's resolver. On macOS a program can listen on every address, and the macOS firewall decides whether other computers can connect.
+
+The sandbox needs:
+
+- **macOS**: `/usr/bin/sandbox-exec`, which every version ships.
+- **Linux**: Linux 6.12 or later on amd64 or arm64, with Landlock turned on (`landlock` is listed in `/sys/kernel/security/lsm`) and `kernel.yama.ptrace_scope` at 1 or less. Inside a container, Docker's default seccomp profile blocks calls the sandbox needs, so run Urumi on the computer itself.
+
+When the sandbox is on and the computer can't run it, Urumi says why and doesn't run the pack's commands.
 
 To make a pack work in the sandbox:
 
 - Write only to `${{ .session.workspace }}`, `${{ .session.home }}` and `$TMPDIR`. Read the pack's own files through `URUMI_PACK_DIR`.
 - Don't download anything from a host script. Put downloads in a container image, or run them on a target.
+- Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target`. A host hook can't reach Docker in the sandbox, because Docker can reach every file on the computer.
 
-`solve-all.sh`, Docker Compose and Terraform run outside the sandbox for now. Linux and Windows support come next.
+`solve-all.sh`, Docker Compose and Terraform run outside the sandbox for now. Windows support comes next.
 
 ### Supervised local processes
 

@@ -23,7 +23,7 @@ func available() error {
 	return nil
 }
 
-func wrapArgv(r resolved, argv []string) []string {
+func wrapArgv(r resolved, argv []string) ([]string, error) {
 	out := []string{
 		sandboxExec, "-p", profile,
 		"-D", "WORKSPACE=" + r.Workspace,
@@ -32,7 +32,7 @@ func wrapArgv(r resolved, argv []string) []string {
 		"-D", "PACK=" + r.PackDir,
 		"-D", "HOME=" + r.RealHome,
 	}
-	return append(out, argv...)
+	return append(out, argv...), nil
 }
 
 // hiddenRoots are the folders the profile doesn't let commands read. Keep it in step with urumi.sb.

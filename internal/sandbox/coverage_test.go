@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -37,6 +38,8 @@ var unsandboxed = map[string]string{
 	"cmd/urumi-driver-minikube/driver.go:*": "the minikube plugin runs minikube",
 
 	// Pending.
+	// The sandbox itself.
+	"internal/sandbox/sandbox_linux.go:*":        "the sandbox's own stages, which start the command locked in",
 	"internal/packtest/runner.go:runSolveScript": "pending: solution scripts often use Docker, so they move into the sandbox with its permissions in step 4 of #16",
 }
 
@@ -98,7 +101,15 @@ func TestEveryProcessGoesThroughTheSandbox(t *testing.T) {
 	}
 }
 
-// startsProcess reports whether body calls exec.Command or exec.CommandContext.
+// processStarters are the calls that start or become another program.
+var processStarters = map[string][]string{
+	"exec":    {"Command", "CommandContext"},
+	"os":      {"StartProcess"},
+	"syscall": {"ForkExec", "StartProcess", "Exec"},
+	"unix":    {"ForkExec", "Exec"},
+}
+
+// startsProcess reports whether body calls one of processStarters.
 func startsProcess(body *ast.BlockStmt) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -107,7 +118,7 @@ func startsProcess(body *ast.BlockStmt) bool {
 			return true
 		}
 		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "exec" && (sel.Sel.Name == "Command" || sel.Sel.Name == "CommandContext") {
+			if pkg, ok := sel.X.(*ast.Ident); ok && slices.Contains(processStarters[pkg.Name], sel.Sel.Name) {
 				found = true
 			}
 		}

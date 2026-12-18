@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package sandbox
 
@@ -11,8 +11,8 @@ func available() error {
 	return fmt.Errorf("Urumi can't sandbox commands on %s yet", runtime.GOOS)
 }
 
-func wrapArgv(_ resolved, argv []string) []string {
-	return argv
+func wrapArgv(_ resolved, argv []string) ([]string, error) {
+	return argv, nil
 }
 
 func hiddenRoots(resolved) []string { return nil }

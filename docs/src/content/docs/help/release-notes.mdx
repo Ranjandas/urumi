@@ -30,7 +30,7 @@ The first release, coming soon.
 - Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview.
 - The editor never follows links out of the lab's folder, and an editor on your computer must name a folder.
 - Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
-- An experimental sandbox on macOS, turned on with `URUMI_SANDBOX=on`. Commands a pack runs on your computer can't read your home folder, reach the internet, or touch your other programs. See [the sandbox](/urumi/write-exams/lab/#the-sandbox-experimental-macos).
+- An experimental sandbox on macOS and Linux, turned on with `URUMI_SANDBOX=on`. Commands a pack runs on your computer can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later. See [the sandbox](/urumi/write-exams/lab/#the-sandbox-experimental).
 - `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
 - Keep a lab after practice, and stop it later from the library.
 
