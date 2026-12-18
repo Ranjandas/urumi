@@ -247,8 +247,9 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"connect to localhost by name", fmt.Sprintf("curl -sf --max-time 5 http://localhost:%d/", l.port), "reached"},
 		{"run a background job and stop it", "sleep 30 & kill $! && echo ok", "ok"},
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + slash(l.helper), "ok"},
-		{"cd up and down", `mkdir -p d && cd d && cd .. && echo ok`, "ok"},
-		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
+		{"cd up and down", `mkdir -p d && cd d && cd .. && cd ./d/../d && echo ok`, "ok"},
+		{"cd into the pack", "cd " + slash(l.policy.PackDir) + " && cat exam.yaml", "pack-file"},
+		{"empty the workspace", `mkdir -p d/e && touch d/e/f x && rm -rf ./* && ls -A | wc -l | tr -d ' '`, "0"},
 	}
 	for _, c := range allowed {
 		t.Run(c.name, func(t *testing.T) {
@@ -428,11 +429,17 @@ type term struct {
 	mu   sync.Mutex
 	buf  strings.Builder
 	done chan struct{}
+	sent int // prompts answered
 }
 
 func (l lab) terminal(t *testing.T) *term {
 	t.Helper()
-	cmd := l.start(t, "exec sh -i")
+	needSandbox(t)
+	t.Setenv(EnvVar, "on")
+	must(t, os.MkdirAll(l.policy.Workspace, 0o700))
+	cmd := exec.Command("sh") // as the lab terminal runs it
+	cmd.Dir = l.policy.Workspace
+	must(t, Wrap(WithPolicy(context.Background(), l.policy), cmd))
 	s, err := terminal.Start(context.Background(), cmd, 24, 80)
 	must(t, err)
 	tm := &term{s: s, done: make(chan struct{})}
@@ -463,67 +470,28 @@ func (tm *term) waitFor(s string) bool {
 	return waitFor(15*time.Second, func() bool { return strings.Contains(tm.output(), s) })
 }
 
-// TestTerminalDiagnostics shows what reaches a pseudoconsole from a sandboxed command.
-func TestTerminalDiagnostics(t *testing.T) {
-	l := newLab(t)
-	for _, argv := range [][]string{
-		{"cmd.exe", "/c", "echo from-cmd"},
-		{"sh", "-c", "echo from-sh; read x; echo got=$x"},
-		{"cmd.exe"},
-		{"sh", "-i"},
-	} {
-		t.Run(argv[0], func(t *testing.T) {
-			needSandbox(t)
-			t.Setenv(EnvVar, "on")
-			cmd := exec.Command(argv[0], argv[1:]...)
-			cmd.Dir = l.policy.Workspace
-			must(t, os.MkdirAll(cmd.Dir, 0o700))
-			must(t, Wrap(WithPolicy(context.Background(), l.policy), cmd))
-			s, err := terminal.Start(context.Background(), cmd, 24, 80)
-			must(t, err)
-			defer s.Close()
-			var mu sync.Mutex
-			var buf strings.Builder
-			go func() {
-				b := make([]byte, 4096)
-				for {
-					n, err := s.Read(b)
-					mu.Lock()
-					buf.Write(b[:n])
-					mu.Unlock()
-					if err != nil {
-						return
-					}
-				}
-			}()
-			time.Sleep(3 * time.Second)
-			_, _ = s.Write([]byte("echo typed-$((1+1))\r"))
-			time.Sleep(2 * time.Second)
-			_, _ = s.Write([]byte("exit\r"))
-			werr := make(chan error, 1)
-			go func() { werr <- s.Wait() }()
-			select {
-			case err := <-werr:
-				t.Logf("exited: %v", err)
-			case <-time.After(15 * time.Second):
-				t.Logf("still running after 15s")
-			}
-			time.Sleep(500 * time.Millisecond)
-			mu.Lock()
-			t.Logf("output: %q", buf.String())
-			mu.Unlock()
-		})
+// send types line once the shell shows a prompt it hasn't answered yet.
+func (tm *term) send(t *testing.T, line string) {
+	t.Helper()
+	if !waitFor(15*time.Second, func() bool { return strings.Count(tm.output(), "$ ") > tm.sent }) {
+		t.Fatalf("no prompt:\n%s", tm.output())
 	}
+	tm.sent = strings.Count(tm.output(), "$ ")
+	_, _ = tm.s.Write([]byte(line + "\r"))
 }
 
 func TestSandboxedTerminal(t *testing.T) {
 	l := newLab(t)
 	tm := l.terminal(t)
-	_, _ = tm.s.Write([]byte("echo answer=$((6*7)); sleep 20 & kill $! && echo stopped\r"))
-	if !tm.waitFor("answer=42") || !tm.waitFor("stopped") {
-		t.Errorf("the terminal didn't work in the sandbox:\n%s", tm.output())
+	tm.send(t, "echo answer=$((6*7))")
+	if !tm.waitFor("answer=42") {
+		t.Fatalf("the terminal didn't run a command:\n%s", tm.output())
 	}
-	_, _ = tm.s.Write([]byte("exit\r"))
+	tm.send(t, "cd .. ; cd workspace && sleep 20 & kill $! && echo stopped")
+	if !tm.waitFor("stopped") {
+		t.Fatalf("the terminal didn't run a second command:\n%s", tm.output())
+	}
+	tm.send(t, "exit")
 	select {
 	case <-tm.done:
 	case <-time.After(15 * time.Second):
@@ -534,11 +502,11 @@ func TestSandboxedTerminal(t *testing.T) {
 func TestCtrlCInASandboxedTerminal(t *testing.T) {
 	l := newLab(t)
 	tm := l.terminal(t)
-	_, _ = tm.s.Write([]byte("echo ready\r"))
+	tm.send(t, "echo ready")
 	if !tm.waitFor("ready") {
 		t.Fatalf("the terminal didn't start:\n%s", tm.output())
 	}
-	_, _ = tm.s.Write([]byte("sleep 30\r"))
+	tm.send(t, "sleep 30")
 	time.Sleep(2 * time.Second)
 	_, _ = tm.s.Write([]byte{3})
 	time.Sleep(time.Second)
