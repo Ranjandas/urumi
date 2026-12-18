@@ -235,7 +235,7 @@ export function QuestionPane({
           )}
         </div>
 
-        <MarkdownView content={question.promptMarkdown} />
+        <MarkdownView content={question.promptMarkdown} pictureDir={question.promptDir} />
 
         {/* Self-Tracking Tickable Lab Steps */}
         {question.steps && question.steps.length > 0 && (

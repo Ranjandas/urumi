@@ -61,10 +61,26 @@ A few more things help:
 - **Say each thing once.** Keep the checklist to short results, such as "The snapshot is saved", instead of repeating the steps.
 - **Write file paths in full** at least once. Urumi adds an **Open** button for the files a question mentions.
 
+### Pictures
+
+Put pictures in the pack and add them with Markdown:
+
+```md
+![The network: web, app and db on one bridge](./images/network.png)
+```
+
+- **The address is relative to the text it's in.** A picture in `prompts/q01.md` written as `./images/network.png` is `prompts/images/network.png`. In `INFRA.md`, `hints` and `connectionHint`, it is relative to the pack's folder.
+- **Use `.png`, `.jpg`, `.gif`, `.webp` or `.svg`**, up to 10 MB each.
+- **Urumi shows only the pictures your text names.** Pictures in `graders/` and `solutions/` are never shown, so they can't give the answers away.
+- **Pictures on the web aren't loaded.** Loading one would tell that server who is taking the exam and when, and it fails without a network. Urumi shows a link instead, so put the picture in the pack.
+- **Write useful alt text.** It is what a screen reader says, and what shows if the picture can't.
+
+`urumi pack validate` warns about pictures that are missing, on the web, or in a folder Urumi won't show.
+
 You can use outputs from the lab in the prompt, such as `${{ .outputs.workdir }}`. The workbench shows the real value. See [Template values](/urumi/reference/templates/).
 
 <Aside type="note" title="Supported Markdown">
-Prompts, `connectionHint`, `hints`, and `INFRA.md` support GitHub Flavored Markdown: headings (`#`–`######`), paragraphs, bold, italics, strikethrough, inline code, fenced code blocks with copy buttons, tables, nested and ordered lists, blockquotes, horizontal rules, and `http://`, `https://`, or `#` links. Raw HTML is escaped and shown as plain text so literal placeholders like `<pod-name>` remain visible without running HTML.
+Prompts, `connectionHint`, `hints`, and `INFRA.md` support GitHub Flavored Markdown: headings (`#`–`######`), paragraphs, bold, italics, strikethrough, inline code, fenced code blocks with copy buttons, tables, nested and ordered lists, blockquotes, horizontal rules, [pictures](#pictures), and `http://`, `https://`, or `#` links. Raw HTML is escaped and shown as plain text so literal placeholders like `<pod-name>` remain visible without running HTML.
 
 `steps`, option `text`, check `description` and `explanation` are single lines of text. They support inline code, bold and italics only: links show as plain text, and lists and headings show as typed.
 </Aside>

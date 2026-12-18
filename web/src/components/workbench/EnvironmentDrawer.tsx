@@ -15,6 +15,8 @@ export interface EnvironmentDrawerProps {
   targets: TargetEndpoint[];
   outputs: Record<string, unknown>;
   topologyMarkdown?: string;
+  /** The Lab Brief's folder in the pack, for its pictures. */
+  topologyDir?: string;
   onNewTerminal: (targetId: string) => void;
   onFocusTerminal: (targetId: string) => void;
   onOpenWebTab?: (targetId: string, urlKey?: string, label?: string) => void;
@@ -28,6 +30,7 @@ export function EnvironmentDrawer({
   targets,
   outputs,
   topologyMarkdown,
+  topologyDir,
   onNewTerminal,
   onFocusTerminal,
   onOpenWebTab,
@@ -184,7 +187,7 @@ export function EnvironmentDrawer({
               Topology Brief
             </h3>
             <div className="rounded-md border border-[var(--line)] bg-[var(--ground)] p-3.5">
-              <MarkdownView content={topologyMarkdown} />
+              <MarkdownView content={topologyMarkdown} pictureDir={topologyDir} />
             </div>
           </section>
         )}

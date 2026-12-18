@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 
 	"github.com/Ranjandas/urumi/internal/tmpl"
@@ -38,23 +39,28 @@ type RuntimeContext struct {
 // RenderedQuestion contains what a candidate may see of a question, with all template expressions
 // resolved.
 type RenderedQuestion struct {
-	ID             string                  `json:"id"`
-	Type           string                  `json:"type"`
-	Domain         string                  `json:"domain"`
-	Title          string                  `json:"title"`
-	Weight         float64                 `json:"weight"`
-	Target         string                  `json:"target,omitempty"`
-	ConnectionHint string                  `json:"connectionHint,omitempty"`
-	PromptMarkdown string                  `json:"promptMarkdown"`
-	Hints          []string                `json:"hints,omitempty"`
-	Steps          []string                `json:"steps,omitempty"`
-	Options        []schema.QuestionOption `json:"options,omitempty"`
+	ID             string  `json:"id"`
+	Type           string  `json:"type"`
+	Domain         string  `json:"domain"`
+	Title          string  `json:"title"`
+	Weight         float64 `json:"weight"`
+	Target         string  `json:"target,omitempty"`
+	ConnectionHint string  `json:"connectionHint,omitempty"`
+	PromptMarkdown string  `json:"promptMarkdown"`
+	// PromptDir is the prompt file's folder in the pack, with forward slashes. Pictures in the prompt are
+	// relative to it; pictures in hints and the connection hint are relative to the pack's root.
+	PromptDir string                  `json:"promptDir,omitempty"`
+	Hints     []string                `json:"hints,omitempty"`
+	Steps     []string                `json:"steps,omitempty"`
+	Options   []schema.QuestionOption `json:"options,omitempty"`
 }
 
 // RenderedExam contains the post-provision rendered topology brief and questions.
 type RenderedExam struct {
-	TopologyMarkdown string             `json:"topologyMarkdown,omitempty"`
-	Questions        []RenderedQuestion `json:"questions"`
+	TopologyMarkdown string `json:"topologyMarkdown,omitempty"`
+	// TopologyDir is the Lab Brief's folder in the pack, with forward slashes.
+	TopologyDir string             `json:"topologyDir,omitempty"`
+	Questions   []RenderedQuestion `json:"questions"`
 }
 
 func (rc RuntimeContext) templateData() map[string]any {
@@ -135,6 +141,7 @@ func RenderExamContent(packDir string, p *schema.ExamPack, profileName string, r
 			return nil, err
 		}
 		out.TopologyMarkdown = renderedTopo
+		out.TopologyDir = path.Dir(filepath.ToSlash(prof.TopologyFile))
 	}
 
 	for _, q := range p.Questions {
@@ -188,6 +195,7 @@ func RenderExamContent(packDir string, p *schema.ExamPack, profileName string, r
 			Target:         q.Target,
 			ConnectionHint: connHint,
 			PromptMarkdown: promptMD,
+			PromptDir:      path.Dir(filepath.ToSlash(q.PromptFile)),
 			Hints:          hints,
 			Steps:          steps,
 			Options:        q.Options,
