@@ -552,4 +552,3 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 		t.Fatalf("the terminal didn't answer after Ctrl+C:\n%s", tm.output())
 	}
 }
-
