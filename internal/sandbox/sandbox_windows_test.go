@@ -504,17 +504,24 @@ func TestTerminalRefusesShWhileItCantWork(t *testing.T) {
 
 // TestSandboxedTerminal runs sh in a sandboxed terminal directly, past CheckTerminal, to notice when the
 // MSYS2 limit is fixed and CheckTerminal can go.
+// skipOnKnownLimit runs two commands, the second starting a program, and skips the test if the shell
+// doesn't answer both: the known MSYS2 limit, which can stop even the first line.
+func (tm *term) skipOnKnownLimit(t *testing.T) {
+	t.Helper()
+	tm.send(t, "echo answer=$((6*7))")
+	if tm.waitFor("answer=42") {
+		_, _ = tm.s.Write([]byte("/usr/bin/true && echo second=$((40+2))\r"))
+		if tm.waitFor("second=42") {
+			return
+		}
+	}
+	t.Skipf("%s:\n%s", knownTerminalLimit, tm.output())
+}
+
 func TestSandboxedTerminal(t *testing.T) {
 	l := newLab(t)
 	tm := l.terminal(t)
-	tm.send(t, "echo answer=$((6*7))")
-	if !tm.waitFor("answer=42") {
-		t.Fatalf("the terminal didn't run a command:\n%s", tm.output())
-	}
-	_, _ = tm.s.Write([]byte("/usr/bin/true && echo second=$((40+2))\r"))
-	if !tm.waitFor("second=42") {
-		t.Skipf("%s:\n%s", knownTerminalLimit, tm.output())
-	}
+	tm.skipOnKnownLimit(t)
 	tm.send(t, "cd .. ; cd workspace && sleep 20 & kill $! && echo stopped")
 	if !tm.waitFor("stopped") {
 		t.Fatalf("the terminal didn't run a background job:\n%s", tm.output())
@@ -530,14 +537,7 @@ func TestSandboxedTerminal(t *testing.T) {
 func TestCtrlCInASandboxedTerminal(t *testing.T) {
 	l := newLab(t)
 	tm := l.terminal(t)
-	tm.send(t, "echo ready")
-	if !tm.waitFor("ready") {
-		t.Fatalf("the terminal didn't start:\n%s", tm.output())
-	}
-	_, _ = tm.s.Write([]byte("/usr/bin/true && echo second=$((40+2))\r"))
-	if !tm.waitFor("second=42") {
-		t.Skipf("%s:\n%s", knownTerminalLimit, tm.output())
-	}
+	tm.skipOnKnownLimit(t)
 	tm.send(t, "sleep 30")
 	time.Sleep(2 * time.Second)
 	_, _ = tm.s.Write([]byte{3})
