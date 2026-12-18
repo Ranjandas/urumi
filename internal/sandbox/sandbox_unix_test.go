@@ -73,8 +73,9 @@ func helper(mode string) int {
 				c.Close()
 			}
 		}()
+		// Dial the address the socket reports, as Terraform does with the one its provider prints.
 		var c net.Conn
-		if c, err = net.Dial("unix", path); err == nil {
+		if c, err = net.Dial("unix", ln.Addr().String()); err == nil {
 			buf := make([]byte, 2)
 			_, err = io.ReadFull(c, buf)
 			c.Close()

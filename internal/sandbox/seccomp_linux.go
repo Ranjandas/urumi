@@ -230,9 +230,13 @@ func serveNotifications(listener int, r resolved) {
 		go func(n seccompNotif) {
 			resp := seccompNotifResp{ID: n.ID}
 			val, errno := answer(listener, n, r)
-			resp.Val = val
-			if errno != 0 {
+			switch {
+			case errno == errContinue:
+				resp.Flags = seccompUserNotifFlagContinue
+			case errno != 0:
 				resp.Error = -int32(errno)
+			default:
+				resp.Val = val
 			}
 			_ = ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&resp))
 		}(n)
@@ -290,12 +294,22 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 	if !valid() {
 		return 0, unix.ENOENT
 	}
-	if n.Data.Nr != unix.SYS_LISTEN && binary.LittleEndian.Uint16(addr[:2]) == unix.AF_UNIX {
-		if path := unixPath(addr); path != "" && !(n.Data.Nr == unix.SYS_CONNECT && connectAllowed(addr, r)) {
+	if n.Data.Nr != unix.SYS_LISTEN && binary.LittleEndian.Uint16(addr[:2]) == unix.AF_UNIX && unixPath(addr) != "" {
+		switch {
+		case n.Data.Nr == unix.SYS_BIND:
+			// A Unix socket can only be bound to a Unix address, and Landlock lets the process make socket
+			// files only in the session's folders, checked by the kernel after following links. So the
+			// process binds it itself, and the socket keeps the address it asked for, which programs such
+			// as Terraform's providers pass on to whoever connects.
+			if domain, err := unix.GetsockoptInt(sock, unix.SOL_SOCKET, unix.SO_DOMAIN); err != nil || domain != unix.AF_UNIX {
+				return 0, unix.EACCES
+			}
+			return 0, errContinue
+		case !connectAllowed(addr, r):
 			if !valid() {
 				return 0, unix.ENOENT
 			}
-			return sessionSocketCall(uintptr(n.Data.Nr), sock, path, int(n.Pid), r)
+			return sessionSocketConnect(sock, unixPath(addr), int(n.Pid), r)
 		}
 	}
 	switch n.Data.Nr {
@@ -398,11 +412,18 @@ func unixPath(b []byte) string {
 	return string(path)
 }
 
-// sessionSocketCall binds or connects sock to a Unix socket in the session's own writable folders, which
+// errContinue tells the kernel to make the call as the process asked, because nothing in it can reach
+// beyond what Landlock allows.
+const errContinue = unix.Errno(^uintptr(0) >> 1)
+
+// seccompUserNotifFlagContinue is SECCOMP_USER_NOTIF_FLAG_CONTINUE.
+const seccompUserNotifFlagContinue = 1
+
+// sessionSocketConnect connects sock to a Unix socket in the session's own writable folders, which
 // programs such as Terraform's providers use to talk to each other. The broker finds the socket itself,
-// under one of those folders and without following links, and then reaches it through its own open
-// folder, so that a link there can't lead to a socket outside, such as Docker's or the SSH agent's.
-func sessionSocketCall(nr uintptr, sock int, path string, pid int, r resolved) (int64, unix.Errno) {
+// under one of those folders and without following links, and then connects through its own open copy,
+// so that a link there can't lead to a socket outside, such as Docker's or the SSH agent's.
+func sessionSocketConnect(sock int, path string, pid int, r resolved) (int64, unix.Errno) {
 	if !filepath.IsAbs(path) {
 		cwd, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
 		if err != nil {
@@ -416,27 +437,19 @@ func sessionSocketCall(nr uintptr, sock int, path string, pid int, r resolved) (
 		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
 			continue
 		}
-		open := rel
-		if nr == unix.SYS_BIND {
-			// The socket doesn't exist yet: open the folder it goes in.
-			open = filepath.Dir(rel)
-		}
-		fd, err := openBeneath(root, open)
+		fd, err := openBeneath(root, rel)
 		if err != nil {
 			return 0, errnoOf(err)
 		}
 		defer unix.Close(fd)
 		target := "/proc/self/fd/" + strconv.Itoa(fd)
-		if nr == unix.SYS_BIND {
-			target += "/" + filepath.Base(rel)
-		}
 		if len(target) >= len(unix.RawSockaddrUnix{}.Path) {
 			return 0, unix.ENAMETOOLONG
 		}
 		addr := make([]byte, 2+len(target)+1)
 		binary.LittleEndian.PutUint16(addr, unix.AF_UNIX)
 		copy(addr[2:], target)
-		return rawSockCall(nr, sock, addr)
+		return rawSockCall(unix.SYS_CONNECT, sock, addr)
 	}
 	return 0, unix.EACCES
 }
