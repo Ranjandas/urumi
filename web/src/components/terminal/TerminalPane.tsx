@@ -397,7 +397,7 @@ export function TerminalPane({
       }
     >
       {/* Terminal Tab Strip */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--tbar)] border-b border-[var(--tline)] overflow-x-auto">
+      <div className="@container flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--tbar)] border-b border-[var(--tline)] overflow-x-auto">
         <div className="flex items-center gap-1 min-w-0">
           {tabs.map((tab, idx) => {
             const isActive = tab.key === activeKey;
@@ -465,8 +465,8 @@ export function TerminalPane({
 
         {/* Font Controls + Shell Shortcut Isolation Notice */}
         <div className="flex items-center gap-2 shrink-0">
-          <span id={keysHintId} className="text-[11px] font-mono-tabular text-[var(--tdim)] whitespace-nowrap">
-            <span className="hidden xl:inline">Ctrl C and Ctrl W go to the shell. </span>
+          <span id={keysHintId} className="hidden @lg:inline text-[11px] font-mono-tabular text-[var(--tdim)] whitespace-nowrap">
+            <span className="hidden @3xl:inline">Ctrl C and Ctrl W go to the shell. </span>
             <kbd className="rounded border border-[var(--tline)] px-1 font-mono-tabular">F6</kbd> leaves the terminal
           </span>
           <span className="rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[10px] font-mono-tabular text-[var(--tdim)]">
