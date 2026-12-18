@@ -48,3 +48,32 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* The story window opens and closes with a short fade. */
+.story-window {
+  transition:
+    opacity 180ms ease-out,
+    scale 180ms ease-out;
+}
+.story-window[data-starting-style],
+.story-window[data-ending-style] {
+  opacity: 0;
+  scale: 0.98;
+}
+.story-backdrop {
+  transition: opacity 180ms ease-out;
+}
+/* Dark themes dim the page further, so the window's edge stands out without a border. */
+[data-theme="dark"] .story-backdrop {
+  background-color: rgb(0 0 0 / 0.78);
+}
+.story-backdrop[data-starting-style],
+.story-backdrop[data-ending-style] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-window,
+  .story-backdrop {
+    transition: none;
+  }
+}
