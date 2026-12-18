@@ -866,7 +866,12 @@ export function EditorWorkspace({
               )}
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto p-5">
+            <div
+              role="region"
+              aria-label="Lab Brief"
+              tabIndex={0}
+              className="flex-1 overflow-y-auto p-5 focus-visible:-outline-offset-2"
+            >
               {topologyMarkdown ? (
                 <MarkdownView content={topologyMarkdown} pictureDir={topologyDir} />
               ) : (
