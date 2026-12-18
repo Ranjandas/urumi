@@ -19,6 +19,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/Ranjandas/urumi/internal/sandbox"
 )
 
 // The web build copies this folder, so the app can link to the file.
@@ -58,6 +60,11 @@ func run(check bool) error {
 	comps = append(comps, component{
 		name: "Funnel Display, Funnel Sans and JetBrains Mono fonts", license: "OFL-1.1",
 		files: []string{"packages/tokens/fonts/OFL-LICENSE.txt"},
+	})
+	// The Windows download includes Microsoft's wxc-exec.exe, which runs the sandbox.
+	comps = append(comps, component{
+		name: "Microsoft eXecution Container (MXC) wxc-exec.exe, in the Windows download", version: sandbox.MXCVersion,
+		license: "MIT", files: []string{"scripts/notices/mxc-LICENSE.txt"},
 	})
 
 	for _, c := range comps {

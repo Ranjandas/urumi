@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -136,6 +137,15 @@ func Command(p Policy, argv, env []string) ([]string, []string, error) {
 	return wrapped, sandboxEnv(r, env), nil
 }
 
+// CheckTerminal returns an error if prog can't run as an interactive shell in the sandbox on this
+// system, so that a terminal can say why instead of hanging. It returns nil when the sandbox is off.
+func CheckTerminal(prog string) error {
+	if !Enabled() {
+		return nil
+	}
+	return checkTerminal(prog)
+}
+
 // resolved is a policy with real, absolute paths, because the operating system checks real paths.
 type resolved struct {
 	Policy
@@ -181,7 +191,7 @@ func (p Policy) resolve() (resolved, error) {
 		return r, err
 	}
 	for _, dir := range []string{r.Workspace, r.Home, r.Tmp, r.PackDir} {
-		if dir == r.RealHome || dir == "/" {
+		if dir == r.RealHome || filepath.Dir(dir) == dir {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
 	}
@@ -198,23 +208,34 @@ func sandboxEnv(r resolved, env []string) []string {
 	homeSet := false
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
-		switch k {
+		switch envKey(k) {
 		case "TMPDIR":
 			continue
 		case "PATH":
-			kv = "PATH=" + visiblePath(r, v)
+			kv = k + "=" + visiblePath(r, v)
 		case "HOME":
 			if v == "" || filepath.Clean(v) == r.RealHome || filepath.Clean(v) == filepath.Clean(os.Getenv("HOME")) {
 				continue
 			}
 			homeSet = true
 		}
+		if dropEnv(envKey(k)) {
+			continue
+		}
 		out = append(out, kv)
 	}
 	if !homeSet {
 		out = append(out, "HOME="+r.Home)
 	}
-	return append(out, "TMPDIR="+r.Tmp)
+	return append(append(out, "TMPDIR="+r.Tmp), platformEnv(r)...)
+}
+
+// envKey is k as the system compares it: Windows ignores case in environment variable names.
+func envKey(k string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(k)
+	}
+	return k
 }
 
 // visiblePath returns path without the folders the sandbox hides, except the session's own.

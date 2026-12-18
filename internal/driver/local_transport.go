@@ -88,6 +88,9 @@ func LocalOpenPTY(ctx context.Context, target driver.TargetEndpoint, opts driver
 		envMap["TERM"] = "xterm-256color"
 	}
 	cmd.Env = driver.BuildEnv(nil, nil, envMap)
+	if err := sandbox.CheckTerminal(cmd.Path); err != nil {
+		return nil, err
+	}
 	if err := sandbox.Wrap(ctx, cmd); err != nil {
 		return nil, err
 	}
