@@ -1712,7 +1712,7 @@ func TestAbandonActiveSessionsPreservesKeptAlive(t *testing.T) {
 func TestMainServerHostValidationAndSecurityHeaders(t *testing.T) {
 	srv, baseURL, _ := newTestServer(t, nil)
 
-	assertHeaders := func(what string, h http.Header) {
+	assertHeaders := func(what, host string, h http.Header) {
 		t.Helper()
 		if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("%s X-Content-Type-Options = %q, want nosniff", what, got)
@@ -1720,10 +1720,23 @@ func TestMainServerHostValidationAndSecurityHeaders(t *testing.T) {
 		if got := h.Get("Referrer-Policy"); got != "no-referrer" {
 			t.Errorf("%s Referrer-Policy = %q, want no-referrer", what, got)
 		}
-		if got := h.Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
-			t.Errorf("%s Content-Security-Policy = %q, want frame-ancestors 'none'", what, got)
+		csp := h.Get("Content-Security-Policy")
+		want := []string{"default-src 'none'", "frame-ancestors 'none'"}
+		if host != "" {
+			// The page may run only its own scripts, and talk only to its own server and web tabs.
+			want = append(want, "script-src 'self' 'wasm-unsafe-eval';", "connect-src 'self' data: ws://"+host+";",
+				"frame-src http://127.0.0.1:*;", "base-uri 'none'", "form-action 'none'")
+		}
+		for _, w := range want {
+			if !strings.Contains(csp, w) {
+				t.Errorf("%s Content-Security-Policy = %q, want it to include %q", what, csp, w)
+			}
+		}
+		if strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+			t.Errorf("%s Content-Security-Policy = %q lets scripts run that aren't the page's own", what, csp)
 		}
 	}
+	mainHost := strings.TrimPrefix(baseURL, "http://")
 
 	for _, path := range []string{"/api/health", "/", "/api/version"} {
 		resp, err := http.Get(baseURL + path)
@@ -1731,7 +1744,7 @@ func TestMainServerHostValidationAndSecurityHeaders(t *testing.T) {
 			t.Fatalf("GET %s: %v", path, err)
 		}
 		resp.Body.Close()
-		assertHeaders("GET "+path, resp.Header)
+		assertHeaders("GET "+path, mainHost, resp.Header)
 	}
 
 	// localhost:<port> is permitted.
@@ -1745,7 +1758,7 @@ func TestMainServerHostValidationAndSecurityHeaders(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for localhost Host, got %d", resp.StatusCode)
 	}
-	assertHeaders("localhost health", resp.Header)
+	assertHeaders("localhost health", req.Host, resp.Header)
 
 	// Disallowed Host headers must be rejected with 403 even on /api/health, and still include headers.
 	for _, badHost := range []string{
@@ -1766,7 +1779,10 @@ func TestMainServerHostValidationAndSecurityHeaders(t *testing.T) {
 		if badResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("expected 403 for Host %q, got %d", badHost, badResp.StatusCode)
 		}
-		assertHeaders("bad Host "+badHost, badResp.Header)
+		assertHeaders("bad Host "+badHost, "", badResp.Header)
+		if strings.Contains(badResp.Header.Get("Content-Security-Policy"), badHost) {
+			t.Errorf("bad Host %q is echoed in the policy", badHost)
+		}
 	}
 }
 

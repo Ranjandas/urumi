@@ -164,11 +164,12 @@ func (s *Server) withMainServerProtection(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		if !isAllowedHost(r.Host, s.BoundIP(), s.Port()) {
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 			writeError(w, http.StatusForbidden, "host not allowed")
 			return
 		}
+		w.Header().Set("Content-Security-Policy", mainPagePolicy(r.Host))
 		next.ServeHTTP(w, r)
 	})
 }
@@ -250,4 +251,29 @@ func (s *Server) withSecurity(requireAuth bool, next http.HandlerFunc) http.Hand
 		}
 		next(w, r)
 	}
+}
+
+// mainPagePolicy is the content security policy of Urumi's own page. The page holds the token that can open
+// a terminal on this computer, so it may only run its own scripts and talk to its own server. host is the
+// request's Host, already checked by isAllowedHost; the terminal's WebSocket is named with it, because some
+// browsers don't count ws: as 'self'.
+//   - 'wasm-unsafe-eval' lets the terminal (ghostty-web) compile its WebAssembly.
+//   - 'unsafe-inline' styles are needed by React's style attributes and the editor (Monaco).
+//   - blob: workers are the editor's.
+//   - frames are web tabs, which the lab proxy serves on its own ports on 127.0.0.1.
+func mainPagePolicy(host string) string {
+	return strings.Join([]string{
+		"default-src 'none'",
+		"script-src 'self' 'wasm-unsafe-eval'",
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob:",
+		"font-src 'self' data:",
+		"connect-src 'self' data: ws://" + host,
+		"worker-src 'self' blob:",
+		"frame-src http://127.0.0.1:*",
+		"manifest-src 'self'",
+		"base-uri 'none'",
+		"form-action 'none'",
+		"frame-ancestors 'none'",
+	}, "; ")
 }
