@@ -1,0 +1,98 @@
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
+
+metadata:
+  id: permissions
+  title: "Fix the Permissions"
+  version: "0.1.0"
+  minAppVersion: "0.1.0"
+  difficulty: foundational
+  authors:
+    - name: "Urumi Maintainers"
+  summary: "Make a script run, and keep a file to yourself."
+  rules:
+    - "Work only inside the lab folder shown in each question."
+
+settings:
+  duration: "10m"
+  passingScore: 70
+  modes:
+    strict:
+      enabled: true
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+
+infrastructure:
+  defaultProfile: local
+  profiles:
+    local:
+      driver: exec
+      config:
+        up: ./infra/up.sh
+        targets: ./infra/targets.sh
+        down: ./infra/down.sh
+      outputs: ["workdir"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: shell
+          label: "Your shell"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/sh"]
+          capabilities:
+            terminal: true
+
+domains:
+  - id: permissions
+    title: "File permissions"
+
+questions:
+  - id: q01-run-backup
+    type: lab
+    domain: permissions
+    title: "Make the backup script run"
+    weight: 50
+    target: shell
+    connectionHint: "Work in `${{ .outputs.workdir }}`."
+    promptFile: ./prompts/q01-run-backup.md
+    hints:
+      - "`ls -l` shows a file's permissions. An `x` means it can run."
+    grading:
+      checks:
+        - id: backup-runs
+          description: "./backup.sh runs and prints Backup done"
+          weight: 1
+          probe: command
+          workdir: "${{ .outputs.workdir }}"
+          cmd: "./backup.sh"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "Backup done"
+
+  - id: q02-private-notes
+    type: lab
+    domain: permissions
+    title: "Keep the notes to yourself"
+    weight: 50
+    target: shell
+    connectionHint: "Work in `${{ .outputs.workdir }}`."
+    promptFile: ./prompts/q02-private-notes.md
+    hints:
+      - "`chmod 600` gives the owner read and write, and nobody else anything."
+    grading:
+      checks:
+        - id: notes-private
+          description: "notes.txt can be read and written by its owner only"
+          weight: 1
+          probe: command
+          workdir: "${{ .outputs.workdir }}"
+          # -perm with a plain mode matches it exactly, on Linux and on macOS.
+          cmd: "find notes.txt -perm 600"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "notes.txt"

@@ -1,0 +1,92 @@
+---
+title: Build a collection
+description: Put the scenarios of a pack in an order, and open each one only when the person has passed the ones before it.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A collection is a path through the scenarios of one pack, such as a bootcamp that starts with the shell and ends with an outage. The Library shows it with the person's progress, such as **2 of 4 passed**, and each step's best result.
+
+A collection can also lock steps. A locked step can still be opened to read what it covers, but it can't be started until the steps it waits for are done. Locks are optional: without them, a collection is just an order.
+
+## Add a collection to a pack
+
+A collection needs a pack: put it in its own folder inside the pack, next to the scenarios.
+
+```text
+shell-path/
+  urumi.yaml                 # kind: Pack
+  scenarios/
+    warmup/urumi.yaml        # kind: Scenario
+    permissions/urumi.yaml   # kind: Scenario
+  collections/
+    first-steps/urumi.yaml   # kind: Collection
+```
+
+List the steps by scenario ID, in order:
+
+```yaml
+apiVersion: urumi.dev/v1beta1
+kind: Collection
+
+metadata:
+  id: first-steps
+  title: "First Steps in the Shell"
+  version: "0.1.0"
+  difficulty: foundational
+  summary: "Write a script, then fix the permissions of someone else's."
+
+progression:
+  unlock: sequential
+  requirePass: true
+  countModes: [strict, practice]
+
+scenarios:
+  - id: warmup
+  - id: permissions
+```
+
+The whole example is in [`docs/examples/shell-path`](https://github.com/Ranjandas/urumi/tree/main/docs/examples/shell-path).
+
+## Choose how steps open
+
+| Setting | Steps open |
+| --- | --- |
+| No `progression`, or `unlock: none` | All at once. The collection is an order and a progress bar. |
+| `unlock: sequential` | Each when the one before it is done. |
+| `requirePass: true` | Only when the steps they wait for were passed, not just finished. |
+| `countModes: [strict]` | Only strict sessions count, so practice runs don't open anything. |
+
+A step can say what it waits for with `requires`, in place of the step before it. `requires: []` opens it from the start, and `requires: [a, b]` waits for both. This works with either `unlock` setting:
+
+```yaml
+scenarios:
+  - id: shell
+  - id: logs
+    requires: []        # open from the start, next to shell
+  - id: outage
+    requires: [shell, logs]
+```
+
+## What counts
+
+A step is done when the person has a saved report for it, from a session that was submitted, in a mode the collection counts. Sessions that were abandoned or failed to start never count, and neither does a report with checks that couldn't run. Progress comes from the person's own history on their computer, so nothing is sent anywhere.
+
+A scenario can be in several collections. It is locked only when it is locked in every collection that lists it.
+
+<Aside>
+Locks are a guide, not a guard. The scenarios are files on the person's computer, and they can still run any of them with `urumi pack test`.
+</Aside>
+
+## Check it
+
+`urumi pack validate` checks each collection with its pack:
+
+```text
+PASS shell-path (shell-path v0.1.0)
+  ok   scenarios/permissions (permissions v0.1.0)
+  ok   scenarios/warmup (warmup v0.1.0)
+  ok   collections/first-steps (collection first-steps, 2 steps)
+```
+
+It reports a step that isn't a scenario of the pack, a scenario listed twice, a step that requires itself or a step outside the collection, and steps that wait for each other in a loop, since none of them could ever open. Every field is in the [urumi.yaml reference](/urumi/reference/urumi-yaml/#collection).

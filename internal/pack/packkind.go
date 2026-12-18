@@ -111,10 +111,10 @@ func ValidatePack(dir string) (*ValidationReport, error) {
 			continue
 		}
 		for _, is := range sr.Issues {
-			report.Issues = append(report.Issues, Issue{Path: prefix + is.Path, Message: is.Message})
+			report.Issues = append(report.Issues, Issue{Path: inFolder(prefix, is.Path), Message: is.Message})
 		}
 		for _, w := range sr.Warnings {
-			report.Warnings = append(report.Warnings, Issue{Path: prefix + w.Path, Message: w.Message})
+			report.Warnings = append(report.Warnings, Issue{Path: inFolder(prefix, w.Path), Message: w.Message})
 		}
 		report.Scenarios = append(report.Scenarios, ScenarioResult{Path: filepath.ToSlash(sub), ID: sr.PackID, Version: sr.Version, Valid: sr.Valid})
 		if sr.PackID == "" {
@@ -124,6 +124,27 @@ func ValidatePack(dir string) (*ValidationReport, error) {
 			addIssue(&report.Issues, prefix+"metadata.id", fmt.Sprintf("the scenario ID %q is also used by %s. Scenario IDs must be unique within a pack", sr.PackID, other))
 		} else {
 			firstFolder[sr.PackID] = filepath.ToSlash(sub)
+		}
+	}
+	scenarioIDs := make(map[string]bool, len(firstFolder))
+	for id := range firstFolder {
+		scenarioIDs[id] = true
+	}
+	firstCollection := map[string]string{}
+	for _, sub := range found.Collections {
+		prefix := filepath.ToSlash(sub) + "/"
+		id, steps, issues := validateCollection(filepath.Join(absDir, sub), scenarioIDs)
+		for _, is := range issues {
+			report.Issues = append(report.Issues, Issue{Path: inFolder(prefix, is.Path), Message: is.Message})
+		}
+		report.Collections = append(report.Collections, CollectionResult{Path: filepath.ToSlash(sub), ID: id, Steps: steps, Valid: len(issues) == 0})
+		if id == "" {
+			continue
+		}
+		if other, ok := firstCollection[id]; ok {
+			addIssue(&report.Issues, prefix+"metadata.id", fmt.Sprintf("the collection ID %q is also used by %s. Collection IDs must be unique within a pack", id, other))
+		} else {
+			firstCollection[id] = filepath.ToSlash(sub)
 		}
 	}
 	report.Valid = len(report.Issues) == 0
@@ -161,4 +182,10 @@ func ImplicitPackID(name string) string {
 		return "pack"
 	}
 	return id
+}
+
+// inFolder puts an issue's path inside the folder prefix, which ends in a slash. Schema issues start with one of
+// their own.
+func inFolder(prefix, path string) string {
+	return prefix + strings.TrimPrefix(path, "/")
 }

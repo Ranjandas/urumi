@@ -1,0 +1,12 @@
+apiVersion: urumi.dev/v1beta1
+kind: Pack
+
+metadata:
+  id: shell-path
+  title: "Shell Path"
+  version: "0.1.0"
+  minAppVersion: "0.1.0"
+  authors:
+    - name: "Urumi Maintainers"
+  license: "Apache-2.0"
+  summary: "Two short shell scenarios, and a collection that opens the second when you pass the first."

@@ -264,4 +264,41 @@ metadata:
 | `metadata.summary` | text | One or two sentences about the pack. |
 | `metadata.homepage` | web address | Where people find out more and send feedback. |
 
-`urumi pack validate` on a pack's folder checks the pack and every scenario in it. `urumi pack test` tests one scenario: on a pack's folder, name it with `--scenario <id>`.
+`urumi pack validate` on a pack's folder checks the pack and every scenario and collection in it. `urumi pack test` tests one scenario: on a pack's folder, name it with `--scenario <id>`.
+
+## Collection
+
+A collection lists scenarios of its own pack in an order, and can open each one only when the person has passed or finished the ones before it. It sits in its own folder inside the pack, with `kind: Collection`, and is validated with the pack. A pack can hold several collections, and a scenario can be in more than one. See [Build a collection](/urumi/write-packs/collections/). The JSON schema is [`pkg/schema/collection.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/collection.v1beta1.schema.json).
+
+```yaml
+apiVersion: urumi.dev/v1beta1
+kind: Collection
+metadata:
+  id: first-steps
+  title: "First Steps in the Shell"
+  version: "0.1.0"
+progression:
+  unlock: sequential
+  requirePass: true
+scenarios:
+  - id: warmup
+  - id: permissions
+```
+
+{/* schema: collection.root */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `apiVersion` | text | **Required.** Always `urumi.dev/v1beta1`. |
+| `kind` | text | **Required.** Always `Collection`. |
+| `metadata.id` | ID | **Required.** The collection's ID. It must be unique within the pack. |
+| `metadata.title` | text | **Required.** The collection's name. |
+| `metadata.version` | text | **Required.** The collection's version, such as `0.1.0`. |
+| `metadata.difficulty` | text | `foundational`, `intermediate` or `advanced`. |
+| `metadata.summary` | text | One or two sentences about the collection. |
+| `metadata.tags` | list of text | Topics, for search and filters. |
+| `progression.unlock` | text | `sequential` opens each step when the one before it is done. `none`, the default, opens every step from the start. |
+| `progression.requirePass` | true or false | A step counts as done only when it was passed. With `false`, the default, a finished session is enough. |
+| `progression.countModes` | list of text | The modes whose sessions count: `strict`, `practice` or both. Default both. |
+| `scenarios[].id` | ID | **Required.** A scenario of this pack. Each scenario can be listed once. |
+| `scenarios[].requires` | list of IDs | The steps this one waits for, in place of the step before it. `[]` opens it from the start. The steps must be in this collection, and can't wait for each other in a loop. |

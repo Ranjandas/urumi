@@ -112,6 +112,7 @@ export default defineConfig({
             { label: 'Build the lab', slug: 'write-packs/lab' },
             { label: 'Write checks', slug: 'write-packs/checks' },
             { label: 'Test your pack', slug: 'write-packs/test' },
+            { label: 'Build a collection', slug: 'write-packs/collections' },
             { label: 'Share your pack', slug: 'write-packs/share' },
             { label: 'Write packs with an AI agent', slug: 'write-packs/authoring-skill' },
           ],

@@ -248,6 +248,17 @@ func writeScenarioResults(out io.Writer, report *pack.ValidationReport) {
 		}
 		fmt.Fprintf(out, "  %s %s (%s v%s)\n", mark, sc.Path, sc.ID, sc.Version)
 	}
+	for _, c := range report.Collections {
+		mark := "ok  "
+		if !c.Valid {
+			mark = "FAIL"
+		}
+		name := c.ID
+		if name == "" {
+			name = "unreadable"
+		}
+		fmt.Fprintf(out, "  %s %s (collection %s, %d %s)\n", mark, c.Path, name, c.Steps, plural(c.Steps, "step", "steps"))
+	}
 }
 
 // resolveScenarioDir returns the folder of the scenario to test. path is a scenario, or a pack, and then scenarioID

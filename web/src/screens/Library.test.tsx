@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { APIError, apiClient } from '../api/client';
-import type { PackSummary, SessionRecord } from '../api/types';
+import type { CollectionSummary, PackSummary, SessionRecord } from '../api/types';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { Library } from './Library';
 
@@ -212,5 +212,61 @@ describe('Library scenario identity', () => {
     fireEvent.click(start);
     await waitFor(() => expect(onLaunch).toHaveBeenCalled());
     expect((onLaunch.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 'intro', packId: 'tofu' });
+  });
+});
+
+describe('Library collections', () => {
+  const first: PackSummary = { ...samplePack, id: 'first', packId: 'ops', packTitle: 'Ops', title: 'First steps', references: [] };
+  const second: PackSummary = {
+    ...first,
+    id: 'second',
+    title: 'Second steps',
+    lockedReason: 'Pass “First steps” first.',
+  };
+  const path: CollectionSummary = {
+    id: 'path',
+    packId: 'ops',
+    packTitle: 'Ops',
+    title: 'The Path',
+    version: '0.1.0',
+    progression: { unlock: 'sequential', requirePass: true },
+    steps: [
+      { scenarioId: 'first', title: 'First steps', state: 'open' },
+      { scenarioId: 'second', title: 'Second steps', state: 'locked', reason: 'Pass “First steps” first.' },
+    ],
+    passed: 0,
+    total: 2,
+    path: '/packs/ops/path',
+  };
+
+  it('opens a step, and a locked one shows why and cannot start', async () => {
+    const onLaunch = vi.fn(async () => {});
+    render(
+      <ThemeProvider>
+        <Library
+          packs={[first, second]}
+          collections={[path]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={async () => {}}
+          onLaunch={onLaunch}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+    const start = () => screen.getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(/^Locked\./)).toBeNull();
+
+    expect(screen.getByRole('button', { name: /The Path/ })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Step 2: Second steps, locked' }));
+    expect(await screen.findByText('Locked. Pass “First steps” first.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Second steps' })).toBeInTheDocument();
+    expect(start()).toBeDisabled();
+    fireEvent.click(start());
+    expect(onLaunch).not.toHaveBeenCalled();
   });
 });

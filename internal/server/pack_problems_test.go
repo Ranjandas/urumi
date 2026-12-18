@@ -14,8 +14,9 @@ import (
 )
 
 type packsResponse struct {
-	Packs    []packSummary `json:"packs"`
-	Problems []packProblem `json:"problems"`
+	Packs       []packSummary       `json:"packs"`
+	Problems    []packProblem       `json:"problems"`
+	Collections []collectionSummary `json:"collections"`
 }
 
 func getPacks(t *testing.T, baseURL, token string) packsResponse {

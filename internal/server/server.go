@@ -616,6 +616,8 @@ type packSummary struct {
 	QuestionCount  int                     `json:"questionCount"`
 	Path           string                  `json:"path"`
 	SourceType     string                  `json:"sourceType"`
+	// LockedReason says why the scenario can't be started yet: it is locked in every collection that lists it.
+	LockedReason string `json:"lockedReason,omitempty"`
 }
 
 type profileBrief struct {
@@ -652,9 +654,10 @@ type scenarioRef struct {
 
 // packDiscovery is every scenario Urumi found: the ones that load, and the ones that don't.
 type packDiscovery struct {
-	packs    []packSummary
-	byKey    map[scenarioKey]scenarioRef
-	problems []packProblem
+	packs       []packSummary
+	byKey       map[scenarioKey]scenarioRef
+	problems    []packProblem
+	collections []collectionRef
 }
 
 func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[scenarioKey]scenarioRef, error) {
@@ -689,6 +692,8 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 	byKey := make(map[scenarioKey]scenarioRef)
 	var out []packSummary
 	var problems []packProblem
+	var collections []collectionRef
+	seenCollections := map[string]bool{}
 
 	addProblem := func(dir, sourceType string, rec *store.InstalledPackRecord, reason string) {
 		prob := packProblem{Path: dir, SourceType: sourceType, Reason: reason}
@@ -767,6 +772,7 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 			seenPaths[dir] = struct{}{}
 			addProblem(dir, sourceType, rec, loadProblemReason(prob.Err, dir))
 		}
+		addCollections(absRoot, found.Collections, installed, seenCollections, &collections)
 	}
 
 	for _, root := range s.packDirs {
@@ -788,7 +794,7 @@ func (s *Server) discoverAllPacks(ctx context.Context) (packDiscovery, error) {
 		}
 	}
 
-	return packDiscovery{packs: out, byKey: byKey, problems: problems}, nil
+	return packDiscovery{packs: out, byKey: byKey, problems: problems, collections: collections}, nil
 }
 
 // loadProblemReason turns a load error into a sentence for the Library. The Library shows the folder next to it, so
@@ -858,7 +864,11 @@ func (s *Server) handleListPacks(w http.ResponseWriter, r *http.Request) {
 	if problems == nil {
 		problems = []packProblem{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"packs": packs, "problems": problems})
+	collections, locked := s.collectionsAndLocks(r.Context(), d)
+	for i := range packs {
+		packs[i].LockedReason = locked[scenarioKey{Pack: packs[i].PackID, Scenario: packs[i].ID}]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"packs": packs, "problems": problems, "collections": collections})
 }
 
 func (s *Server) handlePackPreflight(w http.ResponseWriter, r *http.Request) {
@@ -1298,14 +1308,21 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	if scenarioID == "" {
 		scenarioID = packID
 	}
-	_, byKey, err := s.discoverPacks(r.Context())
+	d, err := s.discoverAllPacks(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	ref, ok := byKey[scenarioKey{Pack: packID, Scenario: scenarioID}]
+	ref, ok := d.byKey[scenarioKey{Pack: packID, Scenario: scenarioID}]
 	if !ok {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("there is no scenario %q in the pack %q", scenarioID, packID))
+		return
+	}
+	if _, locked := s.collectionsAndLocks(r.Context(), d); locked[scenarioKey{Pack: packID, Scenario: scenarioID}] != "" {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "This scenario is locked. " + locked[scenarioKey{Pack: packID, Scenario: scenarioID}],
+			"code":  "locked",
+		})
 		return
 	}
 	absPackDir, err := filepath.Abs(ref.Dir)

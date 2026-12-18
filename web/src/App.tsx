@@ -9,7 +9,7 @@ import {
 } from './api/auth';
 import { APIError, apiClient } from './api/client';
 import { keyOfScenario, scenarioKey } from './api/scenarioKey';
-import type { PackProblem, PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
+import type { CollectionSummary, PackProblem, PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
 import { AboutDialog } from './components/AboutDialog';
 import { StoryDialog } from './components/StoryDialog';
 import { UrumiMark } from './components/brand/UrumiMark';
@@ -132,6 +132,7 @@ function AppShell() {
   const [authState, setAuthState] = useState<'checking' | AuthBootstrapStatus>('checking');
   const [packs, setPacks] = useState<PackSummary[]>([]);
   const [packProblems, setPackProblems] = useState<PackProblem[]>([]);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -171,6 +172,7 @@ function AppShell() {
       ]);
       setPacks(packsRes.packs ?? []);
       setPackProblems(packsRes.problems ?? []);
+      setCollections(packsRes.collections ?? []);
       setSessions(sessionsRes.sessions ?? []);
       setVersionInfo(verRes);
     } catch (err) {
@@ -407,6 +409,7 @@ function AppShell() {
           <Library
             packs={packs}
             packProblems={packProblems}
+            collections={collections}
             sessions={sessions}
             versionInfo={versionInfo}
             loading={loading}

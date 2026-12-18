@@ -8,6 +8,7 @@ import type {
   FileReadResponse,
   FoundPack,
   HostReview,
+  CollectionSummary,
   PackProblem,
   PackSummary,
   PreflightReport,
@@ -20,7 +21,7 @@ import type {
 
 /** What the page needs to ask the user before it sends a refused request again. */
 export interface APIErrorDetails {
-  code?: 'host_key_changed' | 'trust_required' | 'pack_exists' | 'several_packs' | 'update_changes';
+  code?: 'host_key_changed' | 'trust_required' | 'pack_exists' | 'several_packs' | 'update_changes' | 'locked';
   fingerprint?: string;
   source?: string;
   commit?: string;
@@ -89,7 +90,9 @@ async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
 export const apiClient = {
   getVersion: () => requestJSON<VersionInfo>('/api/version'),
 
-  listPacks: () => requestJSON<{ packs: PackSummary[]; problems?: PackProblem[] }>('/api/packs'),
+  listPacks: () => requestJSON<{ packs: PackSummary[]; problems?: PackProblem[]; collections?: CollectionSummary[] }>(
+      '/api/packs',
+    ),
 
   preflightScenario: (packId: string, scenarioId: string, profile?: string) => {
     const q = profile ? `?profile=${encodeURIComponent(profile)}` : '';

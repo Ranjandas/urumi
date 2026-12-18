@@ -197,3 +197,42 @@ func TestOldCatalogsSayHowToMove(t *testing.T) {
 		t.Errorf("old catalog: %v", err)
 	}
 }
+
+// A pack's collections are listed with its scenarios, so the Catalog tab can show them before anything is installed.
+func TestCatalogListsCollections(t *testing.T) {
+	repo := newPacksRepo(t, t.TempDir())
+	dir := filepath.Join(repo, "openbao", "paths", "first")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "apiVersion: urumi.dev/v1beta1\nkind: Collection\nmetadata:\n  id: first\n  title: First Path\n  version: 0.1.0\n  difficulty: foundational\n  tags: [secrets]\nprogression: { unlock: sequential }\nscenarios: [{ id: unseal }, { id: openbao-scenario }]\n"
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo)
+	cat, err := BuildCatalog(context.Background(), BuildOptions{Dir: repo, Source: "https://example.com/urumi-packs.git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := cat.Packs[0].Contents
+	if len(items) != 3 {
+		t.Fatalf("contents = %+v", items)
+	}
+	c := items[0]
+	if c.Kind != "Collection" || c.ID != "first" || c.Title != "First Path" || c.ScenarioCount != 2 || c.Difficulty != "foundational" || c.Tags[0] != "secrets" {
+		t.Errorf("collection = %+v", c)
+	}
+	raw, _ := json.Marshal(cat)
+	if _, err := ParseCatalog(raw); err != nil {
+		t.Errorf("the catalog doesn't parse: %v", err)
+	}
+
+	// A broken collection stops the build, like a broken scenario.
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(strings.Replace(manifest, "id: unseal", "id: nope", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo)
+	if _, err := BuildCatalog(context.Background(), BuildOptions{Dir: repo, Source: "https://example.com/urumi-packs.git"}); err == nil || !strings.Contains(err.Error(), `no scenario with the ID "nope"`) {
+		t.Errorf("a broken collection: %v", err)
+	}
+}

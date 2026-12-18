@@ -5,6 +5,7 @@ import {
   ExternalLink,
   GitBranch,
   History,
+  Lock,
   Play,
   RefreshCw,
   Search,
@@ -18,6 +19,7 @@ import { isSafeHttpHref } from '../components/workbench/MarkdownView';
 import type {
   CatalogPackEntry,
   CatalogSummary,
+  CollectionSummary,
   PackProblem,
   PackSummary,
   PreflightReport,
@@ -30,6 +32,7 @@ import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../components/KeptLabs';
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
 import { PackProblems } from '../components/PackProblems';
+import { Collections } from '../components/Collections';
 import { CatalogPacks } from '../components/CatalogPacks';
 import { topTags } from './topTags';
 import { ModeSwitch, defaultMode } from '../components/ModeSwitch';
@@ -48,6 +51,8 @@ export interface LibraryProps {
   packs: PackSummary[];
   /** Packs Urumi knows about but could not load. */
   packProblems?: PackProblem[];
+  /** Collections of scenarios, with the person's progress through them. */
+  collections?: CollectionSummary[];
   sessions: SessionRecord[];
   versionInfo: VersionInfo | null;
   loading: boolean;
@@ -63,6 +68,7 @@ export interface LibraryProps {
 export function Library({
   packs,
   packProblems = [],
+  collections = [],
   sessions,
   versionInfo,
   loading,
@@ -625,6 +631,9 @@ export function Library({
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] max-lg:max-h-[60vh]">
+          {!loading && (
+            <Collections collections={collections} selectedKey={selectedKey} onOpenStep={setSelectedId} />
+          )}
           {loading ? (
             <div className="p-6 text-sm text-[var(--ink2)]">Finding scenarios...</div>
           ) : filteredPacks.length === 0 ? (
@@ -680,6 +689,12 @@ export function Library({
                       {pack.questionCount} questions • Pass {pack.settings.passingScore}%
                     </span>
                     <span className="flex items-center gap-2">
+                      {pack.lockedReason && (
+                        <span className="inline-flex items-center gap-1" title={pack.lockedReason}>
+                          <Lock className="w-3 h-3" aria-hidden />
+                          Locked
+                        </span>
+                      )}
                       {pack.difficulty && <span className="capitalize">{pack.difficulty}</span>}
                       {defaultReview && <ContainmentMark state={defaultReview.state} selected={isSelected} />}
                     </span>
@@ -887,13 +902,25 @@ export function Library({
                       <Button
                         variant="hero-invert"
                         size="lg"
-                        disabled={!chosenModeEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
+                        disabled={
+                          !chosenModeEnabled ||
+                          !preflightReady ||
+                          sandboxBlocked ||
+                          !!selectedPack.lockedReason ||
+                          launchingMode !== null
+                        }
                         onClick={() => void handleStart(chosenMode)}
                       >
                         <Play className="w-4 h-4 fill-current" />
                         {launchingMode !== null ? 'Starting...' : 'Start'}
                       </Button>
                     </div>
+                    {selectedPack.lockedReason && (
+                      <p className="flex items-center gap-1.5 text-xs text-on-hero/85">
+                        <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                        <span>Locked. {selectedPack.lockedReason}</span>
+                      </p>
+                    )}
                     {launchError && (
                       <p className="text-xs text-[var(--herofail2)]" role="alert">
                         {launchError}

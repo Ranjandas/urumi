@@ -37,6 +37,17 @@ type ValidationReport struct {
 	Kind string `json:"kind,omitempty"`
 	// Scenarios lists, for a pack, each scenario that was validated with it.
 	Scenarios []ScenarioResult `json:"scenarios,omitempty"`
+	// Collections are the collections validated with a pack.
+	Collections []CollectionResult `json:"collections,omitempty"`
+}
+
+// CollectionResult is one collection validated as part of a pack.
+type CollectionResult struct {
+	// Path is the collection's folder, relative to the pack.
+	Path  string `json:"path"`
+	ID    string `json:"id,omitempty"`
+	Steps int    `json:"steps"`
+	Valid bool   `json:"valid"`
 }
 
 // ScenarioResult is one scenario validated as part of a pack.
