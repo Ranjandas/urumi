@@ -247,6 +247,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"connect to localhost by name", fmt.Sprintf("curl -sf --max-time 5 http://localhost:%d/", l.port), "reached"},
 		{"run a background job and stop it", "sleep 30 & kill $! && echo ok", "ok"},
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + slash(l.helper), "ok"},
+		{"cd up and down", `mkdir -p d && cd d && cd .. && echo ok`, "ok"},
 		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
 	}
 	for _, c := range allowed {
@@ -467,7 +468,9 @@ func TestTerminalDiagnostics(t *testing.T) {
 	l := newLab(t)
 	for _, argv := range [][]string{
 		{"cmd.exe", "/c", "echo from-cmd"},
-		{"sh", "-c", "echo from-sh; cygpath -w /tmp; echo TEMP=$TEMP TMP=$TMP; pwd -W; ls -ld /tmp"},
+		{"sh", "-c", "echo from-sh; read x; echo got=$x"},
+		{"cmd.exe"},
+		{"sh", "-i"},
 	} {
 		t.Run(argv[0], func(t *testing.T) {
 			needSandbox(t)
@@ -493,6 +496,10 @@ func TestTerminalDiagnostics(t *testing.T) {
 					}
 				}
 			}()
+			time.Sleep(3 * time.Second)
+			_, _ = s.Write([]byte("echo typed-$((1+1))\r"))
+			time.Sleep(2 * time.Second)
+			_, _ = s.Write([]byte("exit\r"))
 			werr := make(chan error, 1)
 			go func() { werr <- s.Wait() }()
 			select {
@@ -546,26 +553,3 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 	}
 }
 
-// TestCdDiagnostics shows how cd behaves in the sandbox, for a session in the temp folder and one in
-// the profile's root, as Urumi's own sessions are.
-func TestCdDiagnostics(t *testing.T) {
-	needSandbox(t)
-	home, _ := os.UserHomeDir()
-	inHome, err := os.MkdirTemp(home, ".urumi-cd-test-")
-	must(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(inHome) })
-	pack := t.TempDir()
-	script := shPrefix + `set -x; mkdir -p r; cd -P r && echo PHYS-OK; cd -P ..; cd r && echo LOGICAL-OK; cd ..; cd "$(pwd -W)/r" && echo ABS-OK; cd ..; stat -c '%n %F' . .. ../.. 2>&1; p=$(pwd); while [ "$p" != / ]; do stat -c '%n %F' "$p" 2>&1 | head -1; p=$(dirname "$p"); done; cd .. && echo UP-OK; echo "SHELLOPTS=$SHELLOPTS"`
-	for name, state := range map[string]string{"temp": t.TempDir(), "profile": inHome} {
-		t.Run(name, func(t *testing.T) {
-			p := ForSession(state, pack)
-			must(t, os.MkdirAll(p.Workspace, 0o700))
-			t.Setenv(EnvVar, "on")
-			cmd := exec.Command("sh", "-c", script)
-			cmd.Dir = p.Workspace
-			must(t, Wrap(WithPolicy(context.Background(), p), cmd))
-			out, err := cmd.CombinedOutput()
-			t.Logf("err=%v\n%s", err, out)
-		})
-	}
-}

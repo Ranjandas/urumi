@@ -25,6 +25,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -314,6 +315,20 @@ func readRoots(r resolved) []string {
 	return out
 }
 
+// volumeRoots returns the roots of the drives that dirs are on. Commands may read a root itself, but
+// not the folders in it: MXC doesn't extend a grant on a drive's root to what it holds. Shells need it,
+// because cd checks every folder from the root down.
+func volumeRoots(dirs ...string) []string {
+	var out []string
+	for _, d := range dirs {
+		root := filepath.VolumeName(d) + `\`
+		if len(root) > 1 && !slices.ContainsFunc(out, func(r string) bool { return strings.EqualFold(r, root) }) {
+			out = append(out, root)
+		}
+	}
+	return out
+}
+
 func stageFail(code int, format string, a ...any) int {
 	fmt.Fprintf(os.Stderr, "urumi sandbox: "+format+"\n", a...)
 	return code
@@ -365,7 +380,7 @@ func request(p outerPolicy, argv, env []string, cwd string) mxcRequest {
 	q.Process.Cwd = cwd
 	q.Process.Env = env
 	q.Filesystem.ReadWrite = []string{p.Workspace, p.Home, p.Tmp}
-	q.Filesystem.ReadOnly = append([]string{p.PackDir}, readRoots(p.resolved)...)
+	q.Filesystem.ReadOnly = append(append([]string{p.PackDir}, readRoots(p.resolved)...), volumeRoots(p.Workspace, p.Home, p.Tmp, p.PackDir)...)
 	q.Network.Egress.Default = "deny"
 	q.Network.Ingress.Default = "deny"
 	q.Network.Ingress.HostLoopback = "allow"
