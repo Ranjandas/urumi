@@ -46,7 +46,7 @@ describe('groupHostAccess', () => {
 
 describe('stateSentence', () => {
   it('names what the exam asks for, in a sentence', () => {
-    expect(stateSentence(more)).toBe('This exam can use the internet and read ~/.kube/config.');
+    expect(stateSentence(more)).toBe('This scenario can use the internet and read ~/.kube/config.');
   });
   it('says who turned the sandbox off', () => {
     expect(stateSentence({ ...more, state: 'unsandboxed', why: 'pack' })).toMatch(/turns Urumi’s sandbox off/);
@@ -62,7 +62,7 @@ describe('HostAccessList', () => {
 
   it('shows one section per area with its grant and level in words, not only in colour', () => {
     render(<HostAccessList review={more} />);
-    const list = screen.getByRole('list', { name: 'What this exam does on your computer' });
+    const list = screen.getByRole('list', { name: 'What this scenario does on your computer' });
     const sections = within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(sections).toEqual(['Programs', 'Files', 'Environment']);
     const files = within(list).getByRole('heading', { name: 'Files' }).closest('li')!;
@@ -100,7 +100,7 @@ describe('HostAccessPanel', () => {
   it('shows the state, a chip per area with its grant, and opens the full list', () => {
     render(<HostAccessPanel review={more} />);
     expect(screen.getByText('Asks for more')).toBeInTheDocument();
-    const chips = screen.getByRole('list', { name: 'Areas of your computer this exam uses' });
+    const chips = screen.getByRole('list', { name: 'Areas of your computer this scenario uses' });
     expect(within(chips).getAllByRole('listitem')).toHaveLength(3);
     expect(chips).toHaveTextContent('Files· Limited');
     expect(screen.getByText(/can use the internet and read ~\/.kube\/config/)).toBeInTheDocument();

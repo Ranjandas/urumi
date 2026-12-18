@@ -3,7 +3,7 @@ kind: Scenario
 
 metadata:
   id: linux-ops-mini
-  title: "Linux Operations Mini-Exam"
+  title: "Linux Operations"
   version: "1.0.0"
   minAppVersion: "0.1.0"
   difficulty: foundational

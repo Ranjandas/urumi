@@ -21,7 +21,7 @@ export function QuestionRail({
 }: QuestionRailProps) {
   return (
     <nav
-      aria-label="Exam questions"
+      aria-label="Questions"
       className="w-16 shrink-0 border-r border-[var(--line)] bg-[var(--surface)] overflow-y-auto py-3 flex flex-col items-center gap-2.5"
     >
       {questions.map((q, idx) => {

@@ -37,7 +37,7 @@ it('adds the picked exams from the listed commit, and keeps the ones that failed
   expect(screen.getByRole('checkbox', { name: /Exam D.*Needs a newer version/ })).toBeDisabled();
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Add 2 exams' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 2 scenarios' }));
 
   expect(await screen.findByText('Disk is full')).toBeInTheDocument();
   expect(install).toHaveBeenCalledWith(found.source, 'abc', ['a', 'b']);
@@ -50,6 +50,6 @@ it('closes when every picked exam was added', async () => {
   const onClose = vi.fn();
   render(<FoundPacksDialog found={found} onAdded={async () => {}} onClose={onClose} />);
   fireEvent.click(screen.getByRole('checkbox', { name: /Exam A/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Add 1 exam' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 1 scenario' }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
 });

@@ -41,7 +41,7 @@ export function BreakOverlay({
       data-surface="hero"
       role="dialog"
       aria-modal="true"
-      aria-label="Scheduled exam break"
+      aria-label="Scheduled break"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--hero)] text-on-hero p-8"
     >
       <div className="max-w-md w-full text-center space-y-6">
@@ -51,7 +51,7 @@ export function BreakOverlay({
 
         <div>
           <p className="text-xs uppercase tracking-wider text-on-hero/70">{title}</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold">Exam clock paused</h1>
+          <h1 className="mt-1 font-display text-3xl font-semibold">Clock paused</h1>
           <p className="mt-1.5 text-sm text-on-hero/80">
             Your workspace is hidden during the break ({breaksUsed} / {maxBreaks} breaks used).
           </p>
@@ -76,7 +76,7 @@ export function BreakOverlay({
           onClick={() => void handleResume()}
         >
           <Play className="w-4 h-4 fill-current" />
-          {resuming ? 'Resuming...' : 'Resume exam'}
+          {resuming ? 'Resuming...' : 'Resume'}
         </Button>
       </div>
     </div>

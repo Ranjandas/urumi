@@ -22,7 +22,7 @@ describe('SandboxStatusBanner', () => {
     render(<SandboxStatusBanner status={{ state: 'unavailable', reason: 'This kernel is too old.' }} />);
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('can’t run on this computer');
-    expect(alert).toHaveTextContent('This kernel is too old. Exams that run commands on your computer won’t start.');
+    expect(alert).toHaveTextContent('This kernel is too old. Scenarios that run commands on your computer won’t start.');
     expect(alert).toHaveTextContent('only in containers or machines still work');
   });
 });

@@ -10,7 +10,7 @@ interface AreaInfo {
   Icon: LucideIcon;
 }
 
-/** The boundaries an exam can cross on the computer, in the order they are shown. */
+/** The boundaries a scenario can cross on the computer, in the order they are shown. */
 export const HOST_AREAS: AreaInfo[] = [
   { id: 'programs', title: 'Programs', blurb: 'Commands that run as you', Icon: SquareTerminal },
   { id: 'files', title: 'Files', blurb: 'Files and folders it can reach', Icon: FolderOpen },
@@ -27,7 +27,7 @@ export const LEVEL_LABEL: Record<HostLevel, string> = {
   info: 'Note',
 };
 
-/** How much of an area the exam's commands can reach, in a word. */
+/** How much of an area the scenario's commands can reach, in a word. */
 export const GRANT_LABEL: Record<HostGrant, string> = {
   allowed: 'Allowed',
   limited: 'Limited',
@@ -57,11 +57,11 @@ export interface HostAreaGroup extends AreaInfo {
   items: HostItem[];
   /** The riskiest level in the area. */
   level: HostLevel;
-  /** How much of the area the exam can reach. */
+  /** How much of the area the scenario can reach. */
   grant?: HostGrant;
 }
 
-/** Groups a review's items by area, riskiest first within each, and drops areas the exam doesn't touch. */
+/** Groups a review's items by area, riskiest first within each, and drops areas the scenario doesn't touch. */
 export function groupHostAccess(review: HostReview): HostAreaGroup[] {
   return HOST_AREAS.flatMap((area) => {
     const inArea = (review.items ?? [])
@@ -86,11 +86,11 @@ function GrantBadge({ level, grant }: { level: HostLevel; grant?: HostGrant }) {
   );
 }
 
-/** A row of chips, one per area the exam touches, with how much of it the exam can reach. */
+/** A row of chips, one per area the scenario touches, with how much of it the scenario can reach. */
 export function HostAccessSummary({ review }: { review: HostReview }) {
   const groups = groupHostAccess(review);
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="Areas of your computer this exam uses">
+    <ul className="flex flex-wrap gap-2" aria-label="Areas of your computer this scenario uses">
       {groups.map(({ id, title, Icon, level, grant }) => (
         <li
           key={id}
@@ -107,7 +107,7 @@ export function HostAccessSummary({ review }: { review: HostReview }) {
   );
 }
 
-/** The state of the exam, in a banner: its badge, one sentence, and for a contained exam what that doesn't mean. */
+/** The state of the scenario, in a banner: its badge, one sentence, and for a contained scenario what that doesn't mean. */
 export function ContainmentBanner({ review }: { review: HostReview }) {
   const tone = {
     contained: 'border-[var(--pass)]/30 bg-[var(--passt)]',
@@ -128,7 +128,7 @@ export function ContainmentBanner({ review }: { review: HostReview }) {
   );
 }
 
-/** Lists what an exam does on this computer, grouped by area, so that each permission is easy to find. */
+/** Lists what a scenario does on this computer, grouped by area, so that each permission is easy to find. */
 export function HostAccessList({ review }: { review: HostReview }) {
   const groups = groupHostAccess(review);
   if (groups.length === 0) {
@@ -144,7 +144,7 @@ export function HostAccessList({ review }: { review: HostReview }) {
   return (
     <div className="space-y-3">
       <HostAccessSummary review={review} />
-      <ul className="space-y-2.5" aria-label="What this exam does on your computer">
+      <ul className="space-y-2.5" aria-label="What this scenario does on your computer">
         {groups.map(({ id, title, blurb, Icon, level, grant, items: areaItems }) => (
           <li key={id} className="rounded-lg border border-[var(--line)] bg-[var(--surface)]">
             <div className="flex items-center gap-3 px-3.5 pt-3 pb-2">

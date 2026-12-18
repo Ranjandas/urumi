@@ -360,7 +360,7 @@ export function Workbench({
     try {
       await flushAnswer();
     } catch (err) {
-      // 409: the exam is already being graded, so submitting only waits for its result.
+      // 409: the session is already being graded, so submitting only waits for its result.
       if (!(err instanceof APIError && err.status === 409)) throw err;
     }
     await apiClient.submitSession(sessionId, keepAlive);
@@ -458,7 +458,7 @@ export function Workbench({
           <h1 className="font-display text-lg font-semibold">Unable to load session</h1>
           <p className="text-sm text-[var(--ink2)]">{loadError ?? 'Session missing'}</p>
           <Button variant="primary" onClick={onCompleted}>
-            Return to Exam Library
+            Return to Library
           </Button>
         </div>
       </div>

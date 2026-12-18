@@ -48,7 +48,7 @@ function hostOf(src: string): string {
   }
 }
 
-/** A picture in exam text. Pictures in the pack load through Urumi; pictures on the web become a link. */
+/** A picture in a scenario's text. Pictures in the pack load through Urumi; pictures on the web become a link. */
 export function PackPicture({ src, alt, dir }: { src?: string; alt?: string; dir: string }) {
   const ctx = useContext(PicturesContext);
   const label = alt?.trim() || 'Picture';
@@ -76,7 +76,7 @@ export function PackPicture({ src, alt, dir }: { src?: string; alt?: string; dir
   }, [sessionId, path]);
 
   if (/^https?:\/\//i.test(raw.trim())) {
-    // Loading it would tell that server who is taking the exam, and when. Ask first, with a link.
+    // Loading it would tell that server who is taking the scenario, and when. Ask first, with a link.
     return (
       <a
         href={raw.trim()}

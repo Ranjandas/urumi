@@ -46,7 +46,7 @@ export function WorkbenchHeader({
   onOpenSubmit,
   onOpenAbout,
 }: WorkbenchHeaderProps) {
-  const isExam = mode === 'strict';
+  const isStrict = mode === 'strict';
 
   // Shift clock hue at 15 min (<= 900s) and 5 min (<= 300s).
   const isCritical = remainingSeconds <= 300;
@@ -58,13 +58,13 @@ export function WorkbenchHeader({
       : 0;
 
   const canTakeBreak =
-    isExam && state === 'active' && maxBreaks > 0 && breaksUsed < maxBreaks;
+    isStrict && state === 'active' && maxBreaks > 0 && breaksUsed < maxBreaks;
 
   const clockBadgeClass = isCritical
     ? 'bg-[var(--urgent)] text-white border-[var(--herofail)]/50'
     : isWarning
       ? 'bg-[var(--flagf)] text-[var(--shade)] border-[var(--flagline)]/30'
-      : isExam
+      : isStrict
         ? 'bg-on-hero/10 text-on-hero border-on-hero/25'
         : 'bg-[var(--well)] text-[var(--ink)] border-[var(--line)]';
 
@@ -72,15 +72,15 @@ export function WorkbenchHeader({
     ? 'var(--urgent)'
     : isWarning
       ? 'var(--flagf)'
-      : isExam
+      : isStrict
         ? 'var(--heropass)'
         : 'var(--fill)';
 
   return (
-    <header data-surface={isExam ? 'hero' : undefined} className="shrink-0">
+    <header data-surface={isStrict ? 'hero' : undefined} className="shrink-0">
       <div
         className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b ${
-          isExam
+          isStrict
             ? 'bg-[var(--hero)] text-on-hero border-on-hero/20'
             : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)]'
         }`}
@@ -88,7 +88,7 @@ export function WorkbenchHeader({
         <div className="flex items-center gap-3 min-w-0">
           <UrumiMark
             size={26}
-            className={isExam ? 'text-on-hero shrink-0' : 'text-[var(--ink)] shrink-0'}
+            className={isStrict ? 'text-on-hero shrink-0' : 'text-[var(--ink)] shrink-0'}
           />
           <div className="min-w-0">
             <div className="font-display text-sm lg:text-base font-semibold truncate">
@@ -96,11 +96,11 @@ export function WorkbenchHeader({
             </div>
             <div
               className={`text-[11px] font-mono-tabular flex items-center gap-2 ${
-                isExam ? 'text-on-hero/80' : 'text-[var(--ink2)]'
+                isStrict ? 'text-on-hero/80' : 'text-[var(--ink2)]'
               }`}
             >
               <span className="uppercase tracking-wider font-semibold">
-                {isExam ? 'Exam mode' : 'Practice mode'}
+                {isStrict ? 'Strict mode' : 'Practice mode'}
               </span>
               <span>•</span>
               <span>profile: {profile}</span>
@@ -118,7 +118,7 @@ export function WorkbenchHeader({
           </div>
 
           <Button
-            variant={isExam ? 'hero-outline' : 'secondary'}
+            variant={isStrict ? 'hero-outline' : 'secondary'}
             size="sm"
             onClick={onOpenEnvironment}
           >
@@ -126,7 +126,7 @@ export function WorkbenchHeader({
             <span className="hidden sm:inline">Environment</span>
           </Button>
 
-          {isExam && maxBreaks > 0 && (
+          {isStrict && maxBreaks > 0 && (
             <Button
               variant="hero-outline"
               size="sm"
@@ -150,7 +150,7 @@ export function WorkbenchHeader({
               type="button"
               onClick={onOpenAbout}
               className={`hidden md:inline-flex rounded px-2 py-1 text-[11px] font-mono-tabular border cursor-pointer ${
-                isExam
+                isStrict
                   ? 'border-on-hero/25 bg-on-hero/10 text-on-hero hover:bg-on-hero/20'
                   : 'border-[var(--line)] bg-[var(--well)] text-[var(--ink2)] hover:text-[var(--ink)]'
               }`}
@@ -159,10 +159,10 @@ export function WorkbenchHeader({
             </button>
           )}
 
-          <ThemeMenu variant={isExam ? 'hero-outline' : 'ghost'} />
+          <ThemeMenu variant={isStrict ? 'hero-outline' : 'ghost'} />
 
           <Button
-            variant={isExam ? 'hero-invert' : 'primary'}
+            variant={isStrict ? 'hero-invert' : 'primary'}
             size="sm"
             onClick={onOpenSubmit}
           >

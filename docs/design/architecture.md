@@ -560,8 +560,8 @@ urumi/
 ## 12. Reference Dogfooding Exam Packs (v1)
 
 1. **CI Smoke Pack (`packs/smoke-local`)**: Minimal container/exec pack (<5s boot) verifying provisioning, topology rendering, PTY, Monaco `TargetFS`, `envFrom` secret redaction, hybrid grading, PDF export, and teardown in CI.
-2. **Linux Operations Mini-Exam (`packs/linux-ops-mini`)**: one Debian container. Tasks on permissions, a broken web server, a log and a scheduled backup.
-3. **Kubernetes Operations Mini-Exam (`packs/kubernetes-ops-mini`)**: a one-node k3s cluster and a workstation, both in Docker Compose, so it needs only Docker. Tasks on Deployments, Services, a broken app, settings and access. The cluster's container is privileged, as in every Kubernetes-in-Docker tool.
+2. **Linux Operations (`packs/linux-ops-mini`)**: one Debian container. Tasks on permissions, a broken web server, a log and a scheduled backup.
+3. **Kubernetes Operations (`packs/kubernetes-ops-mini`)**: a one-node k3s cluster and a workstation, both in Docker Compose, so it needs only Docker. Tasks on Deployments, Services, a broken app, settings and access. The cluster's container is privileged, as in every Kubernetes-in-Docker tool.
 
 ---
 

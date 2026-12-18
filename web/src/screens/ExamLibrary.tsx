@@ -30,6 +30,7 @@ import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../components/KeptLabs';
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
 import { PackProblems } from '../components/PackProblems';
+import { ModeSwitch, defaultMode } from '../components/ModeSwitch';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -200,7 +201,7 @@ export function ExamLibrary({
       }
       if (!(err instanceof APIError) || err.details.code !== 'pack_exists') throw err;
       const agreed = await confirm({
-        title: 'Replace the installed exam?',
+        title: 'Replace the installed scenario?',
         body: <p className="break-words">{err.message}.</p>,
         confirmLabel: 'Replace',
       });
@@ -238,7 +239,7 @@ export function ExamLibrary({
       setSelectedId(installed.id);
     } catch (err) {
       setInstallError(
-        err instanceof APIError ? err.message : 'Unable to add exam pack from source',
+        err instanceof APIError ? err.message : 'Unable to add from this source',
       );
     } finally {
       setInstalling(false);
@@ -412,8 +413,13 @@ export function ExamLibrary({
   }, [sessions, selectedPack]);
 
   const activeProfileBrief = selectedPack ? selectedPack.profiles[selectedProfile] : undefined;
-  const examEnabled = selectedPack?.settings.modes?.strict?.enabled ?? true;
+  const strictEnabled = selectedPack?.settings.modes?.strict?.enabled ?? true;
   const practiceEnabled = selectedPack?.settings.modes?.practice?.enabled ?? true;
+  // The chosen mode resets to the scenario's default when another scenario is selected.
+  const [modeChoice, setModeChoice] = useState<{ packId: string; mode: SessionMode } | null>(null);
+  const chosenMode: SessionMode =
+    modeChoice && modeChoice.packId === selectedPack?.id ? modeChoice.mode : defaultMode(practiceEnabled, strictEnabled);
+  const chosenModeEnabled = chosenMode === 'strict' ? strictEnabled : practiceEnabled;
   const preflightReady = preflight?.ready ?? false;
   // An exam whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
   const sandboxBlocked =
@@ -615,7 +621,7 @@ export function ExamLibrary({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, topic or driver"
               className="pl-9"
-              aria-label="Search exam packs"
+              aria-label="Search scenarios"
             />
           </div>
           {tracks.length > 1 && (
@@ -643,10 +649,10 @@ export function ExamLibrary({
 
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] max-lg:max-h-[60vh]">
           {loading ? (
-            <div className="p-6 text-sm text-[var(--ink2)]">Discovering exam packs...</div>
+            <div className="p-6 text-sm text-[var(--ink2)]">Finding scenarios...</div>
           ) : filteredPacks.length === 0 ? (
             <div className="p-6 text-sm text-[var(--ink2)]">
-              No exam packs match your filter. Add a pack below or place one inside{' '}
+              No scenarios match your filter. Add a pack below or place one inside{' '}
               <code className="font-mono-tabular text-xs">packs/</code>.
             </div>
           ) : (
@@ -727,7 +733,7 @@ export function ExamLibrary({
             <Input
               value={gitSource}
               onChange={(e) => setGitSource(e.target.value)}
-              placeholder="https://github.com/org/exam-pack.git#v1.0.0"
+              placeholder="https://github.com/org/my-pack.git#v1.0.0"
               aria-label="Pack Git URL or directory path"
             />
             <Button type="submit" variant="primary" size="md" disabled={installing || !gitSource.trim()}>
@@ -742,11 +748,11 @@ export function ExamLibrary({
         </form>
       </aside>
 
-      {/* Right column: the exam on a brand band, then its details on the page */}
+      {/* Right column: the scenario on a brand band, then its details on the page */}
       <main className="min-h-0 overflow-y-auto bg-[var(--ground)]">
         <section
           data-surface="hero"
-          aria-label="Selected exam"
+          aria-label="Selected scenario"
           className="bg-[var(--hero)] text-on-hero px-6 py-8 lg:p-10"
         >
           <div className="empty:hidden mb-6 max-w-4xl mx-auto">
@@ -759,9 +765,9 @@ export function ExamLibrary({
           </div>
           {!selectedPack ? (
             <div className="max-w-xl mx-auto py-20 text-center space-y-3">
-              <h1 className="font-display text-2xl font-semibold">No Exam Pack Selected</h1>
+              <h1 className="font-display text-2xl font-semibold">No scenario selected</h1>
               <p className="text-sm text-on-hero/80">
-                Select an exam pack from the catalog or add one via Git URL or local directory path.
+                Select a scenario, or add a pack from Git or a folder on your computer.
               </p>
             </div>
           ) : (
@@ -821,7 +827,7 @@ export function ExamLibrary({
                     )}
                   </div>
 
-                  {/* Key Exam Metrics */}
+                  {/* Key metrics */}
                   <dl className="grid grid-cols-3 gap-4 border-y border-on-hero/20 py-4">
                     <div>
                       <dt className="text-xs uppercase tracking-wider text-on-hero/65">Time</dt>
@@ -890,25 +896,24 @@ export function ExamLibrary({
                     onStopLab={onStopLab}
                   />
 
-                  {/* Launch Buttons */}
-                  <div className="space-y-2 pt-1">
-                    <div className="flex flex-wrap gap-3">
+                  {/* Mode and Start */}
+                  <div className="space-y-3 pt-1">
+                    <ModeSwitch
+                      value={chosenMode}
+                      onChange={(mode) => selectedPack && setModeChoice({ packId: selectedPack.id, mode })}
+                      practiceEnabled={practiceEnabled}
+                      strictEnabled={strictEnabled}
+                      disabled={launchingMode !== null}
+                    />
+                    <div>
                       <Button
                         variant="hero-invert"
                         size="lg"
-                        disabled={!examEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
-                        onClick={() => void handleStart('strict')}
+                        disabled={!chosenModeEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
+                        onClick={() => void handleStart(chosenMode)}
                       >
                         <Play className="w-4 h-4 fill-current" />
-                        {launchingMode === 'strict' ? 'Starting exam...' : 'Start exam'}
-                      </Button>
-                      <Button
-                        variant="hero-outline"
-                        size="lg"
-                        disabled={!practiceEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
-                        onClick={() => void handleStart('practice')}
-                      >
-                        {launchingMode === 'practice' ? 'Starting practice...' : 'Practice instead'}
+                        {launchingMode !== null ? 'Starting...' : 'Start'}
                       </Button>
                     </div>
                     {launchError && (
@@ -1219,7 +1224,7 @@ export function ExamLibrary({
               )}
               {sessions.length === 0 ? (
                 <div className="p-6 text-sm text-[var(--ink2)]">
-                  No attempts recorded yet. Launch an exam or practice session to begin.
+                  No attempts yet. Start a scenario to begin.
                 </div>
               ) : (
                 [...sessions]
