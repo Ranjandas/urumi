@@ -496,6 +496,21 @@ starlight-tabs [role='tab'][aria-selected='true'] {
   background: color-mix(in srgb, white 14%, transparent);
 }
 
+.urumi-home-actions a.minimal {
+  flex-basis: 100%;
+  min-height: 0;
+  padding: 0;
+  font-weight: 500;
+  color: white;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.urumi-home-actions a.minimal:hover {
+  text-decoration-thickness: 2px;
+}
+
 .urumi-home-shot {
   margin: 0;
 }

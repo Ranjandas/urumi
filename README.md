@@ -8,7 +8,7 @@
 
 Hands-on exams in real labs, on your own computer.
 
-[Documentation](https://ranjandas.github.io/urumi/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first exam](https://ranjandas.github.io/urumi/get-started/first-exam/) · [Write an exam](https://ranjandas.github.io/urumi/write-exams/first-pack/)
+[Documentation](https://ranjandas.github.io/urumi/docs/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first exam](https://ranjandas.github.io/urumi/get-started/first-exam/) · [Write an exam](https://ranjandas.github.io/urumi/write-exams/first-pack/)
 
 <br>
 

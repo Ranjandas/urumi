@@ -68,6 +68,7 @@ export default defineConfig({
         './src/styles/urumi-docs.css',
       ],
       sidebar: [
+        { label: 'Overview', slug: 'docs' },
         {
           label: 'Get started',
           items: [
