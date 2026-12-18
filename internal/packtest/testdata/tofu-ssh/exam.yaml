@@ -22,10 +22,6 @@ infrastructure:
       config:
         dir: ./infra
         binary: tofu
-      # OpenTofu downloads its providers, and the docker provider builds the machine with Docker.
-      sandbox:
-        network: internet
-        docker: true
       outputs: ["ssh_private_key", "ssh_port", "urumi_targets"]
       outputMapping:
         targets.server.sshPrivateKey: ssh_private_key

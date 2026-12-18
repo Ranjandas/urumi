@@ -73,7 +73,7 @@ func landlockRules(r resolved) []llRule {
 	for _, path := range r.Read {
 		rules = append(rules, llRule{path, llRead})
 	}
-	for _, dir := range r.writable() {
+	for _, dir := range []string{r.Workspace, r.Home, r.Tmp} {
 		rules = append(rules, llRule{dir, 0})
 	}
 	// A lab's down script may remove the workspace itself, which Landlock checks against the session

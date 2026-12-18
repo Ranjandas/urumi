@@ -56,10 +56,6 @@ func wrapArgv(r resolved, argv []string) ([]string, error) {
 		params = append(params, "-D", name+"="+path)
 	}
 	text += reads.String()
-	if r.Work != "" {
-		text += "(allow file-read* file-write* (subpath (param \"WORK\")))\n"
-		params = append(params, "-D", "WORK="+r.Work)
-	}
 	out := []string{
 		sandboxExec, "-p", text,
 		"-D", "WORKSPACE=" + r.Workspace,
