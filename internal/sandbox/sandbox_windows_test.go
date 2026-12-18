@@ -257,6 +257,9 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 			out, ok := l.run(t, true, c.script)
 			if !ok || !strings.Contains(out, c.want) {
 				t.Errorf("the sandbox broke it: ok=%v output=%q, want %q", ok, out, c.want)
+				if dbg, _ := l.run(t, true, "set -x; pwd -W; ls -la; "+c.script); dbg != "" {
+					t.Logf("again with set -x:\n%s", dbg)
+				}
 			}
 		})
 	}
@@ -290,7 +293,7 @@ func TestReadRootsSkipHiddenFolders(t *testing.T) {
 
 func TestEnvironmentPointsAtTheSession(t *testing.T) {
 	r := resolved{Policy: Policy{Workspace: `C:\s\workspace`, Home: `C:\s\home`, Tmp: `C:\s\tmp`, PackDir: `C:\p`}, RealHome: `C:\Users\me`}
-	env := sandboxEnv(r, []string{`Path=C:\Windows`, `USERPROFILE=C:\Users\me`, `TEMP=C:\Users\me\AppData\Local\Temp`, `APPDATA=C:\Users\me\AppData\Roaming`, `ComSpec=C:\Windows\system32\cmd.exe`})
+	env := sandboxEnv(r, []string{`Path=C:\Windows`, `USERPROFILE=C:\Users\me`, `LOCALAPPDATA=C:\Users\me\AppData\Local`, `APPDATA=C:\Users\me\AppData\Roaming`, `ComSpec=C:\Windows\system32\cmd.exe`})
 	got := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -299,7 +302,7 @@ func TestEnvironmentPointsAtTheSession(t *testing.T) {
 		}
 		got[strings.ToUpper(k)] = v
 	}
-	for k, want := range map[string]string{"PATH": `C:\Windows`, "USERPROFILE": r.Home, "HOME": r.Home, "TEMP": r.Tmp, "TMP": r.Tmp, "APPDATA": `C:\s\home\AppData\Roaming`, "COMSPEC": `C:\Windows\system32\cmd.exe`} {
+	for k, want := range map[string]string{"PATH": `C:\Windows`, "USERPROFILE": r.Home, "HOME": r.Home, "TMPDIR": r.Tmp, "LOCALAPPDATA": `C:\Users\me\AppData\Local`, "APPDATA": `C:\s\home\AppData\Roaming`, "COMSPEC": `C:\Windows\system32\cmd.exe`} {
 		if got[k] != want {
 			t.Errorf("%s = %q, want %q", k, got[k], want)
 		}
@@ -511,7 +514,7 @@ func TestSandboxedTerminal(t *testing.T) {
 	tm := l.terminal(t)
 	_, _ = tm.s.Write([]byte("echo answer=$((6*7)); sleep 20 & kill $! && echo stopped\r"))
 	if !tm.waitFor("answer=42") || !tm.waitFor("stopped") {
-		t.Fatalf("the terminal didn't work in the sandbox:\n%s", tm.output())
+		t.Errorf("the terminal didn't work in the sandbox:\n%s", tm.output())
 	}
 	_, _ = tm.s.Write([]byte("exit\r"))
 	select {

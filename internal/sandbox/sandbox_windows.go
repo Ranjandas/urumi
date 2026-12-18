@@ -478,9 +478,12 @@ func longPath(path string) string {
 
 // dropEnv reports whether a variable must not reach sandboxed commands because it points into the
 // person's profile. platformEnv points the same variables at the session's folders.
+//
+// LOCALAPPDATA, TEMP and TMP are left to MXC: it gives each container its own folder under the
+// person's LOCALAPPDATA, with a temp folder inside, and points these variables at them.
 func dropEnv(k string) bool {
 	switch k {
-	case "USERPROFILE", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "HOMESHARE",
+	case "USERPROFILE", "APPDATA", "HOMEDRIVE", "HOMEPATH", "HOMESHARE",
 		"ONEDRIVE", "ONEDRIVECONSUMER", "ONEDRIVECOMMERCIAL":
 		return true
 	}
@@ -488,11 +491,14 @@ func dropEnv(k string) bool {
 }
 
 func platformEnv(r resolved) []string {
-	return []string{
+	env := []string{
 		"USERPROFILE=" + r.Home,
 		"APPDATA=" + filepath.Join(r.Home, "AppData", "Roaming"),
-		"LOCALAPPDATA=" + filepath.Join(r.Home, "AppData", "Local"),
-		"TEMP=" + r.Tmp,
-		"TMP=" + r.Tmp,
 	}
+	if os.Getenv("LOCALAPPDATA") == "" {
+		if dir, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil {
+			env = append(env, "LOCALAPPDATA="+dir)
+		}
+	}
+	return env
 }
