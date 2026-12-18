@@ -150,13 +150,8 @@ func TestBrokerAddressRules(t *testing.T) {
 		if got := connectAllowed(c.addr, docker); got != c.docker {
 			t.Errorf("with Docker, connect to %s allowed = %v, want %v", c.name, got, c.docker)
 		}
-		if got := bindAllowed(c.addr, local); got != c.bind {
+		if got := bindAllowed(c.addr); got != c.bind {
 			t.Errorf("bind to %s allowed = %v, want %v", c.name, got, c.bind)
-		}
-		if family := binary.LittleEndian.Uint16(c.addr); family == unix.AF_INET || family == unix.AF_INET6 {
-			if len(c.addr) >= 8 && !bindAllowed(c.addr, internet) {
-				t.Errorf("with the internet, bind to %s refused", c.name)
-			}
 		}
 	}
 }

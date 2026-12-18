@@ -249,7 +249,9 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 		id := n.ID
 		return ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_ID_VALID, unsafe.Pointer(&id)) == nil
 	}
-	pidfd, err := unix.PidfdOpen(int(n.Pid), 0)
+	// n.Pid is the thread that made the call, which is often not the process's first thread, as when a
+	// program looks up names in a thread of its own. PIDFD_THREAD opens a pidfd for any thread.
+	pidfd, err := unix.PidfdOpen(int(n.Pid), pidfdThread)
 	if err != nil {
 		return 0, unix.EACCES
 	}
@@ -291,7 +293,7 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 		}
 		return rawSockCall(unix.SYS_CONNECT, sock, addr)
 	case unix.SYS_BIND:
-		if !bindAllowed(addr, r) {
+		if !bindAllowed(addr) {
 			return 0, unix.EACCES
 		}
 		return rawSockCall(unix.SYS_BIND, sock, addr)
@@ -365,6 +367,9 @@ func connectAllowed(b []byte, r resolved) bool {
 	return (ip.IsLoopback() || ip.IsUnspecified()) && port != dnsPort
 }
 
+// pidfdThread is PIDFD_THREAD, from Linux 6.9; the sandbox needs 6.12.
+const pidfdThread = unix.O_EXCL
+
 // resolvedSocket is where systemd-resolved answers name lookups.
 const resolvedSocket = "/run/systemd/resolve/io.systemd.Resolve"
 
@@ -381,18 +386,13 @@ func unixPath(b []byte) string {
 }
 
 // bindAllowed allows binding to the loopback address only, so nothing outside this computer can
-// connect in and read what a command serves. With internet, any address may be bound, because name
-// resolvers bind their UDP sockets to every address to get answers; listen still needs loopback, so
-// nothing can accept connections from other computers.
-func bindAllowed(b []byte, r resolved) bool {
+// connect in and read what a command serves.
+func bindAllowed(b []byte) bool {
 	family, ip, _, ok := sockAddr(b)
 	if family == unix.AF_NETLINK {
 		return true
 	}
-	if !ok || family == unix.AF_UNSPEC {
-		return false
-	}
-	return ip.IsLoopback() || r.Allow.Internet
+	return ok && family != unix.AF_UNSPEC && ip.IsLoopback()
 }
 
 // listenAllowed allows listen on a socket bound to the loopback address. An unbound socket would be

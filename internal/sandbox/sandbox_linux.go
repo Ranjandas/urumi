@@ -113,9 +113,12 @@ func brokerCallsWork() error {
 		return fmt.Errorf("process_vm_readv (%v)", err)
 	}
 	runtime.KeepAlive(&src)
-	pidfd, err := unix.PidfdOpen(os.Getpid(), 0)
+	// The broker opens the thread that made a call, which may not be the first one: try it on this one.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pidfd, err := unix.PidfdOpen(unix.Gettid(), pidfdThread)
 	if err != nil {
-		return fmt.Errorf("pidfd_open (%v)", err)
+		return fmt.Errorf("pidfd_open of a thread (%v)", err)
 	}
 	defer unix.Close(pidfd)
 	fd, err := unix.PidfdGetfd(pidfd, pidfd, 0)

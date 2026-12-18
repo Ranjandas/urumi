@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,6 +45,20 @@ func helper(mode string) int {
 		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err == nil {
 			ln.Close()
 		}
+	case "connect-thread":
+		// Connect from a thread that isn't the program's first, as name lookups in a thread of their own do.
+		// main holds the first thread, so the goroutine gets another.
+		runtime.LockOSThread()
+		done := make(chan error)
+		go func() {
+			runtime.LockOSThread()
+			c, err := net.Dial("tcp", os.Getenv("URUMI_SANDBOX_TEST_ADDR"))
+			if err == nil {
+				c.Close()
+			}
+			done <- err
+		}()
+		err = <-done
 	case "udp":
 		var c net.Conn
 		if c, err = net.Dial("udp", "1.1.1.1:53"); err == nil {
@@ -221,6 +236,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"look up its own user name", "id -un >/dev/null && echo ok", "ok"},
 		{"PATH skips folders in the home folder", `echo "$PATH"`, "/usr/bin:/bin"},
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + l.helper, "ok"},
+		{"connect from a second thread", fmt.Sprintf("%s=connect-thread URUMI_SANDBOX_TEST_ADDR=127.0.0.1:%d %s", helperEnv, l.port, l.helper), "ok"},
 		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
 	}
 	for _, c := range allowed {
@@ -417,7 +433,7 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 		}},
 		{"internet", Permissions{Internet: true}, []step{
 			{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", true},
-			{"connect to the internet by name", "getent ahosts example.com >/dev/null 2>&1 || echo 'getent: no answer'; curl -sS -o /dev/null --max-time 8 http://example.com/ || { curl -V | head -3; exit 1; }", true},
+			{"connect to the internet by name", "curl -sS -o /dev/null --max-time 8 http://example.com/", true},
 			{"send UDP to the internet", helperEnv + "=udp " + l.helper, true},
 			{"read a file in the home folder", "cat " + l.secret, false},
 			{"connect to a Unix socket", "curl -sf --max-time 5 --unix-socket " + l.socket + " http://x/", false},
