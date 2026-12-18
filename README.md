@@ -108,4 +108,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, and [SECURITY.md](SECURITY.md)
 
 ## Licence
 
-There is no licence yet, so all rights are reserved for now. Urumi is not affiliated with any certification vendor.
+Urumi is licensed under the [Apache License 2.0](LICENSE). The sample exams in `packs/` are under the same licence. The starter pack the exam-author skill copies is under [MIT-0](https://opensource.org/license/mit-0), so you can use it for your own exams without credit.
+
+Urumi is not affiliated with any certification vendor.
+
+## Name and logo
+
+The licence covers the code, not the name. You may say that your work uses or is based on Urumi. Please don't call a fork or a product "Urumi", or use the Urumi logo for it, in a way that suggests it is this project.

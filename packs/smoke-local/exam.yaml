@@ -11,6 +11,7 @@ metadata:
   authors:
     - name: "Urumi Maintainers"
       url: "https://github.com/Ranjandas/urumi"
+  license: "Apache-2.0"
   tags: ["smoke", "ci", "exec", "docker-compose"]
   summary: "Minimal fast-boot reference exam pack used to verify provisioning, topology rendering, PTY, TargetFS, envFrom secret redaction, hybrid grading, and cleanup."
   rules:

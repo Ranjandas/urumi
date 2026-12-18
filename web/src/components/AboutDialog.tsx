@@ -117,6 +117,19 @@ export function AboutDialog({ open, onOpenChange, versionInfo, onOpenStory }: Ab
               </>
             )}
 
+            <p className="text-xs text-[var(--ink2)]">
+              Open source under the{' '}
+              <a
+                href="https://github.com/Ranjandas/urumi/blob/main/LICENSE"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-[var(--accent)] hover:underline"
+              >
+                Apache License 2.0
+              </a>
+              .
+            </p>
+
             <div className="border-t border-[var(--line)] pt-4 flex items-center justify-between text-xs">
               <a
                 href="https://ranjandas.github.io/urumi/docs/"
