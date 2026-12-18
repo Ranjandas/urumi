@@ -417,7 +417,7 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 		}},
 		{"internet", Permissions{Internet: true}, []step{
 			{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", true},
-			{"connect to the internet by name", "getent ahosts example.com >/dev/null 2>&1 || echo 'getent: no answer'; curl -sS -o /dev/null --max-time 8 http://example.com/", true},
+			{"connect to the internet by name", "getent ahosts example.com >/dev/null 2>&1 || echo 'getent: no answer'; curl -sS -o /dev/null --max-time 8 http://example.com/ || { curl -V | head -3; exit 1; }", true},
 			{"send UDP to the internet", helperEnv + "=udp " + l.helper, true},
 			{"read a file in the home folder", "cat " + l.secret, false},
 			{"connect to a Unix socket", "curl -sf --max-time 5 --unix-socket " + l.socket + " http://x/", false},

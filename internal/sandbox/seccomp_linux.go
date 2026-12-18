@@ -291,7 +291,7 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 		}
 		return rawSockCall(unix.SYS_CONNECT, sock, addr)
 	case unix.SYS_BIND:
-		if !bindAllowed(addr) {
+		if !bindAllowed(addr, r) {
 			return 0, unix.EACCES
 		}
 		return rawSockCall(unix.SYS_BIND, sock, addr)
@@ -381,13 +381,18 @@ func unixPath(b []byte) string {
 }
 
 // bindAllowed allows binding to the loopback address only, so nothing outside this computer can
-// connect in and read what a command serves.
-func bindAllowed(b []byte) bool {
+// connect in and read what a command serves. With internet, any address may be bound, because name
+// resolvers bind their UDP sockets to every address to get answers; listen still needs loopback, so
+// nothing can accept connections from other computers.
+func bindAllowed(b []byte, r resolved) bool {
 	family, ip, _, ok := sockAddr(b)
 	if family == unix.AF_NETLINK {
 		return true
 	}
-	return ok && family != unix.AF_UNSPEC && ip.IsLoopback()
+	if !ok || family == unix.AF_UNSPEC {
+		return false
+	}
+	return ip.IsLoopback() || r.Allow.Internet
 }
 
 // listenAllowed allows listen on a socket bound to the loopback address. An unbound socket would be
