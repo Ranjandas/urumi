@@ -82,6 +82,18 @@ export interface ProfileBrief {
   review?: HostReview;
 }
 
+/** A pack Urumi knows about but could not load. */
+export interface PackProblem {
+  /** The installed pack's ID; empty for a folder found with --pack-dir. */
+  id?: string;
+  title?: string;
+  path: string;
+  sourceType: string;
+  /** Whether Remove and Update work on this pack. */
+  installed: boolean;
+  reason: string;
+}
+
 export interface PackSummary {
   id: string;
   title: string;

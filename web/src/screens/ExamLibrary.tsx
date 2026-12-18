@@ -18,6 +18,7 @@ import { isSafeHttpHref } from '../components/workbench/MarkdownView';
 import type {
   CatalogPackEntry,
   CatalogSummary,
+  PackProblem,
   PackSummary,
   PreflightReport,
   SessionMode,
@@ -28,6 +29,7 @@ import { UrumiMark } from '../components/brand/UrumiMark';
 import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../components/KeptLabs';
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
+import { PackProblems } from '../components/PackProblems';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -41,6 +43,8 @@ const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
 export interface ExamLibraryProps {
   packs: PackSummary[];
+  /** Packs Urumi knows about but could not load. */
+  packProblems?: PackProblem[];
   sessions: SessionRecord[];
   versionInfo: VersionInfo | null;
   loading: boolean;
@@ -55,6 +59,7 @@ export interface ExamLibraryProps {
 
 export function ExamLibrary({
   packs,
+  packProblems = [],
   sessions,
   versionInfo,
   loading,
@@ -310,33 +315,45 @@ export function ExamLibrary({
     }
   };
 
+  // updatePackById updates a pack, asking first when the update changes files that can run commands. It returns
+  // false when the person says no.
+  const updatePackById = async (id: string): Promise<boolean> => {
+    let updated: PackSummary;
+    try {
+      updated = await apiClient.updatePack(id);
+    } catch (err) {
+      if (!(err instanceof APIError) || err.details.code !== 'update_changes') throw err;
+      const agreed = await confirm({
+        title: 'Apply this update?',
+        body: (
+          <>
+            <p>It changes files that can run commands on your computer:</p>
+            <ul className="max-h-60 overflow-y-auto font-mono-tabular text-xs">
+              {err.details.files?.map((name) => <li key={name}>{name}</li>)}
+            </ul>
+            <p className="break-all text-xs text-[var(--ink2)]">Commit {err.details.commit}</p>
+          </>
+        ),
+        confirmLabel: 'Update',
+      });
+      if (!agreed) return false;
+      updated = await apiClient.updatePack(id, err.details.commit);
+    }
+    await Promise.all([onPacksChanged(updated.id), loadCatalogs()]);
+    return true;
+  };
+
+  const removePackById = async (id: string) => {
+    await apiClient.removePack(id);
+    await Promise.all([onPacksChanged(), loadCatalogs()]);
+  };
+
   const handleUpdatePack = async () => {
     if (!selectedPack) return;
     setPackManageBusy(true);
     setPackManageError(null);
     try {
-      let updated: PackSummary;
-      try {
-        updated = await apiClient.updatePack(selectedPack.id);
-      } catch (err) {
-        if (!(err instanceof APIError) || err.details.code !== 'update_changes') throw err;
-        const agreed = await confirm({
-          title: 'Apply this update?',
-          body: (
-            <>
-              <p>It changes files that can run commands on your computer:</p>
-              <ul className="max-h-60 overflow-y-auto font-mono-tabular text-xs">
-                {err.details.files?.map((name) => <li key={name}>{name}</li>)}
-              </ul>
-              <p className="break-all text-xs text-[var(--ink2)]">Commit {err.details.commit}</p>
-            </>
-          ),
-          confirmLabel: 'Update',
-        });
-        if (!agreed) return;
-        updated = await apiClient.updatePack(selectedPack.id, err.details.commit);
-      }
-      await Promise.all([onPacksChanged(updated.id), loadCatalogs()]);
+      await updatePackById(selectedPack.id);
     } catch (err) {
       setPackManageError(err instanceof Error ? err.message : 'Pack update failed');
     } finally {
@@ -349,8 +366,7 @@ export function ExamLibrary({
     setPackManageBusy(true);
     setPackManageError(null);
     try {
-      await apiClient.removePack(selectedPack.id);
-      await Promise.all([onPacksChanged(), loadCatalogs()]);
+      await removePackById(selectedPack.id);
     } catch (err) {
       setPackManageError(err instanceof Error ? err.message : 'Pack removal failed');
     } finally {
@@ -693,6 +709,15 @@ export function ExamLibrary({
                 </button>
               );
             })
+          )}
+          {!loading && (
+            <PackProblems
+              problems={packProblems}
+              onRemove={removePackById}
+              onUpdate={async (id) => {
+                await updatePackById(id);
+              }}
+            />
           )}
         </div>
           </>

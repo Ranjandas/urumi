@@ -8,7 +8,7 @@ import {
   type AuthBootstrapStatus,
 } from './api/auth';
 import { APIError, apiClient } from './api/client';
-import type { PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
+import type { PackProblem, PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
 import { AboutDialog } from './components/AboutDialog';
 import { StoryDialog } from './components/StoryDialog';
 import { UrumiMark } from './components/brand/UrumiMark';
@@ -130,6 +130,7 @@ function AuthGate({
 function AppShell() {
   const [authState, setAuthState] = useState<'checking' | AuthBootstrapStatus>('checking');
   const [packs, setPacks] = useState<PackSummary[]>([]);
+  const [packProblems, setPackProblems] = useState<PackProblem[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -168,6 +169,7 @@ function AppShell() {
         apiClient.getVersion(),
       ]);
       setPacks(packsRes.packs ?? []);
+      setPackProblems(packsRes.problems ?? []);
       setSessions(sessionsRes.sessions ?? []);
       setVersionInfo(verRes);
     } catch (err) {
@@ -401,6 +403,7 @@ function AppShell() {
           )}
           <ExamLibrary
             packs={packs}
+            packProblems={packProblems}
             sessions={sessions}
             versionInfo={versionInfo}
             loading={loading}
