@@ -13,10 +13,10 @@ import (
 
 var yamlFence = regexp.MustCompile("(?s)```yaml\n(.*?)```")
 
-// TestAuthoringSkillExamplesMatchSchema grafts every YAML example in the authoring skill onto the
+// TestAuthoringSkillScenarioplesMatchSchema grafts every YAML example in the authoring skill onto the
 // starter pack manifest and validates the result, so the skill can't document fields that
 // `urumi pack validate` rejects.
-func TestAuthoringSkillExamplesMatchSchema(t *testing.T) {
+func TestAuthoringSkillScenarioplesMatchSchema(t *testing.T) {
 	skillRoot := filepath.Join("..", "..", "skills", "urumi-pack-author")
 	starter, err := os.ReadFile(filepath.Join(skillRoot, "references", "starter-pack", ManifestFileName))
 	if err != nil {

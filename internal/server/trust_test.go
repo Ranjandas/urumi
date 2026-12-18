@@ -63,7 +63,7 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("a script of the pack ran before the user trusted it")
 	}
-	// The question says what the exam does on the computer, so that the person can decide.
+	// The question says what the scenario does on the computer, so that the person can decide.
 	access, _ := body["access"].([]any)
 	var texts []string
 	for _, it := range access {
@@ -143,10 +143,10 @@ func TestInstallSeveralPacks(t *testing.T) {
 	}
 }
 
-// TestAnUnsandboxedExamIsAskedAboutTwice starts, with the sandbox on, an exam that turns it off. Trusting
+// TestAnUnsandboxedScenarioIsAskedAboutTwice starts, with the sandbox on, a scenario that turns it off. Trusting
 // the source is not enough: the page must also send allowUnsandboxed, which it does after asking again.
-// Once agreed, the exam's commands run without the sandbox, and later starts don't ask.
-func TestAnUnsandboxedExamIsAskedAboutTwice(t *testing.T) {
+// Once agreed, the scenario's commands run without the sandbox, and later starts don't ask.
+func TestAnUnsandboxedScenarioIsAskedAboutTwice(t *testing.T) {
 	t.Setenv(sandbox.EnvVar, "on")
 	root := t.TempDir()
 	dir := filepath.Join(root, "trust-pack")
@@ -186,14 +186,14 @@ func TestAnUnsandboxedExamIsAskedAboutTwice(t *testing.T) {
 		t.Fatalf("start after both confirmations: %d %v", status, body)
 	}
 	if _, err := os.Stat(marker); err != nil {
-		t.Error("the exam's script did not run outside the sandbox, as it asked")
+		t.Error("the scenario's script did not run outside the sandbox, as it asked")
 	}
 	if status, body := call(`{"packId":"trust-pack","mode":"practice"}`); status != http.StatusCreated {
 		t.Fatalf("asked again after agreeing: %d %v", status, body)
 	}
 }
 
-func TestAnExamDoesNotStartWhereTheSandboxCannotRun(t *testing.T) {
+func TestAnScenarioDoesNotStartWhereTheSandboxCannotRun(t *testing.T) {
 	t.Setenv(sandbox.EnvVar, "on")
 	defer sandbox.PretendUnavailableForTest(errors.New("this computer is too old"))()
 	root := t.TempDir()

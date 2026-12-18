@@ -15,7 +15,7 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// Pictures in exam text. Questions, hints and the Lab Brief are Markdown, so authors write
+// Pictures in scenario text. Questions, hints and the Lab Brief are Markdown, so authors write
 // ![a diagram](./network.png). Urumi serves such a picture only if the text names it, it is in the pack,
 // and it isn't in graders/ or solutions/. Pictures on the web are never loaded: the app shows a link.
 

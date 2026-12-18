@@ -58,7 +58,7 @@ describe('InterruptedSessionsNotice', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('offers to submit or remove an interrupted exam', async () => {
+  it('offers to submit or remove an interrupted scenario', async () => {
     const onSubmit = vi.fn(async () => {
       throw new Error('could not grade');
     });
@@ -69,7 +69,7 @@ describe('InterruptedSessionsNotice', () => {
     expect(screen.getByRole('button', { name: 'Remove lab' })).toBeEnabled();
   });
 
-  it('only offers removal once an exam can no longer be submitted', () => {
+  it('only offers removal once a scenario can no longer be submitted', () => {
     renderInterrupted([interrupted('a', 'orphaned')]);
     expect(screen.queryByRole('button', { name: 'Submit now' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove lab' })).toBeInTheDocument();

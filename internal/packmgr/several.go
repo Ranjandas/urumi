@@ -14,19 +14,19 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-// FoundPack is an exam in a subfolder of a source.
+// FoundPack is a scenario in a subfolder of a source.
 type FoundPack struct {
 	Subpath string `json:"subpath"`
 	ID      string `json:"id,omitempty"`
 	Title   string `json:"title,omitempty"`
 	Version string `json:"version,omitempty"`
-	// Installed says that this source's exam is in the library already.
+	// Installed says that this source's scenario is in the library already.
 	Installed bool `json:"installed,omitempty"`
-	// Problem says why the exam can't be installed.
+	// Problem says why the scenario can't be installed.
 	Problem string `json:"problem,omitempty"`
 }
 
-// SeveralPacksError reports that a source holds exams in its subfolders, and which ones.
+// SeveralPacksError reports that a source holds scenarios in its subfolders, and which ones.
 type SeveralPacksError struct {
 	// Source is the folder or Git address to pass to AddSeveral, with its ref.
 	Source string
@@ -127,9 +127,9 @@ func sentence(s string) string {
 	return s + "."
 }
 
-// describePack also returns whether the exam asks to be left out of lists.
+// describePack also returns whether the scenario asks to be left out of lists.
 func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
-	// Read the name even if the rest of the file is wrong, so the user can tell which exam it is.
+	// Read the name even if the rest of the file is wrong, so the user can tell which scenario it is.
 	var head struct {
 		Metadata struct {
 			ID       string `yaml:"id"`
@@ -159,14 +159,14 @@ func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
 	return found, false
 }
 
-// AddedPack is the result for one of the exams given to AddSeveral.
+// AddedPack is the result for one of the scenarios given to AddSeveral.
 type AddedPack struct {
 	Subpath string
 	Record  *store.InstalledPackRecord
 	Err     error
 }
 
-// AddSeveral installs the exams in some subfolders of one source. If one fails, the others are still
+// AddSeveral installs the scenarios in some subfolders of one source. If one fails, the others are still
 // installed. For a Git source, commit is the one that the user chose from: those files are installed, and
 // later updates still follow the source's branch or tag.
 func (m *Manager) AddSeveral(ctx context.Context, rawSource, commit string, subpaths []string) ([]AddedPack, error) {
@@ -207,7 +207,7 @@ func (m *Manager) AddSeveral(ctx context.Context, rawSource, commit string, subp
 		one, dir := src, root
 		one.subpath = filepath.FromSlash(sub)
 		if !local {
-			// Each exam keeps its own copy of the repository, so it can be updated or removed alone.
+			// Each scenario keeps its own copy of the repository, so it can be updated or removed alone.
 			dir = filepath.Join(parent, fmt.Sprintf("copy-%d", i))
 			_, result.Err = git(ctx, "", "file", "clone", "--quiet", "--", root, dir)
 		}

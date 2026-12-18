@@ -14,7 +14,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-func TestSessionPictureServesOnlyPicturesTheExamShows(t *testing.T) {
+func TestSessionPictureServesOnlyPicturesTheScenarioShows(t *testing.T) {
 	srv, baseURL, _ := newTestServer(t, nil)
 	packDir := filepath.Join(t.TempDir(), "shell-warmup")
 	copyPackDirForServerTest(t, "../../docs/examples/shell-warmup", packDir)

@@ -8,7 +8,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-// SessionState enumerates all lifecycle states of an exam session.
+// SessionState enumerates all lifecycle states of a scenario session.
 type SessionState string
 
 const (

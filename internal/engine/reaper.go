@@ -107,7 +107,7 @@ func NewReaper(st *store.Store, drivers *driver.Registry, stateDir string) *Reap
 }
 
 // Discover collects active, orphaned and kept SQLite sessions and merges driver-level orphans.
-// Use SplitManual to leave out resources that may not be ours, SplitInUse to leave out running exams and SplitKept to leave out labs the candidate chose to keep.
+// Use SplitManual to leave out resources that may not be ours, SplitInUse to leave out running scenarios and SplitKept to leave out labs the candidate chose to keep.
 func (r *Reaper) Discover(ctx context.Context) ([]StrandedLab, error) {
 	bySession := make(map[string]*StrandedLab)
 

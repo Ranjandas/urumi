@@ -104,7 +104,7 @@ type BinaryReq struct {
 	Required    *bool    `yaml:"required,omitempty" json:"required,omitempty"`       // default: true
 }
 
-// IsRequired reports whether a missing or outdated program blocks the exam.
+// IsRequired reports whether a missing or outdated program blocks the scenario.
 func (b BinaryReq) IsRequired() bool {
 	return b.Required == nil || *b.Required
 }
@@ -115,7 +115,7 @@ type ResourceReq struct {
 	MinDiskMB   int `yaml:"minDiskMB,omitempty" json:"minDiskMB,omitempty"`
 }
 
-// Infrastructure declares named driver profiles for the exam environment.
+// Infrastructure declares named driver profiles for the scenario environment.
 type Infrastructure struct {
 	DefaultProfile string                 `yaml:"defaultProfile" json:"defaultProfile"`
 	Profiles       map[string]ProfileSpec `yaml:"profiles" json:"profiles"`
@@ -230,7 +230,7 @@ type Domain struct {
 	Title string `yaml:"title" json:"title"`
 }
 
-// GradingConfig defines exam-wide credential and variable bindings.
+// GradingConfig defines scenario-wide credential and variable bindings.
 type GradingConfig struct {
 	EnvFrom []EnvSource `yaml:"envFrom,omitempty" json:"envFrom,omitempty"`
 }
@@ -249,7 +249,7 @@ type EnvSource struct {
 	Optional bool              `yaml:"optional,omitempty" json:"optional,omitempty"`
 }
 
-// Question defines a single exam question or hands-on lab scenario.
+// Question defines a single scenario question or hands-on lab scenario.
 type Question struct {
 	ID             string           `yaml:"id" json:"id"`
 	Type           string           `yaml:"type" json:"type"`

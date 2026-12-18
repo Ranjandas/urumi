@@ -29,8 +29,8 @@ var (
 	versionInOutput = regexp.MustCompile(`\d+\.\d+(?:\.\d+)?`)
 
 	// safeVersionArg limits versionArgs to asking for a version. These checks run as soon as someone
-	// selects an exam, so a pack must not be able to run anything else here. Keep it in step with
-	// the pattern in exam.v1.schema.json.
+	// selects a scenario, so a pack must not be able to run anything else here. Keep it in step with
+	// the pattern in scenario.v1.schema.json.
 	safeVersionArg = regexp.MustCompile(`^(-{0,2}version|-v|-V|--client|--short)$`)
 )
 
@@ -73,7 +73,7 @@ func checkEnvVar(name string) driver.PreflightResult {
 
 func checkBinary(ctx context.Context, bin schema.BinaryReq) driver.PreflightResult {
 	res := driver.PreflightResult{Name: "binary." + bin.Name}
-	// A problem blocks the exam, unless the pack marks the program as optional.
+	// A problem blocks the scenario, unless the pack marks the program as optional.
 	problem := func(msg, hint string) driver.PreflightResult {
 		optional := !bin.IsRequired()
 		res.OK, res.Warning, res.Message, res.FixHint = optional, optional, msg, hint

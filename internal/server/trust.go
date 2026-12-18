@@ -14,7 +14,7 @@ import (
 
 // requireTrust lets a session start only if the person trusts the pack's source and agreed to what the
 // profile asks for beyond the sandbox's defaults. If not, it answers with the source and the review of
-// what the exam does on the computer, so that the page can ask. An exam that turns the sandbox off also
+// what the scenario does on the computer, so that the page can ask. A scenario that turns the sandbox off also
 // needs allowUnsandboxed, which the page sends after asking a second time.
 func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req createSessionRequest, packDir, packID, profile string, review pack.HostReview, asked pack.Grant) bool {
 	if !sandbox.Enabled() || review.Why == pack.WhyContainers {

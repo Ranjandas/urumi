@@ -28,7 +28,7 @@ func newCleanupCmd() *cobra.Command {
 		Long: `Find labs that were left running and remove them.
 
 Labs you chose to keep after a practice run are listed separately and left alone,
-unless you pass --include-kept. Exams that a running Urumi process is using are
+unless you pass --include-kept. Scenarios that a running Urumi process is using are
 also left alone, unless you pass --force, which destroys them.
 
 Containers and clusters that look like labs, but that this installation has no record

@@ -96,7 +96,7 @@ func (q QuestionResult) EffectiveStatus() CheckStatus {
 	return CheckStatusFailed
 }
 
-// DomainScore aggregates earned and maximum points for a single exam domain.
+// DomainScore aggregates earned and maximum points for a single scenario domain.
 type DomainScore struct {
 	DomainID   string  `json:"domainId"`
 	Title      string  `json:"title"`
@@ -105,13 +105,13 @@ type DomainScore struct {
 	Percentage float64 `json:"percentage"`
 }
 
-// ExamReport is the canonical report.v1 grading artifact for a completed session.
-type ExamReport struct {
+// Report is the canonical report.v1 grading artifact for a completed session.
+type Report struct {
 	SchemaVersion string `json:"schemaVersion"`
 	SessionID     string `json:"sessionId,omitempty"`
 	PackID        string `json:"packId"`
 	PackTitle     string `json:"packTitle"`
-	// PackHash identifies the pack files that the exam started with.
+	// PackHash identifies the pack files that the scenario started with.
 	PackHash     string           `json:"packHash,omitempty"`
 	Mode         string           `json:"mode,omitempty"`
 	PassingScore float64          `json:"passingScore"`
@@ -127,7 +127,7 @@ type ExamReport struct {
 }
 
 // EffectiveErrorCount returns the number of checks that errored across the report.
-func (r *ExamReport) EffectiveErrorCount() int {
+func (r *Report) EffectiveErrorCount() int {
 	if r == nil {
 		return 0
 	}
@@ -150,16 +150,16 @@ func (r *ExamReport) EffectiveErrorCount() int {
 }
 
 // IsIncomplete reports whether one or more checks could not run due to errors.
-func (r *ExamReport) IsIncomplete() bool {
+func (r *Report) IsIncomplete() bool {
 	return r != nil && (r.Incomplete || r.EffectiveErrorCount() > 0)
 }
 
-// DecodeReport reads a saved report. A report saved before strict mode had its name says "exam"; it is read as
+// DecodeReport reads a saved report. A report saved before strict mode had its name says "scenario"; it is read as
 // strict, so every reader sees the same mode.
-func DecodeReport(data []byte) (ExamReport, error) {
-	var rep ExamReport
+func DecodeReport(data []byte) (Report, error) {
+	var rep Report
 	if err := json.Unmarshal(data, &rep); err != nil {
-		return ExamReport{}, err
+		return Report{}, err
 	}
 	rep.Mode = store.NormalizeMode(rep.Mode)
 	return rep, nil

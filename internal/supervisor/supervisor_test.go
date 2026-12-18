@@ -143,7 +143,7 @@ func writeSupervisedTestPack(t *testing.T, helperBin, pidFile, childPIDFile, sto
 echo '{"targets":{"ws":{"host":"127.0.0.1"}}}'
 `), 0o755)
 
-	examYAML := fmt.Sprintf(`apiVersion: urumi.dev/v1beta1
+	scenarioYAML := fmt.Sprintf(`apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: sup-sigkill-pack
@@ -220,7 +220,7 @@ questions:
           assert:
             exit_code: { eq: 0 }
 `, helperBin, pidFile, childPIDFile, stopTimeout)
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return packDir

@@ -165,7 +165,7 @@ func (t *SessionTimer) Pause(ctx context.Context) (TimerSnapshot, error) {
 	return snap, nil
 }
 
-// Resume ends a scheduled break early and resumes the active exam timer.
+// Resume ends a scheduled break early and resumes the active scenario timer.
 func (t *SessionTimer) Resume(ctx context.Context) (TimerSnapshot, error) {
 	t.mu.Lock()
 	if t.state != StatePaused {
@@ -192,7 +192,7 @@ func (t *SessionTimer) Resume(ctx context.Context) (TimerSnapshot, error) {
 }
 
 // SetFocus records which question the candidate is working on. Every active second counts towards
-// the last focused question, so question times add up to the exam time without breaks.
+// the last focused question, so question times add up to the scenario time without breaks.
 func (t *SessionTimer) SetFocus(questionID string) {
 	t.mu.Lock()
 	t.focusedQID = questionID

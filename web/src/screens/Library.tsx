@@ -42,7 +42,7 @@ import { FixHint } from '../components/FixHint';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
-export interface ExamLibraryProps {
+export interface LibraryProps {
   packs: PackSummary[];
   /** Packs Urumi knows about but could not load. */
   packProblems?: PackProblem[];
@@ -50,7 +50,7 @@ export interface ExamLibraryProps {
   versionInfo: VersionInfo | null;
   loading: boolean;
   onPacksChanged: (selectPackId?: string) => Promise<void>;
-  onLaunchExam: (pack: PackSummary, profile: string, mode: SessionMode) => Promise<void>;
+  onLaunch: (pack: PackSummary, profile: string, mode: SessionMode) => Promise<void>;
   onStopLab: (sessionId: string) => Promise<void>;
   onSubmitInterrupted: (sessionId: string) => Promise<void>;
   onViewReport: (sessionId: string) => void;
@@ -58,20 +58,20 @@ export interface ExamLibraryProps {
   onOpenStory?: () => void;
 }
 
-export function ExamLibrary({
+export function Library({
   packs,
   packProblems = [],
   sessions,
   versionInfo,
   loading,
   onPacksChanged,
-  onLaunchExam,
+  onLaunch,
   onStopLab,
   onSubmitInterrupted,
   onViewReport,
   onOpenAbout,
   onOpenStory,
-}: ExamLibraryProps) {
+}: LibraryProps) {
   const [search, setSearch] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string>('All');
   const [selectedId, setSelectedId] = useState<string>(() => packs[0]?.id ?? '');
@@ -150,7 +150,7 @@ export function ExamLibrary({
     [packs, filteredPacks, selectedId],
   );
 
-  // The chosen profile may belong to another exam, so fall back to this exam's default.
+  // The chosen profile may belong to another scenario, so fall back to this scenario's default.
   const selectedProfile = !selectedPack
     ? ''
     : selectedPack.profiles[chosenProfile]
@@ -160,7 +160,7 @@ export function ExamLibrary({
   const preflightSeq = useRef(0);
 
   const runPreflight = async (packId: string, profile: string) => {
-    // Only the newest check counts: an answer about another exam may arrive late.
+    // Only the newest check counts: an answer about another scenario may arrive late.
     const seq = ++preflightSeq.current;
     setPreflight(null);
     setPreflightLoading(true);
@@ -374,7 +374,7 @@ export function ExamLibrary({
     setLaunchingMode(mode);
     setLaunchError(null);
     try {
-      await onLaunchExam(selectedPack, selectedProfile, mode);
+      await onLaunch(selectedPack, selectedProfile, mode);
     } catch (err) {
       setLaunchError(err instanceof Error ? err.message : 'Failed to launch session');
     } finally {
@@ -421,7 +421,7 @@ export function ExamLibrary({
     modeChoice && modeChoice.packId === selectedPack?.id ? modeChoice.mode : defaultMode(practiceEnabled, strictEnabled);
   const chosenModeEnabled = chosenMode === 'strict' ? strictEnabled : practiceEnabled;
   const preflightReady = preflight?.ready ?? false;
-  // An exam whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
+  // A scenario whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
   const sandboxBlocked =
     versionInfo?.sandbox?.state === 'unavailable' && activeProfileBrief?.review?.why === 'sandbox';
 

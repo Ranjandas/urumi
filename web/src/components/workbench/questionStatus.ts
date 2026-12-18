@@ -2,7 +2,7 @@ import type {
   AnswerRecord,
   CheckResult,
   CheckStatus,
-  ExamReport,
+  Report,
   QuestionCheckResult,
   RenderedQuestion,
   SessionMode,
@@ -24,7 +24,7 @@ export function isQuestionIncomplete(q: QuestionCheckResult): boolean {
   return Boolean(q.checks?.some((c) => effectiveCheckStatus(c) === 'error'));
 }
 
-export function countReportErrors(report: ExamReport): number {
+export function countReportErrors(report: Report): number {
   if ((report.errorCount ?? 0) > 0) {
     return report.errorCount ?? 0;
   }
@@ -43,7 +43,7 @@ export function countReportErrors(report: ExamReport): number {
   return count;
 }
 
-export function isReportIncomplete(report: ExamReport): boolean {
+export function isReportIncomplete(report: Report): boolean {
   return Boolean(report.incomplete || countReportErrors(report) > 0 || report.questions?.some(isQuestionIncomplete));
 }
 

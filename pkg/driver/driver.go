@@ -40,8 +40,8 @@ func (m DriverMetadata) HasCapability(cap string) bool {
 // PreflightResult reports the outcome of one prerequisite check.
 type PreflightResult struct {
 	Name    string `json:"name"`
-	OK      bool   `json:"ok"`                // false blocks the exam
-	Warning bool   `json:"warning,omitempty"` // with OK: a problem that doesn't block the exam
+	OK      bool   `json:"ok"`                // false blocks the scenario
+	Warning bool   `json:"warning,omitempty"` // with OK: a problem that doesn't block the scenario
 	Message string `json:"message,omitempty"`
 	FixHint string `json:"fixHint,omitempty"`
 }

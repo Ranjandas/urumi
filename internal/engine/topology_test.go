@@ -8,7 +8,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/pack"
 )
 
-func TestRenderExamContentSmokePack(t *testing.T) {
+func TestRenderScenarioSmokePack(t *testing.T) {
 	packDir := filepath.Join("..", "..", "packs", "smoke-local")
 	p, err := pack.Load(packDir)
 	if err != nil {
@@ -27,9 +27,9 @@ func TestRenderExamContentSmokePack(t *testing.T) {
 		Vars: map[string]string{"SMOKE_SEEDED": "1"},
 	}
 
-	rendered, err := RenderExamContent(packDir, p, "exec", rc)
+	rendered, err := RenderScenario(packDir, p, "exec", rc)
 	if err != nil {
-		t.Fatalf("RenderExamContent: %v", err)
+		t.Fatalf("RenderScenario: %v", err)
 	}
 	if !strings.Contains(rendered.TopologyMarkdown, "/tmp/urumi-smoke-sess-123") {
 		t.Fatalf("expected rendered topology markdown to contain workdir, got:\n%s", rendered.TopologyMarkdown)

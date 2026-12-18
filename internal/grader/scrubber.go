@@ -96,8 +96,8 @@ func (s *Scrubber) ScrubQuestionResult(qr QuestionResult) QuestionResult {
 	return qr
 }
 
-// ScrubReport redacts registered secrets across every question in an ExamReport.
-func (s *Scrubber) ScrubReport(rep *ExamReport) {
+// ScrubReport redacts registered secrets across every question in an Report.
+func (s *Scrubber) ScrubReport(rep *Report) {
 	if rep == nil || s == nil {
 		return
 	}

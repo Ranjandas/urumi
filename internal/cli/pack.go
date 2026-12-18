@@ -122,7 +122,7 @@ func newPackTestCmd() *cobra.Command {
 			}
 			solutions := pack.HostItem{Area: pack.AreaPrograms, Level: pack.LevelCaution, Text: "pack test also runs the pack's solution scripts as you."}
 			if trust {
-				// --trust skips the question, but the log still says what the pack does. An exam that
+				// --trust skips the question, but the log still says what the pack does. A scenario that
 				// turns the sandbox off also needs --allow-unsandboxed.
 				p, err := pack.Load(args[0])
 				if err != nil {
@@ -301,7 +301,7 @@ func printFoundPacks(out io.Writer, several *packmgr.SeveralPacksError) {
 	fmt.Fprintln(out)
 }
 
-// addAllPacks installs every exam that a source offers, and skips those that are installed or can't be.
+// addAllPacks installs every scenario that a source offers, and skips those that are installed or can't be.
 func addAllPacks(cmd *cobra.Command, mgr *packmgr.Manager, several *packmgr.SeveralPacksError) error {
 	out := cmd.OutOrStdout()
 	var subpaths []string

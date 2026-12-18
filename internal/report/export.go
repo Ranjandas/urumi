@@ -14,16 +14,16 @@ import (
 // UnverifiedPracticeNotice clarifies in exports that local grading is unverified self-study.
 const UnverifiedPracticeNotice = "Self-study practice result. Not verified."
 
-// ExportJSON formats the canonical report.v1 ExamReport as indented JSON.
-func ExportJSON(rep *grader.ExamReport) ([]byte, error) {
+// ExportJSON formats the canonical report.v1 Report as indented JSON.
+func ExportJSON(rep *grader.Report) ([]byte, error) {
 	if rep == nil {
 		return nil, errors.New("report is nil")
 	}
 	return json.MarshalIndent(rep, "", "  ")
 }
 
-// ExportMarkdown formats the ExamReport as a Markdown score report.
-func ExportMarkdown(rep *grader.ExamReport) ([]byte, error) {
+// ExportMarkdown formats the Report as a Markdown score report.
+func ExportMarkdown(rep *grader.Report) ([]byte, error) {
 	if rep == nil {
 		return nil, errors.New("report is nil")
 	}
@@ -149,7 +149,7 @@ var (
 )
 
 // ExportPDF renders the score report as an A4 PDF.
-func ExportPDF(rep *grader.ExamReport) ([]byte, error) {
+func ExportPDF(rep *grader.Report) ([]byte, error) {
 	if rep == nil {
 		return nil, errors.New("report is nil")
 	}

@@ -79,7 +79,7 @@ export interface ProfileBrief {
   driver: string;
   targetIds: string[];
   costWarning?: string;
-  /** What the exam does on this computer with this profile, and how contained it is. */
+  /** What the scenario does on this computer with this profile, and how contained it is. */
   review?: HostReview;
 }
 
@@ -157,14 +157,14 @@ export interface ReportSummary {
   createdAt?: string;
 }
 
-/** An exam found in a subfolder of a source. */
+/** A scenario found in a subfolder of a source. */
 export interface FoundPack {
   subpath: string;
   id?: string;
   title?: string;
   version?: string;
   installed?: boolean;
-  /** Why this exam can't be added. */
+  /** Why this scenario can't be added. */
   problem?: string;
 }
 
@@ -254,7 +254,7 @@ export interface RenderedQuestion {
   options?: QuestionOption[];
 }
 
-export interface RenderedExam {
+export interface RenderedScenario {
   topologyMarkdown?: string;
   /** The Lab Brief's folder in the pack. Pictures in it are relative to it. */
   topologyDir?: string;
@@ -291,7 +291,7 @@ export interface SessionDetailResponse {
     targets?: TargetEndpoint[] | Record<string, TargetEndpoint> | null;
     outputs?: Record<string, unknown>;
   };
-  rendered?: RenderedExam;
+  rendered?: RenderedScenario;
   processes?: SessionProcessRecord[];
   pack?: {
     title: string;
@@ -407,7 +407,7 @@ export interface CatalogsResponse {
   synced?: CatalogSummary[];
 }
 
-export interface ExamReport {
+export interface Report {
   schemaVersion: string;
   sessionId?: string;
   packId: string;
@@ -432,12 +432,12 @@ export type HostArea = 'programs' | 'files' | 'env' | 'network' | 'system';
 export type HostLevel = 'high' | 'caution' | 'info';
 
 /**
- * How contained an exam is: contained (sandboxed with the defaults, or containers only), more (asks for more than the
+ * How contained a scenario is: contained (sandboxed with the defaults, or containers only), more (asks for more than the
  * sandbox's defaults, or does something high risk) or unsandboxed.
  */
 export type HostState = 'contained' | 'more' | 'unsandboxed';
 
-/** How much of an area the exam can reach. */
+/** How much of an area the scenario can reach. */
 export type HostGrant = 'allowed' | 'limited' | 'blocked';
 
 export interface AreaGrant {
@@ -446,18 +446,18 @@ export interface AreaGrant {
   level: HostLevel;
 }
 
-/** What a person reads before an exam runs on their computer. */
+/** What a person reads before a scenario runs on their computer. */
 export interface HostReview {
   state: HostState;
-  /** containers or sandbox for contained; pack (the exam turns the sandbox off) or computer for unsandboxed. */
+  /** containers or sandbox for contained; pack (the scenario turns the sandbox off) or computer for unsandboxed. */
   why?: 'containers' | 'sandbox' | 'pack' | 'computer';
-  /** What the exam asks for beyond the sandbox's defaults, in a few words each, such as "use the internet". */
+  /** What the scenario asks for beyond the sandbox's defaults, in a few words each, such as "use the internet". */
   asks?: string[];
   areas: AreaGrant[];
   items: HostItem[];
 }
 
-/** One thing an exam does on this computer, shown before the person agrees to run it. */
+/** One thing a scenario does on this computer, shown before the person agrees to run it. */
 export interface HostItem {
   area: HostArea;
   level: HostLevel;

@@ -28,7 +28,7 @@ describe('SandboxStatusBanner', () => {
 });
 
 describe('SandboxUnavailableNotice', () => {
-  it('says how to run the exam without the sandbox', () => {
+  it('says how to run the scenario without the sandbox', () => {
     render(<SandboxUnavailableNotice reason="This kernel is too old." />);
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('can’t run here: This kernel is too old. To run it');

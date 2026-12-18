@@ -16,7 +16,7 @@ import { useConfirm } from './components/ui/useConfirm';
 import { Button } from './components/ui/Button';
 import { TooltipProvider } from './components/ui/Tooltip';
 import { BuildingLab } from './screens/BuildingLab';
-import { ExamLibrary } from './screens/ExamLibrary';
+import { Library } from './screens/Library';
 import { ScoreReport } from './screens/ScoreReport';
 import { Workbench } from './screens/Workbench';
 import { ThemeProvider } from './theme/ThemeProvider';
@@ -283,7 +283,7 @@ function AppShell() {
     [confirm],
   );
 
-  const handleLaunchExam = async (pack: PackSummary, profile: string, mode: SessionMode) => {
+  const handleLaunch = async (pack: PackSummary, profile: string, mode: SessionMode) => {
     const res = await createSession({
       packId: pack.id,
       profile,
@@ -401,14 +401,14 @@ function AppShell() {
               </button>
             </div>
           )}
-          <ExamLibrary
+          <Library
             packs={packs}
             packProblems={packProblems}
             sessions={sessions}
             versionInfo={versionInfo}
             loading={loading}
             onPacksChanged={handlePacksChanged}
-            onLaunchExam={handleLaunchExam}
+            onLaunch={handleLaunch}
             onStopLab={handleStopLab}
             onSubmitInterrupted={handleSubmitInterrupted}
             onViewReport={(sessionId) => {

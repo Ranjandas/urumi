@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { APIError, apiClient } from '../api/client';
 import type { PackSummary, SessionRecord } from '../api/types';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { ExamLibrary } from './ExamLibrary';
+import { Library } from './Library';
 
 beforeEach(() => {
   vi.spyOn(apiClient, 'listCatalogs').mockResolvedValue({ catalogs: [], entries: [] });
@@ -48,17 +48,17 @@ const samplePack: PackSummary = {
   ],
 };
 
-describe('ExamLibrary reference links', () => {
+describe('Library reference links', () => {
   it('renders only http/https references as links and degrades unsafe schemes to plain text', () => {
     render(
       <ThemeProvider>
-        <ExamLibrary
+        <Library
           packs={[samplePack]}
           sessions={[]}
           versionInfo={null}
           loading={false}
           onPacksChanged={async () => {}}
-          onLaunchExam={async () => {}}
+          onLaunch={async () => {}}
           onStopLab={async () => {}}
           onSubmitInterrupted={async () => {}}
           onViewReport={() => {}}
@@ -77,17 +77,17 @@ describe('ExamLibrary reference links', () => {
   });
 });
 
-describe('ExamLibrary questions before risky actions', () => {
+describe('Library questions before risky actions', () => {
   const renderLibrary = (pack: PackSummary, sessions: SessionRecord[] = []) =>
     render(
       <ThemeProvider>
-        <ExamLibrary
+        <Library
           packs={[pack]}
           sessions={sessions}
           versionInfo={null}
           loading={false}
           onPacksChanged={async () => {}}
-          onLaunchExam={async () => {}}
+          onLaunch={async () => {}}
           onStopLab={async () => {}}
           onSubmitInterrupted={async () => {}}
           onViewReport={() => {}}
@@ -126,8 +126,8 @@ describe('ExamLibrary questions before risky actions', () => {
   });
 });
 
-describe('ExamLibrary machine checks', () => {
-  it('checks each exam with its own profile and ignores late answers about another exam', async () => {
+describe('Library machine checks', () => {
+  it('checks each scenario with its own profile and ignores late answers about another scenario', async () => {
     const other: PackSummary = {
       ...samplePack,
       id: 'p2',
@@ -149,13 +149,13 @@ describe('ExamLibrary machine checks', () => {
     );
     render(
       <ThemeProvider>
-        <ExamLibrary
+        <Library
           packs={[samplePack, other]}
           sessions={[]}
           versionInfo={null}
           loading={false}
           onPacksChanged={async () => {}}
-          onLaunchExam={async () => {}}
+          onLaunch={async () => {}}
           onStopLab={async () => {}}
           onSubmitInterrupted={async () => {}}
           onViewReport={() => {}}

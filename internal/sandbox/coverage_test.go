@@ -30,7 +30,7 @@ var unsandboxed = map[string]string{
 	"pkg/driver/plugin/host.go:Launch":               "starts a driver plugin the person installed",
 
 	// Drivers that run Docker, Terraform or a cluster tool. A container lab's commands run in its
-	// containers; the Compose file's access to the computer is shown before the exam starts.
+	// containers; the Compose file's access to the computer is shown before the scenario starts.
 	"internal/driver/compose_driver.go:*":   "runs docker compose",
 	"internal/driver/container_fs.go:*":     "runs docker exec and docker cp for the editor",
 	"cmd/urumi-driver-kind/driver.go:*":     "the kind plugin runs kind, docker and kubectl",

@@ -85,7 +85,7 @@ func TestReviewForBundledPacks(t *testing.T) {
 // TestReviewOfSandboxSettings checks the state, the asks and the area grants for each setting a profile
 // can have.
 func TestReviewOfSandboxSettings(t *testing.T) {
-	exam := func(spec *schema.SandboxSpec) *schema.Scenario {
+	scenario := func(spec *schema.SandboxSpec) *schema.Scenario {
 		return &schema.Scenario{Infrastructure: schema.Infrastructure{
 			DefaultProfile: "local",
 			Profiles: map[string]schema.ProfileSpec{"local": {
@@ -122,7 +122,7 @@ func TestReviewOfSandboxSettings(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			rv := Review(t.TempDir(), exam(c.spec), "", c.sandboxOn)
+			rv := Review(t.TempDir(), scenario(c.spec), "", c.sandboxOn)
 			if rv.State != c.state || rv.Why != c.why {
 				t.Errorf("state %s/%s, want %s/%s", rv.State, rv.Why, c.state, c.why)
 			}

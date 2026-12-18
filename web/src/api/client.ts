@@ -3,7 +3,7 @@ import type {
   AnswerRecord,
   CatalogsResponse,
   CatalogSummary,
-  ExamReport,
+  Report,
   FileListResponse,
   FileReadResponse,
   FoundPack,
@@ -27,11 +27,11 @@ export interface APIErrorDetails {
   files?: string[];
   packs?: FoundPack[];
   incomplete?: boolean;
-  /** What the exam does on this computer and how contained it is, sent with trust_required. */
+  /** What the scenario does on this computer and how contained it is, sent with trust_required. */
   review?: HostReview;
-  /** The person already trusts the source; the exam now asks for more than they agreed to. */
+  /** The person already trusts the source; the scenario now asks for more than they agreed to. */
   trusted?: boolean;
-  /** The exam turns the sandbox off, so the page must ask a second time and send allowUnsandboxed. */
+  /** The scenario turns the sandbox off, so the page must ask a second time and send allowUnsandboxed. */
   unsandboxed?: boolean;
 }
 
@@ -306,7 +306,7 @@ export const apiClient = {
     ),
 
   getSessionReport: (sessionId: string) =>
-    requestJSON<ExamReport>(`/api/sessions/${encodeURIComponent(sessionId)}/report`),
+    requestJSON<Report>(`/api/sessions/${encodeURIComponent(sessionId)}/report`),
 
   /** A picture that the session's questions or Lab Brief show, by its path in the pack. */
   getSessionPicture: async (sessionId: string, path: string): Promise<Blob> => {

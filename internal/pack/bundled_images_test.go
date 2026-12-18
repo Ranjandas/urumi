@@ -14,7 +14,7 @@ var (
 	pinnedImage = regexp.MustCompile(`:v?\d+\.\d+[^@]*@sha256:[0-9a-f]{64}$`)
 )
 
-// TestBundledPacksPinImages keeps bundled exams reproducible: an image release must not change a lab.
+// TestBundledPacksPinImages keeps bundled scenarios reproducible: an image release must not change a lab.
 func TestBundledPacksPinImages(t *testing.T) {
 	found := 0
 	err := filepath.WalkDir(filepath.Join("..", "..", "packs"), func(path string, d fs.DirEntry, err error) error {

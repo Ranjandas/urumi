@@ -247,7 +247,7 @@ metadata:
 settings:
   duration: 10m
   passingScore: 70
-  modes: { exam: { enabled: true } }
+  modes: { strict: { enabled: true } }
 domains: [{ id: core, title: Core }]
 infrastructure:
   defaultProfile: blocking

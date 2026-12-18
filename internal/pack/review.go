@@ -9,59 +9,59 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// States say how contained an exam is, in one word, for the library and the trust question.
+// States say how contained a scenario is, in one word, for the library and the trust question.
 const (
-	// StateContained means the exam runs only in containers or machines, or its commands on the computer
+	// StateContained means the scenario runs only in containers or machines, or its commands on the computer
 	// run in the sandbox with its defaults, and nothing in it is high risk.
 	StateContained = "contained"
-	// StateMore means the exam asks for more than the sandbox's defaults, or does something high risk.
+	// StateMore means the scenario asks for more than the sandbox's defaults, or does something high risk.
 	StateMore = "more"
-	// StateUnsandboxed means the exam's commands run on the computer without the sandbox.
+	// StateUnsandboxed means the scenario's commands run on the computer without the sandbox.
 	StateUnsandboxed = "unsandboxed"
 )
 
 // Reasons for a state.
 const (
-	// WhyContainers: the exam runs no commands on the computer.
+	// WhyContainers: the scenario runs no commands on the computer.
 	WhyContainers = "containers"
-	// WhySandbox: the exam's commands run in the sandbox.
+	// WhySandbox: the scenario's commands run in the sandbox.
 	WhySandbox = "sandbox"
-	// WhyPack: the exam turns the sandbox off.
+	// WhyPack: the scenario turns the sandbox off.
 	WhyPack = "pack"
 	// WhyComputer: the sandbox is off on this computer.
 	WhyComputer = "computer"
 )
 
-// Grants say how much of an area the exam's commands can reach.
+// Grants say how much of an area the scenario's commands can reach.
 const (
 	GrantAllowed = "allowed"
 	GrantLimited = "limited"
 	GrantBlocked = "blocked"
 )
 
-// AreaGrant is how much of one area the exam can reach, and its riskiest level.
+// AreaGrant is how much of one area the scenario can reach, and its riskiest level.
 type AreaGrant struct {
 	Area  string `json:"area"`
 	Grant string `json:"grant"`
 	Level string `json:"level"`
 }
 
-// HostReview is what a person reads before an exam runs on their computer.
+// HostReview is what a person reads before a scenario runs on their computer.
 type HostReview struct {
 	// State is contained, more or unsandboxed.
 	State string `json:"state"`
 	// Why is containers or sandbox for contained, and pack or computer for unsandboxed.
 	Why string `json:"why,omitempty"`
-	// Asks lists, in a few words each, what the exam asks for beyond the sandbox's defaults, such as
+	// Asks lists, in a few words each, what the scenario asks for beyond the sandbox's defaults, such as
 	// "use the internet" or "read ~/.kube/config".
 	Asks []string `json:"asks,omitempty"`
 	// Areas has one entry per area in Items, in the order of Areas.
 	Areas []AreaGrant `json:"areas"`
-	// Items lists what the exam does on the computer.
+	// Items lists what the scenario does on the computer.
 	Items []HostItem `json:"items"`
 }
 
-// Review describes what the exam does on the computer with the given profile, and what the sandbox lets
+// Review describes what the scenario does on the computer with the given profile, and what the sandbox lets
 // it reach. sandboxOn says whether this computer runs pack commands in the sandbox. It reads urumi.yaml
 // and the Compose file; it runs nothing.
 func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bool) HostReview {
@@ -162,7 +162,7 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 		}
 	}
 
-	// An exam that touches nothing on the computer still sends an empty list, never null.
+	// A scenario that touches nothing on the computer still sends an empty list, never null.
 	rv.Items = append([]HostItem{}, SortHostItems(items)...)
 	riskiest := map[string]string{}
 	for _, it := range rv.Items {

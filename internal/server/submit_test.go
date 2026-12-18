@@ -365,7 +365,7 @@ func TestInterruptedSessions(t *testing.T) {
 		return strings.Contains(string(raw), `"interrupted":true`)
 	}
 	if interrupted() {
-		t.Error("a running exam is listed as interrupted")
+		t.Error("a running scenario is listed as interrupted")
 	}
 
 	// Forget the session, as a restarted server would.
@@ -374,7 +374,7 @@ func TestInterruptedSessions(t *testing.T) {
 	delete(srv.sessions, sid)
 	srv.mu.Unlock()
 	if !interrupted() {
-		t.Error("the exam is not listed as interrupted after a restart")
+		t.Error("the scenario is not listed as interrupted after a restart")
 	}
 
 	// While another live process owns it, this one must leave it alone.
@@ -391,11 +391,11 @@ func TestInterruptedSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if interrupted() {
-		t.Error("an exam run by another process is offered here")
+		t.Error("a scenario run by another process is offered here")
 	}
 	for _, action := range []string{"submit", "cancel"} {
 		if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions/"+sid+"/"+action, "{}"); status != http.StatusConflict {
-			t.Errorf("%s of an exam run by another process = %d %s, want 409", action, status, raw)
+			t.Errorf("%s of a scenario run by another process = %d %s, want 409", action, status, raw)
 		}
 	}
 

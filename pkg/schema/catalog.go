@@ -1,6 +1,6 @@
 package schema
 
-// CatalogIndex represents a catalog.v1 static exam pack index hosted at a URL or file.
+// CatalogIndex represents a catalog.v1 static pack index hosted at a URL or file.
 type CatalogIndex struct {
 	SchemaVersion string         `json:"schemaVersion" yaml:"schemaVersion"`
 	Name          string         `json:"name" yaml:"name"`
@@ -9,7 +9,7 @@ type CatalogIndex struct {
 	Packs         []CatalogEntry `json:"packs" yaml:"packs"`
 }
 
-// CatalogEntry describes a single installable exam pack listed in a catalog index.
+// CatalogEntry describes a single installable pack listed in a catalog index.
 type CatalogEntry struct {
 	ID            string   `json:"id" yaml:"id"`
 	Title         string   `json:"title" yaml:"title"`

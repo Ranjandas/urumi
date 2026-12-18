@@ -28,8 +28,8 @@ func writePackFixture(t *testing.T, manifest string, files map[string]string) st
 const validManifest = `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
-  id: demo-exam
-  title: Demo Exam
+  id: demo-scenario
+  title: Demo Scenario
   version: 1.0.0
   minAppVersion: 0.0.9
 settings:
@@ -106,7 +106,7 @@ func TestValidateSuccess(t *testing.T) {
 	if !rep.Valid {
 		t.Fatalf("expected valid report, got issues: %+v", rep.Issues)
 	}
-	if rep.PackID != "demo-exam" {
+	if rep.PackID != "demo-scenario" {
 		t.Fatalf("unexpected PackID: %q", rep.PackID)
 	}
 }

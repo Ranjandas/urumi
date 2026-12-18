@@ -16,7 +16,7 @@ import (
 	"github.com/Ranjandas/urumi/pkg/version"
 )
 
-func sampleReport(questionCount int) *grader.ExamReport {
+func sampleReport(questionCount int) *grader.Report {
 	qs := make([]grader.QuestionResult, 0, questionCount)
 	for i := 1; i <= questionCount; i++ {
 		passed := i%2 == 1
@@ -47,7 +47,7 @@ func sampleReport(questionCount int) *grader.ExamReport {
 		})
 	}
 
-	return &grader.ExamReport{
+	return &grader.Report{
 		SchemaVersion: version.ReportSchema,
 		SessionID:     "sess-report-test-01",
 		PackID:        "vault-practice",
@@ -80,7 +80,7 @@ func TestExportJSONAndMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportJSON failed: %v", err)
 	}
-	var decoded grader.ExamReport
+	var decoded grader.Report
 	if err := json.Unmarshal(jsonBytes, &decoded); err != nil {
 		t.Fatalf("decode ExportJSON: %v", err)
 	}

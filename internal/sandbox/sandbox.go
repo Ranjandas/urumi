@@ -65,7 +65,7 @@ const (
 	StateOn State = "on"
 	// StateOff means URUMI_SANDBOX=off turned the sandbox off: pack commands run with the person's full access.
 	StateOff State = "off"
-	// StateUnavailable means the sandbox is on but this computer can't run it, so exams that run commands
+	// StateUnavailable means the sandbox is on but this computer can't run it, so scenarios that run commands
 	// on the computer won't start.
 	StateUnavailable State = "unavailable"
 )
@@ -88,7 +88,7 @@ func CurrentStatus() Status {
 	return Status{State: StateOn}
 }
 
-// CheckStart returns nil if exams whose commands run in the sandbox can start on this computer. If the
+// CheckStart returns nil if scenarios whose commands run in the sandbox can start on this computer. If the
 // sandbox is on but can't run here, it says why, and how to run them without it.
 func CheckStart() error {
 	st := CurrentStatus()
