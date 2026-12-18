@@ -35,6 +35,8 @@ See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 - Two scenarios to start with, for [Linux and Kubernetes](/urumi/take-scenarios/add-packs/#scenarios-that-come-with-urumi).
 - Packs from Git, local folders and catalogs. A pack is added whole, with all its scenarios. A repository can hold several packs, and you pick the ones you want.
 - A scenario is known by its pack and its own ID, so two packs can each have a scenario with the same name.
+- The **Catalog** tab lists what is in each pack, with search and topic filters, before anything is downloaded.
+- [Collections](/urumi/take-scenarios/add-packs/#follow-a-collection) put a pack's scenarios in an order, such as a bootcamp. The Library shows your progress and best result in each step, and a collection can open each step only when you pass the ones before it.
 - Urumi asks once per pack before it runs one of its scenarios, and lists what the scenario does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
 
 **Labs**
@@ -55,6 +57,8 @@ See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 - Secrets loaded with `envFrom` and hidden in results. The checks and expected answers are never sent to the browser during an attempt.
 - Hooks at four points in a lab's life, on your computer or inside the lab. Both kinds can report outputs.
 - `urumi pack validate` and `urumi pack test`.
+- [Collections](/urumi/write-packs/collections/), with `kind: Collection`: an order of scenarios, with optional unlocks that you configure.
+- `urumi catalog build` writes a [catalog](/urumi/write-packs/share/#list-your-packs-in-a-catalog) of the packs in a repository, with what is in each one.
 - The `urumi-pack-author` agent skill.
 
 **Extending Urumi**
