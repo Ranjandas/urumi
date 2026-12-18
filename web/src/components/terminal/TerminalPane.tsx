@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import { APIError, apiClient } from '../../api/client';
 import type { TargetEndpoint } from '../../api/types';
@@ -25,6 +25,8 @@ export interface TerminalPaneProps {
   visible: boolean;
   focusTargetRequest?: { targetId: string; seq: number } | null;
   newTerminalRequest?: { targetId: string; seq: number } | null;
+  /** Goes up by one each time the keyboard should move into the terminal. */
+  focusRequest?: number;
 }
 
 function buildWSUrl(sessionId: string, targetId: string, termId: string, ticket: string): string {
@@ -38,6 +40,8 @@ function TerminalInstance({
   active,
   visible,
   fontSize,
+  focusRequest,
+  keysHintId,
   onEngineReady,
 }: {
   sessionId: string;
@@ -45,6 +49,8 @@ function TerminalInstance({
   active: boolean;
   visible: boolean;
   fontSize: number;
+  focusRequest: number;
+  keysHintId: string;
   onEngineReady?: (name: 'ghostty-web' | 'xterm') => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -198,6 +204,29 @@ function TerminalInstance({
     return undefined;
   }, [active, visible]);
 
+  // Tell screen readers how to leave, since Tab goes to the shell. The engines make
+  // their input when they need it, so label whatever takes the keyboard.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const describe = (e: FocusEvent) => {
+      (e.target as Element).setAttribute('aria-describedby', keysHintId);
+    };
+    el.addEventListener('focusin', describe);
+    return () => el.removeEventListener('focusin', describe);
+  }, [keysHintId]);
+
+  useEffect(() => {
+    // F6 puts the keyboard on the terminal's region first. Go on into the shell only if
+    // it is still there, not if F6 was pressed again in the meantime.
+    const region = containerRef.current?.closest('[role="region"]');
+    if (focusRequest > 0 && active && region && region === document.activeElement) {
+      engineRef.current?.focus();
+    }
+    // Only a new request moves the keyboard here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest]);
+
   const trustHostKey = async (fingerprint: string) => {
     try {
       await apiClient.trustHostKey(sessionId, tab.targetId, fingerprint);
@@ -261,7 +290,9 @@ export function TerminalPane({
   visible,
   focusTargetRequest,
   newTerminalRequest,
+  focusRequest = 0,
 }: TerminalPaneProps) {
+  const keysHintId = useId();
   const terminalTargets = useMemo(() => getTerminalTargets(targets), [targets]);
   const defaultTarget = useMemo(
     () => selectDefaultTerminalTarget(targets),
@@ -434,8 +465,9 @@ export function TerminalPane({
 
         {/* Font Controls + Shell Shortcut Isolation Notice */}
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden xl:inline text-[11px] font-mono-tabular text-[var(--tdim)]">
-            Ctrl C and Ctrl W go to the shell
+          <span id={keysHintId} className="text-[11px] font-mono-tabular text-[var(--tdim)] whitespace-nowrap">
+            <span className="hidden xl:inline">Ctrl C and Ctrl W go to the shell. </span>
+            <kbd className="rounded border border-[var(--tline)] px-1 font-mono-tabular">F6</kbd> leaves the terminal
           </span>
           <span className="rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[10px] font-mono-tabular text-[var(--tdim)]">
             {engineLabel}
@@ -476,6 +508,8 @@ export function TerminalPane({
               active={tab.key === activeKey}
               visible={visible}
               fontSize={fontSize}
+              focusRequest={focusRequest}
+              keysHintId={keysHintId}
               onEngineReady={setEngineLabel}
             />
           ))

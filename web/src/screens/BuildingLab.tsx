@@ -175,7 +175,7 @@ export function BuildingLab({
   const isFailed = sessionState === 'failed' || sessionState === 'orphaned';
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:h-screen lg:overflow-hidden lg:grid-cols-[480px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+    <main className="min-h-screen grid grid-cols-1 lg:h-screen lg:overflow-hidden lg:grid-cols-[480px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       {/* Left full-bleed theme colour panel */}
       <section
         data-surface="hero"
@@ -313,7 +313,7 @@ export function BuildingLab({
         >
           {logs.map((line, i) => (
             <div key={i} className="whitespace-pre-wrap break-all text-[var(--tink)]/90">
-              <span className="select-none text-[var(--tdim)]/60 mr-3">
+              <span aria-hidden="true" className="select-none text-[var(--tdim)] mr-3">
                 {String(i + 1).padStart(3, '0')}
               </span>
               {line}
@@ -321,6 +321,6 @@ export function BuildingLab({
           ))}
         </div>
       </section>
-    </div>
+    </main>
   );
 }

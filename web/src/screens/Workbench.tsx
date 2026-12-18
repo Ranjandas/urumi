@@ -22,6 +22,7 @@ import { QuestionRail } from '../components/workbench/QuestionRail';
 import { SubmitReviewModal } from '../components/workbench/SubmitReviewModal';
 import { normalizeTargets } from '../components/workbench/targetSelection';
 import { WorkbenchHeader } from '../components/workbench/WorkbenchHeader';
+import { isPaneKey, nextPaneIndex } from '../components/workbench/paneCycle';
 
 type WorkspaceLayout = 'editor' | 'split' | 'terminal';
 
@@ -80,7 +81,11 @@ export function Workbench({
     null,
   );
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
+  const questionRegionRef = useRef<HTMLDivElement | null>(null);
+  const filesRegionRef = useRef<HTMLDivElement | null>(null);
+  const terminalRegionRef = useRef<HTMLDivElement | null>(null);
+  const [terminalFocusSeq, setTerminalFocusSeq] = useState(0);
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
   const draggingVerticalRef = useRef(false);
   const draggingHorizontalRef = useRef(false);
@@ -413,6 +418,31 @@ export function Workbench({
   );
   const outputs = useMemo(() => detail?.topology?.outputs ?? {}, [detail]);
 
+  // F6 and Shift+F6 move between the question, the files and the terminal. Tab
+  // belongs to the shell and the editor, so this is the way out of them.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isPaneKey(e)) return;
+      const active = document.activeElement;
+      if (active?.closest('[role="dialog"], [role="alertdialog"]')) return;
+      const panes = [
+        questionRegionRef.current,
+        layout !== 'terminal' ? filesRegionRef.current : null,
+        layout !== 'editor' ? terminalRegionRef.current : null,
+      ].filter((el): el is HTMLDivElement => el !== null);
+      const next = panes[nextPaneIndex(panes.length, panes.findIndex((el) => el.contains(active)), e.shiftKey)];
+      if (!next) return;
+      e.preventDefault();
+      e.stopPropagation();
+      next.focus();
+      if (next === terminalRegionRef.current) {
+        setTerminalFocusSeq((n) => n + 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [layout]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--ground)] text-[var(--ink2)] text-sm">
@@ -507,7 +537,7 @@ export function Workbench({
           </div>
         ))}
 
-      <div ref={containerRef} className="flex-1 min-h-0 flex">
+      <main ref={containerRef} className="flex-1 min-h-0 flex">
         <QuestionRail
           questions={questions}
           answers={answersMap}
@@ -519,7 +549,12 @@ export function Workbench({
 
         {/* Resizable Question Pane */}
         <div
-          className="min-w-[280px] h-full overflow-hidden border-r border-[var(--line)]"
+          ref={questionRegionRef}
+          role="region"
+          aria-label="Question"
+          aria-keyshortcuts="F6 Shift+F6"
+          tabIndex={-1}
+          className="min-w-[280px] h-full overflow-hidden border-r border-[var(--line)] focus-visible:-outline-offset-2"
           style={{ width: `${leftPct}%` }}
         >
           {activeQuestion ? (
@@ -617,7 +652,12 @@ export function Workbench({
                 )}
 
                 <div
-                  className={showTopPane ? 'overflow-hidden' : 'hidden'}
+                  ref={filesRegionRef}
+                  role="region"
+                  aria-label="Files"
+                  aria-keyshortcuts="F6 Shift+F6"
+                  tabIndex={-1}
+                  className={showTopPane ? 'overflow-hidden focus-visible:-outline-offset-2' : 'hidden'}
                   style={{ height: showBottomPane ? `${topPct}%` : '100%' }}
                 >
                   <EditorWorkspace
@@ -648,8 +688,16 @@ export function Workbench({
           )}
 
           {/* Bottom Interactive Terminal Pane (kept mounted across layout toggles) */}
-          <div className={showBottomPane ? 'flex-1 min-h-0' : 'hidden'}>
+          <div
+            ref={terminalRegionRef}
+            role="region"
+            aria-label="Terminal"
+            aria-keyshortcuts="F6 Shift+F6"
+            tabIndex={-1}
+            className={showBottomPane ? 'flex-1 min-h-0 focus-visible:-outline-offset-2' : 'hidden'}
+          >
             <TerminalPane
+              focusRequest={terminalFocusSeq}
               sessionId={sessionId}
               targets={targetList}
               visible={showBottomPane}
@@ -658,7 +706,7 @@ export function Workbench({
             />
           </div>
         </section>
-      </div>
+      </main>
 
       <EnvironmentDrawer
         open={envOpen}
