@@ -235,6 +235,8 @@ export interface RenderedQuestion {
   target?: string;
   connectionHint?: string;
   promptMarkdown: string;
+  /** The prompt file's folder in the pack. Pictures in the prompt are relative to it. */
+  promptDir?: string;
   hints?: string[];
   steps?: string[];
   options?: QuestionOption[];
@@ -242,6 +244,8 @@ export interface RenderedQuestion {
 
 export interface RenderedExam {
   topologyMarkdown?: string;
+  /** The Lab Brief's folder in the pack. Pictures in it are relative to it. */
+  topologyDir?: string;
   questions: RenderedQuestion[];
 }
 

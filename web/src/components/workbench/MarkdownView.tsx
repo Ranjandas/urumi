@@ -1,7 +1,8 @@
-import { isValidElement, type ReactNode } from 'react';
+import { isValidElement, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CopyButton } from '../ui/CopyChip';
+import { PackPicture } from './PackPicture';
 
 interface MdastNode {
   type: string;
@@ -197,13 +198,35 @@ const markdownComponents: Components = {
   ),
 };
 
+/**
+ * Picture addresses reach the img component as written, so it can resolve them against the pack. Every other
+ * address must be a safe link.
+ */
+function transformUrl(url: string, key: string): string {
+  if (key === 'src') return url;
+  return isSafeHref(url) ? url : '';
+}
+
 export function MarkdownView({
   content,
   className = '',
+  pictureDir = '.',
 }: {
   content: string;
   className?: string;
+  /** The text's folder in the pack. Pictures in the text are relative to it. */
+  pictureDir?: string;
 }) {
+  const components = useMemo<Components>(
+    () => ({
+      ...markdownComponents,
+      img: ({ src, alt }) => (
+        <PackPicture src={typeof src === 'string' ? src : undefined} alt={alt} dir={pictureDir} />
+      ),
+    }),
+    [pictureDir],
+  );
+
   if (!content.trim()) {
     return null;
   }
@@ -212,8 +235,8 @@ export function MarkdownView({
     <div className={className}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkEscapeRawHtml]}
-        urlTransform={(url) => (isSafeHref(url) ? url : '')}
-        components={markdownComponents}
+        urlTransform={transformUrl}
+        components={components}
       >
         {content}
       </ReactMarkdown>

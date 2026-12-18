@@ -76,6 +76,7 @@ Pick the lightest driver that accurately models the exam:
 Follow `references/schema-cheatsheet.md`:
 
 - Declare `apiVersion: urumi.dev/v1` and `kind: ExamPack`.
+- Put pictures for prompts and `INFRA.md` in the pack (`![alt text](./images/x.png)`, relative to the Markdown file; hints and `connectionHint` are relative to the pack root). Use `.png`, `.jpg`, `.gif`, `.webp` or `.svg` up to 10 MB, never in `graders/` or `solutions/`, and never link pictures on the web: Urumi doesn't load them. `urumi pack validate` warns about each of these.
 - Render dynamic connection info in `INFRA.md`, `connectionHint`, and `prompts/*.md` using Go `text/template` (`${{ .targets.<id>.host }}`, `${{ .targets.<id>.urls.web }}`, `${{ .outputs.<key> }}`, `${{ .vars.<KEY> }}`).
 - Lay out each lab prompt (`prompts/qXX.md`) in this order, leaving out what it doesn't need:
   1. The situation, in one or two sentences.

@@ -60,6 +60,8 @@ export interface EditorWorkspaceProps {
   sessionId: string;
   targets: TargetEndpoint[];
   topologyMarkdown?: string;
+  /** The Lab Brief's folder in the pack, for its pictures. */
+  topologyDir?: string;
   openFileRequest?: { targetId: string; path: string; seq: number } | null;
   openWebRequest?: { targetId: string; urlKey?: string; label?: string; seq: number } | null;
   layoutControls?: ReactNode;
@@ -73,6 +75,7 @@ export function EditorWorkspace({
   sessionId,
   targets,
   topologyMarkdown,
+  topologyDir,
   openFileRequest,
   openWebRequest,
   layoutControls,
@@ -865,7 +868,7 @@ export function EditorWorkspace({
           ) : (
             <div className="flex-1 overflow-y-auto p-5">
               {topologyMarkdown ? (
-                <MarkdownView content={topologyMarkdown} />
+                <MarkdownView content={topologyMarkdown} pictureDir={topologyDir} />
               ) : (
                 <div className="text-sm text-[var(--ink2)] space-y-2">
                   <p>Select a file from the left TargetFS explorer or open a file link from a question.</p>

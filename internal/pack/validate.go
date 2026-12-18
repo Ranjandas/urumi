@@ -113,6 +113,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 	validateSemantics(absDir, &p, &report.Issues, &report.Warnings)
 	warnOutsidePaths(absDir, &p, &report.Warnings)
 	warnComposeHostReach(absDir, &p, &report.Warnings)
+	warnPictures(absDir, &p, &report.Warnings)
 	for _, name := range slices.Sorted(maps.Keys(p.Infrastructure.Profiles)) {
 		checkSandboxSpec("infrastructure.profiles."+name+".sandbox", p.Infrastructure.Profiles[name].Sandbox, &report.Issues, &report.Warnings)
 	}

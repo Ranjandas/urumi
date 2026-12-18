@@ -307,6 +307,22 @@ export const apiClient = {
   getSessionReport: (sessionId: string) =>
     requestJSON<ExamReport>(`/api/sessions/${encodeURIComponent(sessionId)}/report`),
 
+  /** A picture that the session's questions or Lab Brief show, by its path in the pack. */
+  getSessionPicture: async (sessionId: string, path: string): Promise<Blob> => {
+    const res = await fetch(
+      `/api/sessions/${encodeURIComponent(sessionId)}/pictures?path=${encodeURIComponent(path)}`,
+      { credentials: 'omit', headers: { ...authHeaders() } },
+    );
+    if (!res.ok) {
+      if (res.status === 401) {
+        clearAuthToken();
+        notifyAuthRequired();
+      }
+      throw new APIError(res.status, `Picture failed (${res.status})`);
+    }
+    return res.blob();
+  },
+
   exportSessionReport: async (sessionId: string, format: 'pdf' | 'json' | 'md'): Promise<Blob> => {
     const res = await fetch(
       `/api/sessions/${encodeURIComponent(sessionId)}/report.${format}`,

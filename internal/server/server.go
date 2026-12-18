@@ -554,6 +554,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("PUT /api/sessions/{id}/answers/{qid}", s.withSecurity(true, s.handleUpsertAnswer))
 	s.mux.HandleFunc("POST /api/sessions/{id}/questions/{qid}/focus", s.withSecurity(true, s.handleFocusQuestion))
 	s.mux.HandleFunc("POST /api/sessions/{id}/questions/{qid}/check", s.withSecurity(true, s.handleCheckQuestion))
+	s.mux.HandleFunc("GET /api/sessions/{id}/pictures", s.withSecurity(true, s.handleSessionPicture))
 	s.mux.HandleFunc("GET /api/sessions/{id}/events", s.withSecurity(true, s.handleSessionEvents))
 	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/terminals", s.withSecurity(true, s.handleCreateTerminal))
 	s.mux.HandleFunc("DELETE /api/sessions/{id}/targets/{target}/terminals/{termID}", s.withSecurity(true, s.handleDeleteTerminal))

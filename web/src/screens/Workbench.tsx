@@ -16,6 +16,7 @@ import { EditorWorkspace } from '../components/editor/EditorWorkspace';
 import { Button } from '../components/ui/Button';
 import { BreakOverlay } from '../components/workbench/BreakOverlay';
 import { EnvironmentDrawer } from '../components/workbench/EnvironmentDrawer';
+import { PicturesContext } from '../components/workbench/PackPicture';
 import { QuestionPane } from '../components/workbench/QuestionPane';
 import { QuestionRail } from '../components/workbench/QuestionRail';
 import { SubmitReviewModal } from '../components/workbench/SubmitReviewModal';
@@ -451,7 +452,10 @@ export function Workbench({
   const showTopPane = layout !== 'terminal';
   const showBottomPane = layout !== 'editor';
 
+  const pictures = { sessionId: detail.session.id };
+
   return (
+    <PicturesContext.Provider value={pictures}>
     <div className="h-screen flex flex-col overflow-hidden bg-[var(--ground)] text-[var(--ink)]">
       <WorkbenchHeader
         title={packTitle}
@@ -620,6 +624,7 @@ export function Workbench({
                     sessionId={sessionId}
                     targets={targetList}
                     topologyMarkdown={detail.rendered?.topologyMarkdown}
+                    topologyDir={detail.rendered?.topologyDir}
                     openFileRequest={openFileReq}
                     openWebRequest={openWebReq}
                     layoutControls={layoutControls}
@@ -663,6 +668,7 @@ export function Workbench({
         targets={targetList}
         outputs={outputs}
         topologyMarkdown={detail.rendered?.topologyMarkdown}
+                    topologyDir={detail.rendered?.topologyDir}
         onNewTerminal={openNewTerminalTarget}
         onFocusTerminal={focusTerminalTarget}
         onOpenWebTab={openWebTabTarget}
@@ -692,5 +698,6 @@ export function Workbench({
         />
       )}
     </div>
+    </PicturesContext.Provider>
   );
 }
