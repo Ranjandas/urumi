@@ -49,17 +49,17 @@ func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profil
 	}
 	out := cmd.ErrOrStderr()
 	if c.Trusted {
-		fmt.Fprintf(out, "This exam now asks for more than you agreed to.\nSource: %s\n", c.Source)
+		fmt.Fprintf(out, "This scenario now asks for more than you agreed to.\nSource: %s\n", c.Source)
 	} else {
-		fmt.Fprintf(out, "This exam can run commands on your computer.\nSource: %s\n", c.Source)
+		fmt.Fprintf(out, "This scenario can run commands on your computer.\nSource: %s\n", c.Source)
 	}
 	writeReview(out, rv, extra...)
 	in := bufio.NewReader(cmd.InOrStdin())
 	if !askYesNo(in, out, "Do you trust this source, and agree to what it asks for?") {
 		return errors.New("stopped, because the pack's source is not trusted. In scripts, add --trust")
 	}
-	if c.NeedsUnsandboxed() && !askYesNo(in, out, "This exam turns the sandbox off, so its commands can read and change any of your files and use the internet. Run it without the sandbox?") {
-		return errors.New("stopped, because the exam turns the sandbox off. In scripts, add --trust --allow-unsandboxed")
+	if c.NeedsUnsandboxed() && !askYesNo(in, out, "This scenario turns the sandbox off, so its commands can read and change any of your files and use the internet. Run it without the sandbox?") {
+		return errors.New("stopped, because the scenario turns the sandbox off. In scripts, add --trust --allow-unsandboxed")
 	}
 	return mgr.Agree(cmd.Context(), c, p.Metadata.ID, profile)
 }
@@ -69,9 +69,9 @@ func stateLine(rv pack.HostReview) string {
 	switch rv.State {
 	case pack.StateUnsandboxed:
 		if rv.Why == pack.WhyPack {
-			return "UNSANDBOXED: this exam turns Urumi's sandbox off. Its commands can do anything you can."
+			return "UNSANDBOXED: this scenario turns Urumi's sandbox off. Its commands can do anything you can."
 		}
-		return "UNSANDBOXED: Urumi's sandbox is off on this computer, so the exam's commands can do anything you can."
+		return "UNSANDBOXED: Urumi's sandbox is off on this computer, so the scenario's commands can do anything you can."
 	case pack.StateMore:
 		if len(rv.Asks) > 0 {
 			return "Asks for more than the sandbox allows: it can " + joinAnd(rv.Asks) + "."

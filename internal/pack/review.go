@@ -95,7 +95,7 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 		why := "Urumi's sandbox is off on this computer."
 		if spec.Off {
 			rv.Why = WhyPack
-			why = "This exam turns Urumi's sandbox off."
+			why = "This scenario turns Urumi's sandbox off."
 			add(AreaPrograms, LevelHigh, "Turns Urumi's sandbox off, so its commands can do anything you can.")
 		}
 		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. "+why)

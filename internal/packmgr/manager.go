@@ -177,7 +177,7 @@ type InUseError struct {
 }
 
 func (e *InUseError) Error() string {
-	return fmt.Sprintf("pack %q is in use by %s. Finish the exam or remove its lab first", e.ID, strings.Join(e.Sessions, ", "))
+	return fmt.Sprintf("pack %q is in use by %s. Finish the session or remove its lab first", e.ID, strings.Join(e.Sessions, ", "))
 }
 
 // ChangesError reports an update that the user has not approved yet.

@@ -174,7 +174,7 @@ of, are only listed. Remove them yourself if you recognise them.`,
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "List stranded labs without tearing down resources")
 	cmd.Flags().BoolVar(&yes, "yes", false, "Confirm cleanup without prompting")
 	cmd.Flags().BoolVar(&includeKept, "include-kept", false, "Also remove labs you chose to keep after a practice run")
-	cmd.Flags().BoolVar(&force, "force", false, "Also destroy exams that a running Urumi process is using")
+	cmd.Flags().BoolVar(&force, "force", false, "Also destroy sessions that a running Urumi process is using")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit machine-readable JSON output")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
 	return cmd
@@ -191,7 +191,7 @@ func printInUseLabs(out io.Writer, inUse []engine.StrandedLab) {
 	if len(inUse) == 0 {
 		return
 	}
-	fmt.Fprintf(out, "Leaving %d exam(s) in progress (close them in Urumi, or add --force to destroy them):\n", len(inUse))
+	fmt.Fprintf(out, "Leaving %d session(s) in progress (close them in Urumi, or add --force to destroy them):\n", len(inUse))
 	for _, lab := range inUse {
 		fmt.Fprintf(out, "  - %s (driver=%s, state=%s, used by process %d)\n", lab.SessionID, lab.Driver, lab.State, lab.OwnerPID)
 	}

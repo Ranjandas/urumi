@@ -798,7 +798,7 @@ func (s *Server) handlePackPreflight(w http.ResponseWriter, r *http.Request) {
 	}
 	packDir, ok := byID[packID]
 	if !ok {
-		writeError(w, http.StatusNotFound, "exam pack not found")
+		writeError(w, http.StatusNotFound, "scenario not found")
 		return
 	}
 	p, err := pack.Load(packDir)
@@ -1262,7 +1262,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 
 	dur, err := time.ParseDuration(p.Settings.Duration)
 	if err != nil || dur <= 0 {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid exam duration %q", p.Settings.Duration))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid duration %q", p.Settings.Duration))
 		return
 	}
 	// Nothing from a pack may run before this point.
@@ -1703,7 +1703,7 @@ func (s *Server) provisionSession(
 	}
 	s.emitBuildStep(sessionID, ls, "post_start", "done", "Post-start hooks ready")
 
-	s.emitBuildStep(sessionID, ls, "render", "active", "Rendering exam content & topology")
+	s.emitBuildStep(sessionID, ls, "render", "active", "Rendering the scenario and its lab")
 	topo := sessionTopology{
 		Targets:          ordered,
 		Outputs:          mergedOutputs,
@@ -1725,9 +1725,9 @@ func (s *Server) provisionSession(
 	rc := toRuntimeContext(sessionID, profileName, ls.pack.Settings.Duration, topo)
 	rendered, err := engine.RenderExamContent(ls.sessionCtx.PackDir, ls.pack, profileName, rc)
 	if err != nil {
-		return failSession("render", fmt.Errorf("render exam content: %w", err))
+		return failSession("render", fmt.Errorf("render the scenario: %w", err))
 	}
-	s.emitBuildStep(sessionID, ls, "render", "done", "Exam ready")
+	s.emitBuildStep(sessionID, ls, "render", "done", "Scenario ready")
 
 	rec, err := engine.TransitionSession(ctx, s.store, sessionID, engine.StateActive, "")
 	if err != nil {
@@ -1871,7 +1871,7 @@ func withoutHints(exam *engine.RenderedExam) *engine.RenderedExam {
 	return &out
 }
 
-var errKeepLabNotAllowed = errors.New("this exam does not allow keeping the lab after a practice run")
+var errKeepLabNotAllowed = errors.New("this scenario does not allow keeping the lab after a practice run")
 
 func (s *Server) handlePauseSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -2026,7 +2026,7 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 
 	p, drv, topo, rc, ok := s.resolveSessionRuntime(rec, ls)
 	if !ok {
-		return fmt.Errorf("exam pack at %q could not be loaded", rec.PackDir)
+		return fmt.Errorf("scenario at %q could not be loaded", rec.PackDir)
 	}
 
 	ansList, err := s.store.ListAnswers(ctx, rec.ID)
@@ -2105,7 +2105,7 @@ func (s *Server) handleCheckQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !p.Settings.Modes.Practice.LiveCheckAllowed() {
-		writeError(w, http.StatusForbidden, "live checks are disabled for this exam pack")
+		writeError(w, http.StatusForbidden, "live checks are disabled for this scenario")
 		return
 	}
 
@@ -2486,7 +2486,7 @@ func (s *Server) MarkActiveSessionsOrphaned(ctx context.Context, reason string) 
 // cleanup leaves it alone while it is being submitted or removed here.
 func (s *Server) claimSession(ctx context.Context, rec *store.SessionRecord) error {
 	if engine.OwnedElsewhere(rec) {
-		return fmt.Errorf("this exam is in use by another Urumi window (process %d)", rec.OwnerPID)
+		return fmt.Errorf("this session is in use by another Urumi window (process %d)", rec.OwnerPID)
 	}
 	pid, start := engine.CurrentOwner()
 	if rec.OwnerPID == pid && rec.OwnerStartTime == start {
@@ -2627,7 +2627,7 @@ func (s *Server) cancelSession(ctx context.Context, id string) (*store.SessionRe
 // defaultGradeTimeout bounds grading as a whole. Single checks have their own, shorter limits.
 const defaultGradeTimeout = 15 * time.Minute
 
-var errGradingFailed = errors.New("the exam could not be graded, and its lab was kept so that you can submit again")
+var errGradingFailed = errors.New("the session could not be graded, and its lab was kept so that you can submit again")
 
 // finalizeRun is one attempt to grade and tear down a session.
 type finalizeRun struct {
@@ -2863,7 +2863,7 @@ func (s *Server) handleUpsertAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if engine.SessionState(session.State) != engine.StateActive {
-		writeError(w, http.StatusConflict, fmt.Sprintf("answers can only be changed while the exam is running (it is %q)", session.State))
+		writeError(w, http.StatusConflict, fmt.Sprintf("answers can only be changed while the session is running (it is %q)", session.State))
 		return
 	}
 	s.mu.RLock()

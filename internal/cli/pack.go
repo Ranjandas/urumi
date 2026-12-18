@@ -20,7 +20,7 @@ import (
 func newPackCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pack",
-		Short: "Install, update, list, validate, and test Urumi Exam Packs",
+		Short: "Install, update, list, validate, and test Urumi packs",
 	}
 
 	cmd.AddCommand(newPackValidateCmd())
@@ -53,7 +53,7 @@ func newPackValidateCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "validate <path>",
-		Short: "Validate an Exam Pack against the urumi.dev/v1 schema and semantic rules",
+		Short: "Validate a scenario against the urumi.dev/v1beta1 schema and semantic rules",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			report, err := pack.Validate(args[0])
@@ -84,7 +84,7 @@ func newPackValidateCmd() *cobra.Command {
 			}
 
 			if !report.Valid {
-				return fmt.Errorf("exam pack validation failed with %d issue(s)", len(report.Issues))
+				return fmt.Errorf("validation failed with %d issue(s)", len(report.Issues))
 			}
 			return nil
 		},
@@ -103,7 +103,7 @@ func newPackTestCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "test <path>",
-		Short: "Run an automated baseline-fail and solve-all pass verification against an Exam Pack",
+		Short: "Run an automated baseline-fail and solve-all pass verification against a scenario",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			baseDir, err := os.MkdirTemp("", "urumi-packtest-drivers-*")
@@ -135,7 +135,7 @@ func newPackTestCmd() *cobra.Command {
 				rv := pack.Review(args[0], p, name, sandbox.Enabled())
 				writeReview(cmd.ErrOrStderr(), rv, solutions)
 				if rv.State == pack.StateUnsandboxed && rv.Why == pack.WhyPack && !allowUnsandboxed {
-					return errors.New("this exam turns the sandbox off. To run it anyway, add --allow-unsandboxed")
+					return errors.New("this scenario turns the sandbox off. To run it anyway, add --allow-unsandboxed")
 				}
 				if rv.Why == pack.WhySandbox {
 					if err := sandbox.CheckStart(); err != nil {
@@ -223,7 +223,7 @@ func newPackTestCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&profile, "profile", "", "Infrastructure profile to test (defaults to pack defaultProfile)")
 	cmd.Flags().BoolVar(&trust, "trust", false, "Run the pack's commands on this computer without asking")
-	cmd.Flags().BoolVar(&allowUnsandboxed, "allow-unsandboxed", false, "With --trust, run an exam that turns the sandbox off")
+	cmd.Flags().BoolVar(&allowUnsandboxed, "allow-unsandboxed", false, "With --trust, run a scenario that turns the sandbox off")
 	cmd.Flags().BoolVar(&keepOnFail, "keep-on-fail", false, "Preserve provisioned environment on failure for debugging")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output test report as JSON")
 	return cmd
@@ -235,7 +235,7 @@ func newPackAddCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "add <source>",
-		Short: "Install an Exam Pack from a local path, Git URL (optional #ref), or catalog pack ID",
+		Short: "Install a pack from a local path, Git URL (optional #ref), or catalog pack ID",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mgr, closeFn, err := openPackManager(dbPath)
@@ -261,7 +261,7 @@ func newPackAddCmd() *cobra.Command {
 					return addAllPacks(cmd, mgr, several)
 				}
 				printFoundPacks(cmd.OutOrStdout(), several)
-				return errors.New("choose an exam with --subpath <folder>, or add every exam with --all")
+				return errors.New("choose a scenario with --subpath <folder>, or add every scenario with --all")
 			}
 			if err != nil {
 				return err
@@ -273,7 +273,7 @@ func newPackAddCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&ref, "ref", "", "Git branch, tag, or commit to check out")
 	cmd.Flags().StringVar(&commit, "commit", "", "Install exactly this commit (full ID)")
-	cmd.Flags().BoolVar(&all, "all", false, "Add every exam in the source's subfolders")
+	cmd.Flags().BoolVar(&all, "all", false, "Add every scenario in the source's subfolders")
 	cmd.Flags().BoolVar(&replace, "replace", false, "Replace a pack with the same ID from another source")
 	cmd.Flags().StringVar(&subpath, "subpath", "", "Subdirectory containing urumi.yaml inside repository")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
@@ -281,7 +281,7 @@ func newPackAddCmd() *cobra.Command {
 }
 
 func printFoundPacks(out io.Writer, several *packmgr.SeveralPacksError) {
-	fmt.Fprintf(out, "Exams in %s:\n\n", several.Source)
+	fmt.Fprintf(out, "Scenarios in %s:\n\n", several.Source)
 	for _, p := range several.Packs {
 		title := p.Title
 		if p.Version != "" {
@@ -332,10 +332,10 @@ func addAllPacks(cmd *cobra.Command, mgr *packmgr.Manager, several *packmgr.Seve
 		}
 	}
 	if several.Incomplete {
-		fmt.Fprintln(out, "This source is very large, so some exams may be missing.")
+		fmt.Fprintln(out, "This source is very large, so some scenarios may be missing.")
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d exams could not be added", failed, len(several.Packs))
+		return fmt.Errorf("%d of %d scenarios could not be added", failed, len(several.Packs))
 	}
 	return nil
 }
@@ -346,7 +346,7 @@ func newPackListCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List installed Exam Packs",
+		Short: "List installed packs",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			mgr, closeFn, err := openPackManager(dbPath)
 			if err != nil {
@@ -394,7 +394,7 @@ func newPackUpdateCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "update [pack-id]",
-		Short: "Update one installed Exam Pack (or all installed packs)",
+		Short: "Update one installed pack (or all installed packs)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mgr, closeFn, err := openPackManager(dbPath)
@@ -436,7 +436,7 @@ func newPackRemoveCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "remove <pack-id>",
-		Short: "Remove an installed Exam Pack",
+		Short: "Remove an installed pack",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mgr, closeFn, err := openPackManager(dbPath)

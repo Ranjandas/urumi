@@ -35,7 +35,7 @@ func TestStatusSaysWhenTheSandboxIsOffOrCannotRun(t *testing.T) {
 		t.Errorf("unavailable: %+v", st)
 	}
 	err := sandbox.CheckStart()
-	if err == nil || !strings.Contains(err.Error(), "can't run on this computer: this computer is too old. Exams") || !strings.Contains(err.Error(), "URUMI_SANDBOX=off") {
+	if err == nil || !strings.Contains(err.Error(), "can't run on this computer: this computer is too old. Scenarios") || !strings.Contains(err.Error(), "URUMI_SANDBOX=off") {
 		t.Errorf("unavailable: CheckStart() = %v", err)
 	}
 	if w := sandbox.Warning(); !strings.HasPrefix(w, "WARNING: Urumi's sandbox can't run") {

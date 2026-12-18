@@ -34,9 +34,9 @@ func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req create
 	if !c.Needed() {
 		return true
 	}
-	msg := "This exam can run commands on your computer. Confirm that you trust its source to start it."
+	msg := "This scenario can run commands on your computer. Confirm that you trust its source to start it."
 	if c.Trusted {
-		msg = "This exam now asks for more than you agreed to. Confirm to start it."
+		msg = "This scenario now asks for more than you agreed to. Confirm to start it."
 	}
 	writeJSON(w, http.StatusConflict, map[string]any{
 		"error":       msg,

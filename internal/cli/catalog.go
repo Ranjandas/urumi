@@ -10,7 +10,7 @@ import (
 func newCatalogCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "catalog",
-		Short: "Subscribe, sync, and list static catalog.v1 Exam Pack indexes",
+		Short: "Subscribe, sync, and list catalogs of packs",
 	}
 	cmd.AddCommand(newCatalogAddCmd())
 	cmd.AddCommand(newCatalogListCmd())

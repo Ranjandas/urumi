@@ -103,7 +103,7 @@ func newUICmd() *cobra.Command {
 	}
 
 	cmd.Flags().IntVar(&port, "port", 0, "TCP port on 127.0.0.1 to listen on (0 picks an ephemeral port)")
-	cmd.Flags().StringSliceVar(&packDirs, "pack-dir", nil, "Exam pack directories to scan")
+	cmd.Flags().StringSliceVar(&packDirs, "pack-dir", nil, "Folders to search for scenarios")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "Do not automatically open the browser")
 	return cmd
@@ -133,11 +133,11 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 		for _, rec := range kept {
 			fmt.Fprintf(out, "  - %s (pack=%s, driver=%s)\n", rec.ID, rec.PackID, rec.Driver)
 		}
-		fmt.Fprintln(out, "Select Stop lab in the exam library to remove them, or run:")
+		fmt.Fprintln(out, "Select Stop lab in the Library to remove them, or run:")
 		fmt.Fprintln(out, "  urumi cleanup --include-kept")
 	}
 	if len(inUse) > 0 {
-		fmt.Fprintf(out, "\nNotice: %d exam(s) are in progress in another Urumi window:\n", len(inUse))
+		fmt.Fprintf(out, "\nNotice: %d session(s) are in progress in another Urumi window:\n", len(inUse))
 		for _, rec := range inUse {
 			fmt.Fprintf(out, "  - %s (pack=%s, state=%s, process=%d)\n", rec.ID, rec.PackID, rec.State, rec.OwnerPID)
 		}
@@ -150,7 +150,7 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 	for _, rec := range unfinished {
 		fmt.Fprintf(out, "  - %s (pack=%s, driver=%s, state=%s)\n", rec.ID, rec.PackID, rec.Driver, rec.State)
 	}
-	fmt.Fprintln(out, "Submit them or remove their labs in the exam library, or clean them up with:")
+	fmt.Fprintln(out, "Submit them or remove their labs in the Library, or clean them up with:")
 	fmt.Fprintln(out, "  urumi cleanup --dry-run")
 	fmt.Fprintln(out, "  urumi cleanup")
 	return nil
