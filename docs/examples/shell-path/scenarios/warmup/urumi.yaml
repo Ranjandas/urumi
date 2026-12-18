@@ -1,0 +1,95 @@
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
+
+metadata:
+  id: warmup
+  title: "Shell Warm-up"
+  version: "0.1.0"
+  minAppVersion: "0.1.0"
+  difficulty: foundational
+  authors:
+    - name: "Urumi Maintainers"
+  summary: "Two short tasks: write a small shell script and answer one question."
+  rules:
+    - "Work only inside the lab folder shown in each question."
+
+settings:
+  duration: "10m"
+  passingScore: 70
+  modes:
+    strict:
+      enabled: true
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+
+infrastructure:
+  defaultProfile: local
+  profiles:
+    local:
+      driver: exec
+      config:
+        up: ./infra/up.sh
+        targets: ./infra/targets.sh
+        down: ./infra/down.sh
+      outputs: ["workdir"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: shell
+          label: "Your shell"
+          default: true
+          transport:
+            type: local-pty
+            shell: ["/bin/sh"]
+          capabilities:
+            terminal: true
+
+domains:
+  - id: scripts
+    title: "Shell scripts"
+
+questions:
+  - id: q01-greeting
+    type: lab
+    domain: scripts
+    title: "Write a greeting script"
+    weight: 80
+    target: shell
+    connectionHint: "Work in `${{ .outputs.workdir }}`."
+    promptFile: ./prompts/q01-greeting.md
+    hints:
+      - "A script needs execute permission before you can run it as `./hello.sh`. Try `chmod +x hello.sh`."
+    steps:
+      - "Create hello.sh in the lab folder"
+      - "Make it executable"
+      - "Run it once to check the output"
+    grading:
+      checks:
+        - id: script-exists
+          description: "hello.sh exists in the lab folder"
+          weight: 1
+          probe: file
+          path: "${{ .outputs.workdir }}/hello.sh"
+          assert:
+            exists: true
+        - id: script-runs
+          description: "./hello.sh runs and prints Hello, Urumi"
+          weight: 2
+          probe: command
+          workdir: "${{ .outputs.workdir }}"
+          cmd: "./hello.sh"
+          assert:
+            exit_code: 0
+            stdout:
+              contains: "Hello, Urumi"
+
+  - id: q02-current-folder
+    type: short_answer
+    domain: scripts
+    title: "Find out where you are"
+    weight: 20
+    promptFile: ./prompts/q02-current-folder.md
+    answer:
+      accepted: ["pwd"]
+      explanation: "`pwd` prints the full path of the folder you are in."

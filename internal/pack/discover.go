@@ -136,15 +136,17 @@ type SearchResult struct {
 	// Scenarios are the folders that hold a scenario, relative to the root.
 	Scenarios []string
 	// Packs are the folders below the root whose urumi.yaml is a Pack. Their folders are searched too.
-	Packs    []string
-	Problems []SearchProblem
+	Packs []string
+	// Collections are the folders whose urumi.yaml is a Collection.
+	Collections []string
+	Problems    []SearchProblem
 	// Incomplete says that the search stopped at a limit.
 	Incomplete bool
 }
 
 // FindScenarios returns the scenarios in root and in the folders below it, up to MaxSearchDepth levels down. A
 // folder whose urumi.yaml is a Scenario is not searched further. A Pack's folders are searched. A Collection's
-// folder holds no scenarios and is skipped. It does not follow links, and skips hidden folders and node_modules.
+// folder is listed, and not searched further. It does not follow links, and skips hidden folders and node_modules.
 func FindScenarios(root string) SearchResult {
 	var res SearchResult
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
@@ -183,6 +185,7 @@ func FindScenarios(root string) SearchResult {
 				res.Scenarios = append(res.Scenarios, rel)
 				return filepath.SkipDir
 			case h.Kind == KindCollection:
+				res.Collections = append(res.Collections, rel)
 				return filepath.SkipDir
 			}
 			// A Pack: search its folders.

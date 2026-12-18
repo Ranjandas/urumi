@@ -119,6 +119,44 @@ Repeat until both commands succeed with exit code `0`:
 - If **solved fails**, run with `--keep-on-fail` to inspect the live environment or verify probe assertions against `references/probes-and-envfrom.md`.
 - Once verified, clean up any temporary state with `urumi cleanup`.
 
+### Step 6 — Group Scenarios into a Pack, and Optionally a Collection
+
+When the source has several scenarios, put them in one **pack**: a folder (usually the repository root) with an `urumi.yaml` of `kind: Pack`, and each scenario in its own folder up to three levels below it. People add, update, trust and remove the pack as one. Scenario IDs must be unique within the pack, and a pack can't hold another pack.
+
+```yaml
+apiVersion: urumi.dev/v1beta1
+kind: Pack
+metadata:
+  id: ops-labs
+  title: "Ops Labs"
+  version: "0.1.0"
+  minAppVersion: "0.1.0"
+  license: "Apache-2.0"
+  summary: "Hands-on labs for day-to-day operations."
+```
+
+If the source is a course or a path, where one lab builds on another, add a **collection** in its own folder inside the pack (such as `collections/bootcamp/urumi.yaml`). It lists scenarios of the same pack in order. Unlocks are optional: `unlock: sequential` opens each step when the one before it is done, `requirePass: true` counts only passed reports, and `countModes: [strict]` counts only strict sessions. A step's `requires` replaces the step before it; `requires: []` opens it from the start. Steps can't wait for each other in a loop.
+
+```yaml
+apiVersion: urumi.dev/v1beta1
+kind: Collection
+metadata:
+  id: bootcamp
+  title: "Ops Bootcamp"
+  version: "0.1.0"
+  difficulty: foundational
+progression:
+  unlock: sequential
+  requirePass: true
+scenarios:
+  - id: shell-basics
+  - id: read-the-logs
+  - id: first-outage
+    requires: [shell-basics, read-the-logs]
+```
+
+Run `urumi pack validate` on the pack's folder: it checks the pack, every scenario and every collection. `urumi pack test <pack> --scenario <id>` tests one scenario. To publish several packs, run `urumi catalog build` in the repository: it writes `catalog.json`, which people subscribe to in the app.
+
 ## Reference Files in This Skill
 
 - `references/schema-cheatsheet.md` — Concise `urumi.dev/v1beta1` structure, targets, hooks, and question fields.

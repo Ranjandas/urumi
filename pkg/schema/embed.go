@@ -19,3 +19,9 @@ var CatalogV1beta1SchemaJSON []byte
 //
 //go:embed pack.v1beta1.schema.json
 var PackV1beta1SchemaJSON []byte
+
+// CollectionV1beta1SchemaJSON contains the embedded JSON Schema (Draft 2020-12) for a collection manifest
+// (urumi.dev/v1beta1, kind: Collection).
+//
+//go:embed collection.v1beta1.schema.json
+var CollectionV1beta1SchemaJSON []byte

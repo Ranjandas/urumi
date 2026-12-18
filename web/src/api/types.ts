@@ -120,6 +120,39 @@ export interface PackSummary {
   questionCount: number;
   path: string;
   sourceType: string;
+  /** Why the scenario can't be started yet: it is locked in every collection that lists it. */
+  lockedReason?: string;
+}
+
+export type CollectionStepState = 'locked' | 'open' | 'done' | 'passed';
+
+export interface CollectionStep {
+  scenarioId: string;
+  title: string;
+  state: CollectionStepState;
+  /** Why a locked step is locked. */
+  reason?: string;
+  waiting?: string[];
+  best?: { passed: boolean; percentage: number };
+  /** The step's scenario isn't in the pack, so it can't be started. */
+  missing?: boolean;
+}
+
+/** Scenarios of one pack in an order, with the person's progress through them. */
+export interface CollectionSummary {
+  id: string;
+  packId: string;
+  packTitle?: string;
+  title: string;
+  version: string;
+  difficulty?: string;
+  summary?: string;
+  tags?: string[];
+  progression: { unlock?: 'none' | 'sequential'; requirePass?: boolean; countModes?: SessionMode[] };
+  steps: CollectionStep[];
+  passed: number;
+  total: number;
+  path: string;
 }
 
 export interface PreflightCheck {

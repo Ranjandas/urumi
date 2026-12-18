@@ -178,7 +178,23 @@ func catalogEntry(packDir, top string) (schema.CatalogPack, []string) {
 		Homepage:      pk.Metadata.Homepage,
 		Subpath:       subpath,
 	}
-	for _, sub := range pack.FindScenarios(packDir).Scenarios {
+	found := pack.FindScenarios(packDir)
+	for _, sub := range found.Collections {
+		c, err := pack.LoadCollection(filepath.Join(packDir, sub))
+		if err != nil {
+			return schema.CatalogPack{}, []string{fmt.Sprintf("%s: %v", displayDir(subpath), err)}
+		}
+		entry.Contents = append(entry.Contents, schema.CatalogItem{
+			Kind:          pack.KindCollection,
+			ID:            c.Metadata.ID,
+			Title:         c.Metadata.Title,
+			Summary:       c.Metadata.Summary,
+			Difficulty:    c.Metadata.Difficulty,
+			Tags:          c.Metadata.Tags,
+			ScenarioCount: len(c.Scenarios),
+		})
+	}
+	for _, sub := range found.Scenarios {
 		p, err := pack.Load(filepath.Join(packDir, sub))
 		if err != nil {
 			return schema.CatalogPack{}, []string{fmt.Sprintf("%s: %v", displayDir(subpath), err)}

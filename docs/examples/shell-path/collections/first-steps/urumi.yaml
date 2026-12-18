@@ -1,0 +1,21 @@
+apiVersion: urumi.dev/v1beta1
+kind: Collection
+
+metadata:
+  id: first-steps
+  title: "First Steps in the Shell"
+  version: "0.1.0"
+  difficulty: foundational
+  summary: "Write a script, then fix the permissions of someone else's. Pass each step to open the next."
+  tags: ["shell", "linux"]
+
+progression:
+  # Each step opens when you pass the one before it.
+  unlock: sequential
+  requirePass: true
+  # Practice and strict sessions both count. Use [strict] to count only strict ones.
+  countModes: [strict, practice]
+
+scenarios:
+  - id: warmup
+  - id: permissions

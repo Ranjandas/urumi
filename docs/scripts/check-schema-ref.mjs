@@ -1,5 +1,5 @@
 // Checks that the urumi.yaml reference page lists every field in the
-// scenario and pack JSON schemas, and nothing that isn't in them.
+// scenario, pack and collection JSON schemas, and nothing that isn't in them.
 //
 // The page marks each table with a comment that names the part of the schema
 // it describes, such as {/* schema: root */} or {/* schema: target */}. The
@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const schema = JSON.parse(readFileSync(here('../../pkg/schema/scenario.v1beta1.schema.json'), 'utf8'));
 const packSchema = JSON.parse(readFileSync(here('../../pkg/schema/pack.v1beta1.schema.json'), 'utf8'));
+const collectionSchema = JSON.parse(
+  readFileSync(here('../../pkg/schema/collection.v1beta1.schema.json'), 'utf8'),
+);
 const page = readFileSync(here('../src/content/docs/reference/urumi-yaml.mdx'), 'utf8');
 
 // Every field path in the schema, grouped by part: "root" or a $defs name.
@@ -36,6 +39,8 @@ for (const [name, def] of Object.entries(schema.$defs ?? {})) {
 }
 // The pack's fields are under {/* schema: pack.root */}.
 expected.set('pack.root', walk(packSchema, '', new Set()));
+// The collection's fields are under {/* schema: collection.root */}.
+expected.set('collection.root', walk(collectionSchema, '', new Set()));
 
 const documented = new Map();
 let part = null;

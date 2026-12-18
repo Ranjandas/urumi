@@ -50,6 +50,7 @@ jobs:
           ./bin/urumi pack validate ./skills/urumi-pack-author/references/starter-pack
           ./bin/urumi pack validate ./docs/examples/shell-warmup
           ./bin/urumi pack validate ./docs/examples/web-warmup
+          ./bin/urumi pack validate ./docs/examples/shell-path
       - name: Test smoke & starter packs end-to-end, in the sandbox
         run: |
           ./bin/urumi pack test ./packs/smoke-local --trust --profile exec
@@ -63,6 +64,8 @@ jobs:
         run: |
           ./bin/urumi pack test ./docs/examples/shell-warmup --trust
           ./bin/urumi pack test ./docs/examples/web-warmup --trust
+          ./bin/urumi pack test ./docs/examples/shell-path --scenario warmup --trust
+          ./bin/urumi pack test ./docs/examples/shell-path --scenario permissions --trust
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
           tofu_version: 1.13.11
