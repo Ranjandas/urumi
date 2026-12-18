@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,12 +12,6 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/store"
-)
-
-const (
-	maxSearchDepth   = 3
-	maxSearchFolders = 5000
-	maxFoundPacks    = 200
 )
 
 // FoundPack is an exam in a subfolder of a source.
@@ -51,21 +44,31 @@ func (e *SeveralPacksError) Error() string {
 	return fmt.Sprintf("there is no exam at the top of this source, but there are %d in its subfolders", len(e.Packs))
 }
 
-// checkForSeveral returns nil if src points to a folder with its own exam.yaml.
+// checkForSeveral returns nil if src points to a folder that is a scenario itself. For a folder that is a pack, or
+// that has scenarios in its subfolders, it returns a SeveralPacksError that lists them.
 func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit string) error {
 	dir, err := resolveSubpath(root, src.subpath)
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(filepath.Join(dir, pack.ManifestFileName)); !errors.Is(err, fs.ErrNotExist) {
+	head, err := pack.ReadHeader(dir)
+	switch {
+	case err == nil && head.Kind == pack.KindScenario:
 		return nil
+	case err == nil && head.Kind == pack.KindCollection:
+		return errors.New("this folder is a collection. Add the pack that holds it, or one of its scenarios")
+	case err == nil:
+		// A pack: list the scenarios in it.
+	case errors.Is(err, pack.ErrNoManifest):
+		if !isDir(dir) {
+			return fmt.Errorf("there is no folder %q in this source", src.subpath)
+		}
+	default:
+		return err
 	}
-	if !isDir(dir) {
-		return fmt.Errorf("there is no folder %q in this source", src.subpath)
-	}
-	subpaths, incomplete := findPacks(dir)
-	if len(subpaths) == 0 {
-		return fmt.Errorf("there is no %s in this folder, or in its subfolders up to %d levels down", pack.ManifestFileName, maxSearchDepth)
+	res := pack.FindScenarios(dir)
+	if len(res.Scenarios) == 0 && len(res.Problems) == 0 {
+		return fmt.Errorf("there is no %s in this folder, or in its subfolders up to %d levels down", pack.ManifestFileName, pack.MaxSearchDepth)
 	}
 
 	byID := map[string]store.InstalledPackRecord{}
@@ -76,10 +79,10 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 	for _, rec := range installed {
 		byID[rec.ID] = rec
 	}
-	found := &SeveralPacksError{Source: src.withRef(), Commit: commit, Incomplete: incomplete}
+	found := &SeveralPacksError{Source: src.withRef(), Commit: commit, Incomplete: res.Incomplete}
 	seen := map[string]string{}
 	var unlisted []string
-	for _, sub := range subpaths {
+	for _, sub := range res.Scenarios {
 		p, hide := m.describePack(filepath.Join(dir, sub))
 		p.Subpath = filepath.ToSlash(filepath.Join(src.subpath, sub))
 		if hide {
@@ -87,7 +90,7 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 			continue
 		}
 		if first, dup := seen[p.ID]; dup && p.ID != "" && p.Problem == "" {
-			p.Problem = fmt.Sprintf("It has the same ID as the exam in %s.", first)
+			p.Problem = fmt.Sprintf("It has the same ID as the scenario in %s.", first)
 		} else if p.ID != "" {
 			seen[p.ID] = p.Subpath
 		}
@@ -99,54 +102,29 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 			if recordSource(&old) == from {
 				p.Installed = true
 			} else {
-				p.Problem = fmt.Sprintf("An exam with this ID is already installed from %s.", recordSource(&old))
+				p.Problem = fmt.Sprintf("A scenario with this ID is already installed from %s.", recordSource(&old))
 			}
 		}
 		found.Packs = append(found.Packs, p)
 	}
+	for _, prob := range res.Problems {
+		found.Packs = append(found.Packs, FoundPack{
+			Subpath: filepath.ToSlash(filepath.Join(src.subpath, prob.Subpath)),
+			Problem: sentence(prob.Err.Error()),
+		})
+	}
 	if len(found.Packs) == 0 {
-		return fmt.Errorf("every exam in this source is marked as unlisted. To add one anyway, give its folder as the subpath: %s", strings.Join(unlisted, ", "))
+		return fmt.Errorf("every scenario in this source is marked as unlisted. To add one anyway, give its folder as the subpath: %s", strings.Join(unlisted, ", "))
 	}
 	return found
 }
 
-// findPacks returns the folders below root that hold an exam, relative to root. It does not follow links.
-func findPacks(root string) (subpaths []string, incomplete bool) {
-	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = resolved
+// sentence ends s with a full stop.
+func sentence(s string) string {
+	if s == "" || strings.HasSuffix(s, ".") {
+		return s
 	}
-	folders := 0
-	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			if entry != nil && entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !entry.IsDir() || path == root {
-			return nil
-		}
-		if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" {
-			return filepath.SkipDir
-		}
-		if folders++; folders > maxSearchFolders || len(subpaths) >= maxFoundPacks {
-			incomplete = true
-			return filepath.SkipAll
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return filepath.SkipDir
-		}
-		if info, err := os.Lstat(filepath.Join(path, pack.ManifestFileName)); err == nil && info.Mode().IsRegular() {
-			subpaths = append(subpaths, rel)
-			return filepath.SkipDir
-		}
-		if strings.Count(rel, string(filepath.Separator))+1 >= maxSearchDepth {
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	return subpaths, incomplete
+	return s + "."
 }
 
 // describePack also returns whether the exam asks to be left out of lists.

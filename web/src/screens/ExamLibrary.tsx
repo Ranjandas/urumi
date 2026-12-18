@@ -121,25 +121,19 @@ export function ExamLibrary({
     }
   }, [packs, selectedId]);
 
-  const tracks = useMemo(() => {
-    const unique = new Set<string>();
-    for (const p of packs) {
-      if (p.track) unique.add(p.track);
-    }
-    return ['All', ...Array.from(unique).sort()];
-  }, [packs]);
+  // The filter shows the most used tags, so a library with many scenarios still has a short row of choices.
+  const tracks = useMemo(() => topTags(packs), [packs]);
 
   const filteredPacks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return packs.filter((p) => {
-      if (selectedTrack !== 'All' && p.track !== selectedTrack) {
+      if (selectedTrack !== 'All' && !(p.tags ?? []).includes(selectedTrack)) {
         return false;
       }
       if (!q) return true;
       const haystack = [
         p.title,
         p.id,
-        p.track ?? '',
         p.summary ?? '',
         ...(p.tags ?? []),
         ...Object.values(p.profiles).map((pr) => pr.driver),
@@ -418,7 +412,7 @@ export function ExamLibrary({
   }, [sessions, selectedPack]);
 
   const activeProfileBrief = selectedPack ? selectedPack.profiles[selectedProfile] : undefined;
-  const examEnabled = selectedPack?.settings.modes?.exam?.enabled ?? true;
+  const examEnabled = selectedPack?.settings.modes?.strict?.enabled ?? true;
   const practiceEnabled = selectedPack?.settings.modes?.practice?.enabled ?? true;
   const preflightReady = preflight?.ready ?? false;
   // An exam whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
@@ -680,7 +674,7 @@ export function ExamLibrary({
                         isSelected ? 'text-[var(--onfill)]/85' : 'text-[var(--ink3)]'
                       }`}
                     >
-                      {pack.track || 'Certification'}
+                      {pack.tags?.[0] || pack.difficulty || 'Scenario'}
                     </span>
                     <span
                       className={`text-xs font-mono-tabular ${
@@ -777,7 +771,7 @@ export function ExamLibrary({
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="navy">{selectedPack.track || 'Mock Exam'}</Badge>
+                      {selectedPack.tags?.[0] && <Badge tone="navy">{selectedPack.tags[0]}</Badge>}
                       <span className="text-xs font-mono-tabular text-on-hero/75">
                         v{selectedPack.version}
                       </span>
@@ -903,10 +897,10 @@ export function ExamLibrary({
                         variant="hero-invert"
                         size="lg"
                         disabled={!examEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
-                        onClick={() => void handleStart('exam')}
+                        onClick={() => void handleStart('strict')}
                       >
                         <Play className="w-4 h-4 fill-current" />
-                        {launchingMode === 'exam' ? 'Starting exam...' : 'Start exam'}
+                        {launchingMode === 'strict' ? 'Starting exam...' : 'Start exam'}
                       </Button>
                       <Button
                         variant="hero-outline"
@@ -1317,4 +1311,19 @@ export function ExamLibrary({
       )}
     </div>
   );
+}
+
+const MAX_TAG_FILTERS = 8;
+
+/** topTags returns All and the most used tags, most used first, then by name. */
+export function topTags(packs: Pick<PackSummary, 'tags'>[]): string[] {
+  const counts = new Map<string, number>();
+  for (const p of packs) {
+    for (const tag of new Set(p.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  const ranked = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, MAX_TAG_FILTERS)
+    .map(([tag]) => tag);
+  return ['All', ...ranked];
 }

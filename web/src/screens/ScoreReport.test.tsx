@@ -18,7 +18,7 @@ describe('ScoreReport', () => {
       sessionId: 'sess-inc',
       packId: 'demo',
       packTitle: 'Demo Exam',
-      mode: 'exam',
+      mode: 'strict',
       passingScore: 70,
       passed: false,
       incomplete: true,

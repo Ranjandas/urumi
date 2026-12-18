@@ -126,7 +126,7 @@ func ResolvePicture(dir, target string) (string, string) {
 }
 
 // PackPictures lists the pictures named in a pack's questions, hints and Lab Briefs.
-func PackPictures(packDir string, p *schema.ExamPack) []PictureRef {
+func PackPictures(packDir string, p *schema.Scenario) []PictureRef {
 	var refs []PictureRef
 	add := func(where, dir, md string) {
 		for _, target := range pictureTargets(md) {
@@ -166,7 +166,7 @@ func PackPictures(packDir string, p *schema.ExamPack) []PictureRef {
 var ErrPictureNotNamed = errors.New("no question or Lab Brief in this exam shows that picture")
 
 // ReadPicture reads a picture the pack's text names. It never follows links out of the pack.
-func ReadPicture(packDir string, p *schema.ExamPack, picture string) ([]byte, string, error) {
+func ReadPicture(packDir string, p *schema.Scenario, picture string) ([]byte, string, error) {
 	named := false
 	for _, ref := range PackPictures(packDir, p) {
 		if ref.Problem == "" && !ref.Remote && ref.Path == picture {
@@ -205,7 +205,7 @@ func ReadPicture(packDir string, p *schema.ExamPack, picture string) ([]byte, st
 }
 
 // warnPictures reports pictures that won't show: missing ones, ones Urumi won't serve, and ones on the web.
-func warnPictures(packDir string, p *schema.ExamPack, warnings *[]Issue) {
+func warnPictures(packDir string, p *schema.Scenario, warnings *[]Issue) {
 	for _, ref := range PackPictures(packDir, p) {
 		switch {
 		case ref.Remote:

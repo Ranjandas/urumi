@@ -1,11 +1,11 @@
 ---
-title: exam.yaml reference
-description: Every field in an exam pack's exam.yaml, what it does and whether it is required.
+title: urumi.yaml reference
+description: Every field in a scenario's urumi.yaml, what it does and whether it is required.
 ---
 
-This page is for exam authors who need the details of a field. It lists every field in the `urumi.dev/v1` format. To learn how the parts fit together, start with [How exam packs work](/urumi/write-exams/how-packs-work/).
+This page is for exam authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How exam packs work](/urumi/write-exams/how-packs-work/).
 
-Fields marked **Required** must be set. A duration is written like `90m`, `1h30m` or `45s`. A path is relative to the pack folder and starts with `./`. The format is also published as a JSON schema in the repository at [`pkg/schema/exam.v1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/exam.v1.schema.json).
+Fields marked **Required** must be set. A duration is written like `90m`, `1h30m` or `45s`. A path is relative to the pack folder and starts with `./`. The format is also published as a JSON schema in the repository at [`pkg/schema/scenario.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/scenario.v1beta1.schema.json).
 
 ## Top level
 
@@ -13,8 +13,8 @@ Fields marked **Required** must be set. A duration is written like `90m`, `1h30m
 
 | Field | Type | What it does |
 | --- | --- | --- |
-| `apiVersion` | text | **Required.** Always `urumi.dev/v1`. |
-| `kind` | text | **Required.** Always `ExamPack`. |
+| `apiVersion` | text | **Required.** Always `urumi.dev/v1beta1`. The format may still change before 1.0. |
+| `kind` | text | **Required.** Always `Scenario`. |
 | `infrastructure.defaultProfile` | text | **Required.** The profile used unless the person picks another. |
 | `infrastructure.profiles` | map of [profiles](#profiles) | **Required.** The ways to build the lab, by name. |
 | `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for every check in the exam. |
@@ -34,7 +34,6 @@ An ID uses lower case letters, numbers and dashes, and starts with a letter or n
 | `metadata.title` | text | **Required.** The name shown in the library. |
 | `metadata.version` | text | **Required.** The pack's version, such as `1.2.0`. |
 | `metadata.minAppVersion` | text | The oldest Urumi version that can run the pack, such as `1.0.0`. |
-| `metadata.track` | text | A label shown on the pack, such as `Linux` or `Terraform`. |
 | `metadata.difficulty` | text | `foundational`, `intermediate` or `advanced`. |
 | `metadata.authors[].name` | text | **Required** for each author. |
 | `metadata.authors[].url` | text | A link for the author. |
@@ -54,10 +53,10 @@ An ID uses lower case letters, numbers and dashes, and starts with a letter or n
 | --- | --- | --- |
 | `settings.duration` | duration | **Required.** The time limit. |
 | `settings.passingScore` | number | **Required.** The pass mark, as a percentage. |
-| `settings.modes.exam.enabled` | true or false | Allow exam mode. Default `true`. |
-| `settings.modes.exam.allowPause` | true or false | Allow breaks in exam mode. Default `false`. |
-| `settings.modes.exam.maxBreaks` | number | How many breaks are allowed. |
-| `settings.modes.exam.maxBreakDuration` | duration | How long each break can last. |
+| `settings.modes.strict.enabled` | true or false | Allow strict mode: the clock runs, with no checks, no hints and no kept lab. Default `true`. |
+| `settings.modes.strict.allowPause` | true or false | Allow breaks in strict mode. Default `false`. |
+| `settings.modes.strict.maxBreaks` | number | How many breaks are allowed. |
+| `settings.modes.strict.maxBreakDuration` | duration | How long each break can last. |
 | `settings.modes.practice.enabled` | true or false | Allow practice mode. Default `true`. |
 | `settings.modes.practice.allowLiveCheck` | true or false | Show **Run check** in practice mode. Default `true`. |
 | `settings.modes.practice.allowHints` | true or false | Show hints in practice mode. Default `true`. |

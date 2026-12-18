@@ -14,8 +14,8 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-const keptLabExamYAML = `apiVersion: urumi.dev/v1
-kind: ExamPack
+const keptLabExamYAML = `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: kept-lab
   title: Kept lab
@@ -90,7 +90,7 @@ func TestCleanupLeavesKeptLabsUnlessIncluded(t *testing.T) {
 	writeFile("stop.sh", "#!/bin/sh\n: > \""+marks+"/hook-$URUMI_SESSION_ID\"\n")
 	writeFile("up.sh", "#!/bin/sh\n:\n")
 	writeFile("q1.md", "Pick A.\n")
-	writeFile("exam.yaml", keptLabExamYAML)
+	writeFile("urumi.yaml", keptLabExamYAML)
 
 	st, err := store.Open(dbPath)
 	if err != nil {
@@ -176,11 +176,11 @@ func TestCleanupLeavesRunningExams(t *testing.T) {
 
 	packDir := filepath.Join(tmp, "pack")
 	for rel, content := range map[string]string{
-		"down.sh":   "#!/bin/sh\nexit 0\n",
-		"stop.sh":   "#!/bin/sh\nexit 0\n",
-		"up.sh":     "#!/bin/sh\nexit 0\n",
-		"q1.md":     "Pick A.\n",
-		"exam.yaml": keptLabExamYAML,
+		"down.sh":    "#!/bin/sh\nexit 0\n",
+		"stop.sh":    "#!/bin/sh\nexit 0\n",
+		"up.sh":      "#!/bin/sh\nexit 0\n",
+		"q1.md":      "Pick A.\n",
+		"urumi.yaml": keptLabExamYAML,
 	} {
 		p := filepath.Join(packDir, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -205,7 +205,7 @@ func TestCleanupLeavesRunningExams(t *testing.T) {
 		"old":    {},
 	} {
 		if err := st.CreateSession(ctx, &store.SessionRecord{
-			ID: id, PackID: "kept-lab", PackVersion: "1.0.0", PackDir: packDir, Profile: "local", Driver: "exec", Mode: "exam",
+			ID: id, PackID: "kept-lab", PackVersion: "1.0.0", PackDir: packDir, Profile: "local", Driver: "exec", Mode: "strict",
 			State: string(engine.StateActive), OwnerPID: owner.pid, OwnerStartTime: owner.start,
 		}); err != nil {
 			t.Fatal(err)

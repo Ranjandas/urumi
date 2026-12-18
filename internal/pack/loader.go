@@ -3,7 +3,9 @@ package pack
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -12,10 +14,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const ManifestFileName = "exam.yaml"
+// ManifestFileName is the name of every manifest: a scenario, a pack or a collection. Its kind says which.
+const ManifestFileName = "urumi.yaml"
 
-// Load reads and parses exam.yaml from packDir without running full semantic validation.
-func Load(packDir string) (*schema.ExamPack, error) {
+// Load reads and parses the scenario in packDir without running full semantic validation. It fails for a folder with
+// only the old exam.yaml, and for a manifest that isn't a urumi.dev/v1beta1 Scenario.
+func Load(packDir string) (*schema.Scenario, error) {
 	absDir, err := filepath.Abs(packDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve pack path: %w", err)
@@ -23,12 +27,18 @@ func Load(packDir string) (*schema.ExamPack, error) {
 	manifestPath := filepath.Join(absDir, ManifestFileName)
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && isRegularFile(filepath.Join(absDir, LegacyManifestFileName)) {
+			return nil, &LegacyManifestError{Dir: absDir}
+		}
 		return nil, fmt.Errorf("read %s: %w", manifestPath, err)
 	}
 
-	var p schema.ExamPack
+	var p schema.Scenario
 	if err := yaml.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", manifestPath, err)
+	}
+	if p.APIVersion != APIVersion || p.Kind != KindScenario {
+		return nil, &KindError{APIVersion: p.APIVersion, Kind: p.Kind, Want: KindScenario}
 	}
 	return &p, nil
 }
@@ -49,16 +59,16 @@ func validateJSONSchema(rawYAML []byte) []Issue {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("decode JSON instance: %v", err)}}
 	}
 
-	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.ExamV1SchemaJSON))
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.ScenarioV1beta1SchemaJSON))
 	if err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("internal schema error: %v", err)}}
 	}
 
 	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("exam.v1.schema.json", schemaDoc); err != nil {
+	if err := compiler.AddResource("scenario.v1beta1.schema.json", schemaDoc); err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("compile resource error: %v", err)}}
 	}
-	compiled, err := compiler.Compile("exam.v1.schema.json")
+	compiled, err := compiler.Compile("scenario.v1beta1.schema.json")
 	if err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("compile schema error: %v", err)}}
 	}

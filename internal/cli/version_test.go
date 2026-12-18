@@ -20,7 +20,7 @@ func TestVersionText(t *testing.T) {
 		t.Fatalf("urumi version failed: %v", err)
 	}
 	got := out.String()
-	for _, want := range []string{"Urumi:", version.ExamPackSchema, version.DriverPluginProtocol, "Drivers:"} {
+	for _, want := range []string{"Urumi:", version.ScenarioSchema, version.DriverPluginProtocol, "Drivers:"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("expected %q in output:\n%s", want, got)
 		}

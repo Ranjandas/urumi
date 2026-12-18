@@ -56,8 +56,8 @@ func newVersionCmd() *cobra.Command {
 			fmt.Fprintf(tw, "Go:\t%s\n", info.GoVersion)
 			fmt.Fprintf(tw, "Platform:\t%s\n", info.Platform)
 			fmt.Fprintf(tw, "Plugin Protocol:\t%s\n", info.PluginProtocol)
-			fmt.Fprintf(tw, "Schemas:\texam=%s, catalog=%s, report=%s\n",
-				info.Schemas.ExamPack, info.Schemas.Catalog, info.Schemas.Report)
+			fmt.Fprintf(tw, "Schemas:\tscenario=%s, catalog=%s, report=%s\n",
+				info.Schemas.Scenario, info.Schemas.Catalog, info.Schemas.Report)
 			if len(drivers) > 0 {
 				var names []string
 				for _, d := range drivers {

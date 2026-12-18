@@ -89,7 +89,7 @@ export function AboutDialog({ open, onOpenChange, versionInfo, onOpenStory }: Ab
                     Supported Schemas & Contracts
                   </div>
                   <div className="flex flex-wrap gap-1.5 font-mono-tabular">
-                    <Badge tone="accent">exam: {versionInfo.schemas.examPack}</Badge>
+                    <Badge tone="accent">scenario: {versionInfo.schemas.scenario}</Badge>
                     <Badge tone="neutral">plugin: {versionInfo.pluginProtocol}</Badge>
                     <Badge tone="neutral">catalog: {versionInfo.schemas.catalog}</Badge>
                     <Badge tone="neutral">report: {versionInfo.schemas.report}</Badge>

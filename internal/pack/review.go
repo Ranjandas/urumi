@@ -62,9 +62,9 @@ type HostReview struct {
 }
 
 // Review describes what the exam does on the computer with the given profile, and what the sandbox lets
-// it reach. sandboxOn says whether this computer runs pack commands in the sandbox. It reads exam.yaml
+// it reach. sandboxOn says whether this computer runs pack commands in the sandbox. It reads urumi.yaml
 // and the Compose file; it runs nothing.
-func Review(packDir string, p *schema.ExamPack, profileName string, sandboxOn bool) HostReview {
+func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bool) HostReview {
 	rv := HostReview{State: StateContained, Why: WhyContainers, Items: []HostItem{}, Areas: []AreaGrant{}}
 	if p == nil {
 		return rv

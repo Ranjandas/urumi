@@ -90,8 +90,7 @@ func newReportListCmd() *cobra.Command {
 					Percentage: rep.Percentage,
 					CreatedAt:  rep.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 				}
-				var decoded grader.ExamReport
-				if rep.ReportJSON != "" && json.Unmarshal([]byte(rep.ReportJSON), &decoded) == nil {
+				if decoded, decErr := grader.DecodeReport([]byte(rep.ReportJSON)); rep.ReportJSON != "" && decErr == nil {
 					row.Incomplete = decoded.IsIncomplete()
 					row.ErrorCount = decoded.EffectiveErrorCount()
 					if row.Incomplete {
@@ -156,8 +155,8 @@ func newReportExportCmd() *cobra.Command {
 				return fmt.Errorf("load report for %s: %w", sessionID, err)
 			}
 
-			var rep grader.ExamReport
-			if err := json.Unmarshal([]byte(rec.ReportJSON), &rep); err != nil {
+			rep, err := grader.DecodeReport([]byte(rec.ReportJSON))
+			if err != nil {
 				return fmt.Errorf("decode persisted report: %w", err)
 			}
 

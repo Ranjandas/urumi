@@ -46,7 +46,7 @@ export function WorkbenchHeader({
   onOpenSubmit,
   onOpenAbout,
 }: WorkbenchHeaderProps) {
-  const isExam = mode === 'exam';
+  const isExam = mode === 'strict';
 
   // Shift clock hue at 15 min (<= 900s) and 5 min (<= 300s).
   const isCritical = remainingSeconds <= 300;

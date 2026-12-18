@@ -34,7 +34,7 @@ func seedCLITestReportDB(t *testing.T) (string, string) {
 		PackDir:         tmp,
 		Profile:         "exec",
 		Driver:          "exec",
-		Mode:            "exam",
+		Mode:            "strict",
 		State:           "completed",
 		DurationSeconds: 900,
 	}); err != nil {
@@ -46,7 +46,7 @@ func seedCLITestReportDB(t *testing.T) (string, string) {
 		SessionID:     sid,
 		PackID:        "smoke-local",
 		PackTitle:     "Smoke Local",
-		Mode:          "exam",
+		Mode:          "strict",
 		PassingScore:  70,
 		Passed:        true,
 		Score:         100,
@@ -119,11 +119,11 @@ func TestReportCLIListAndExport(t *testing.T) {
 	incSID := "sess-cli-incomplete"
 	_ = st.CreateSession(context.Background(), &store.SessionRecord{
 		ID: incSID, PackID: "smoke-local", PackVersion: "1.0.0", PackDir: tmpOut,
-		Profile: "exec", Driver: "exec", Mode: "exam", State: "completed", DurationSeconds: 900,
+		Profile: "exec", Driver: "exec", Mode: "strict", State: "completed", DurationSeconds: 900,
 	})
 	incRep := grader.ExamReport{
 		SchemaVersion: version.ReportSchema, SessionID: incSID, PackID: "smoke-local",
-		PackTitle: "Smoke Local", Mode: "exam", PassingScore: 70, Passed: false, Incomplete: true, ErrorCount: 1,
+		PackTitle: "Smoke Local", Mode: "strict", PassingScore: 70, Passed: false, Incomplete: true, ErrorCount: 1,
 		Score: 80, MaxScore: 100, Percentage: 80, GeneratedAt: time.Now().UTC(),
 	}
 	incRaw, _ := json.Marshal(incRep)

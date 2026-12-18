@@ -1,7 +1,8 @@
 package schema
 
-// ExamPack represents a parsed urumi.dev/v1 exam manifest.
-type ExamPack struct {
+// Scenario is a parsed scenario manifest (urumi.yaml with apiVersion urumi.dev/v1beta1 and kind: Scenario): one
+// timed run in a lab, with its questions and lab tasks.
+type Scenario struct {
 	APIVersion     string         `yaml:"apiVersion" json:"apiVersion"`
 	Kind           string         `yaml:"kind" json:"kind"`
 	Metadata       Metadata       `yaml:"metadata" json:"metadata"`
@@ -12,13 +13,12 @@ type ExamPack struct {
 	Questions      []Question     `yaml:"questions" json:"questions"`
 }
 
-// Metadata describes exam pack identity, authorship, rules, and compatibility.
+// Metadata describes a scenario's identity, authorship, rules and compatibility.
 type Metadata struct {
 	ID            string      `yaml:"id" json:"id"`
 	Title         string      `yaml:"title" json:"title"`
 	Version       string      `yaml:"version" json:"version"`
 	MinAppVersion string      `yaml:"minAppVersion,omitempty" json:"minAppVersion,omitempty"`
-	Track         string      `yaml:"track,omitempty" json:"track,omitempty"`
 	Difficulty    string      `yaml:"difficulty,omitempty" json:"difficulty,omitempty"`
 	Authors       []Author    `yaml:"authors,omitempty" json:"authors,omitempty"`
 	License       string      `yaml:"license,omitempty" json:"license,omitempty"`
@@ -26,7 +26,7 @@ type Metadata struct {
 	Summary       string      `yaml:"summary,omitempty" json:"summary,omitempty"`
 	Rules         []string    `yaml:"rules,omitempty" json:"rules,omitempty"`
 	References    []Reference `yaml:"references,omitempty" json:"references,omitempty"`
-	// Unlisted leaves the pack out when Urumi lists the exams in a repository or folder.
+	// Unlisted leaves the scenario out when Urumi lists the scenarios in a repository or folder.
 	Unlisted bool `yaml:"unlisted,omitempty" json:"unlisted,omitempty"`
 }
 
@@ -50,14 +50,14 @@ type Settings struct {
 	Preflight    *Preflight `yaml:"preflight,omitempty" json:"preflight,omitempty"`
 }
 
-// Modes controls Exam and Practice mode availability and behavior.
+// Modes controls whether strict and practice mode are available, and how they behave.
 type Modes struct {
-	Exam     *ExamModeConfig     `yaml:"exam,omitempty" json:"exam,omitempty"`
+	Strict   *StrictModeConfig   `yaml:"strict,omitempty" json:"strict,omitempty"`
 	Practice *PracticeModeConfig `yaml:"practice,omitempty" json:"practice,omitempty"`
 }
 
-// ExamModeConfig configures strict exam mode options.
-type ExamModeConfig struct {
+// StrictModeConfig configures strict mode: the clock runs, with no checks, no hints and no kept lab.
+type StrictModeConfig struct {
 	Enabled          bool   `yaml:"enabled" json:"enabled"`
 	AllowPause       bool   `yaml:"allowPause,omitempty" json:"allowPause,omitempty"`
 	MaxBreaks        int    `yaml:"maxBreaks,omitempty" json:"maxBreaks,omitempty"`

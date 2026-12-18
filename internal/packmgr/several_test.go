@@ -92,7 +92,7 @@ func TestSeveralExamsFromOneRepository(t *testing.T) {
 	if err := m.Remove(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(added[2].Record.LocalPath, "exam.yaml")); err != nil {
+	if _, err := os.Stat(filepath.Join(added[2].Record.LocalPath, "urumi.yaml")); err != nil {
 		t.Errorf("removing one exam broke the other: %v", err)
 	}
 	leftovers, _ := filepath.Glob(filepath.Join(tmp, "packs", fetchPrefix+"*"))
@@ -120,7 +120,7 @@ func TestFoundExamsShowTheirProblems(t *testing.T) {
 	}
 
 	found := findIn(t, m, root)
-	for path, want := range map[string]string{"good": "", "newer": "9.0.0", "same": "same ID as the exam in good", "taken": elsewhere, "broken": "q01.md"} {
+	for path, want := range map[string]string{"good": "", "newer": "9.0.0", "same": "same ID as the scenario in good", "taken": elsewhere, "broken": "q01.md"} {
 		p, ok := found[path]
 		if !ok || (want == "") != (p.Problem == "") || !strings.Contains(p.Problem, want) {
 			t.Errorf("%s: %+v, want a problem with %q", path, p, want)
@@ -150,7 +150,7 @@ func TestSearchForExamsHasLimits(t *testing.T) {
 	}
 
 	empty := t.TempDir()
-	if _, _, err := m.Add(context.Background(), AddOptions{Source: empty}); err == nil || !strings.Contains(err.Error(), "there is no exam.yaml") {
+	if _, _, err := m.Add(context.Background(), AddOptions{Source: empty}); err == nil || !strings.Contains(err.Error(), "there is no urumi.yaml") {
 		t.Errorf("empty folder: %v", err)
 	}
 	if _, err := m.AddSeveral(context.Background(), root, "", []string{"../outside"}); err != nil {
@@ -168,7 +168,7 @@ func TestUnlistedExams(t *testing.T) {
 		writeSamplePack(t, filepath.Join(root, id), id, id, "1.0.0", "1.0.0")
 	}
 	for _, id := range []string{"example", "broken"} {
-		file := filepath.Join(root, id, "exam.yaml")
+		file := filepath.Join(root, id, "urumi.yaml")
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -194,5 +194,72 @@ func TestUnlistedExams(t *testing.T) {
 	_, _, err := m.Add(ctx, AddOptions{Source: root})
 	if err == nil || !strings.Contains(err.Error(), "unlisted") || !strings.Contains(err.Error(), "broken, example") {
 		t.Errorf("only unlisted exams: %v", err)
+	}
+}
+
+// A folder whose urumi.yaml is a Pack lists the scenarios below it, even at two levels down.
+func TestPackRootListsItsScenarios(t *testing.T) {
+	m, _, tmp := newSafetyManager(t)
+	root := filepath.Join(tmp, "bundle")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "urumi.yaml"), []byte("apiVersion: urumi.dev/v1beta1\nkind: Pack\nmetadata:\n  id: bundle\n  title: Bundle\n  version: 0.1.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSamplePack(t, filepath.Join(root, "scenarios", "one"), "one", "One", "1.0.0", "0.1.0")
+	writeSamplePack(t, filepath.Join(root, "scenarios", "two"), "two", "Two", "1.0.0", "0.1.0")
+	// A folder that still has the old exam.yaml is listed with the way to fix it.
+	old := filepath.Join(root, "scenarios", "old")
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "exam.yaml"), []byte("apiVersion: urumi.dev/v1\nkind: ExamPack\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	found := findIn(t, m, root)
+	if len(found) != 3 {
+		t.Fatalf("found = %+v, want two scenarios and one old folder", found)
+	}
+	for _, sub := range []string{"scenarios/one", "scenarios/two"} {
+		if p := found[sub]; p.Problem != "" || p.ID == "" {
+			t.Errorf("%s = %+v, want an installable scenario", sub, p)
+		}
+	}
+	if p := found["scenarios/old"]; !strings.Contains(p.Problem, "Rename it to urumi.yaml") {
+		t.Errorf("old folder = %+v, want the rename message", p)
+	}
+}
+
+// Adding a folder that has only the old exam.yaml says how to fix it, instead of "there is no urumi.yaml".
+func TestAddingAnOldFolderExplainsTheRename(t *testing.T) {
+	m, _, tmp := newSafetyManager(t)
+	old := filepath.Join(tmp, "old")
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "exam.yaml"), []byte("apiVersion: urumi.dev/v1\nkind: ExamPack\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := m.Add(context.Background(), AddOptions{Source: old})
+	if err == nil || !strings.Contains(err.Error(), "Rename it to urumi.yaml") {
+		t.Fatalf("Add(old folder) = %v, want the rename message", err)
+	}
+}
+
+// A collection on its own can't be added: it only makes sense in its pack.
+func TestAddingACollectionFolderIsRefused(t *testing.T) {
+	m, _, tmp := newSafetyManager(t)
+	dir := filepath.Join(tmp, "bootcamp")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte("apiVersion: urumi.dev/v1beta1\nkind: Collection\nmetadata:\n  id: bootcamp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := m.Add(context.Background(), AddOptions{Source: dir})
+	if err == nil || !strings.Contains(err.Error(), "collection") {
+		t.Fatalf("Add(collection folder) = %v, want a refusal that names the collection", err)
 	}
 }

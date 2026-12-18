@@ -36,7 +36,7 @@ func TestSessionPictureServesOnlyPicturesTheExamShows(t *testing.T) {
 	must(os.WriteFile(filepath.Join(packDir, "solutions", "answer.png"), []byte("ANSWER"), 0o644))
 	must(srv.store.CreateSession(context.Background(), &store.SessionRecord{
 		ID: "sess-pictures", PackID: "shell-warmup", PackVersion: "1.0.0", PackDir: packDir,
-		Profile: "local", Driver: "exec", Mode: "exam", State: string(engine.StateActive),
+		Profile: "local", Driver: "exec", Mode: "strict", State: string(engine.StateActive),
 	}))
 
 	get := func(picture string, auth bool) (*http.Response, string) {
@@ -61,7 +61,7 @@ func TestSessionPictureServesOnlyPicturesTheExamShows(t *testing.T) {
 	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, "default-src 'none'") {
 		t.Errorf("picture policy = %q, want a sandbox that runs nothing", csp)
 	}
-	for _, picture := range []string{"prompts/other.png", "solutions/answer.png", "exam.yaml", "../x.png"} {
+	for _, picture := range []string{"prompts/other.png", "solutions/answer.png", "urumi.yaml", "../x.png"} {
 		if resp, body := get(picture, true); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d %q, want 404", picture, resp.StatusCode, body)
 		}

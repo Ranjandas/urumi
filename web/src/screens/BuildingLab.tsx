@@ -263,7 +263,7 @@ export function BuildingLab({
             disabled={!isReady}
             onClick={() => onEnterSession(session.id)}
           >
-            Enter {session.mode === 'exam' ? 'exam' : 'practice'}
+            Enter {session.mode === 'strict' ? 'exam' : 'practice'}
             <ArrowRight className="w-4 h-4" />
           </Button>
           <Button

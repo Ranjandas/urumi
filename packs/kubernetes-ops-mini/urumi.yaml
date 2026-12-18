@@ -1,12 +1,11 @@
-apiVersion: urumi.dev/v1
-kind: ExamPack
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
 
 metadata:
   id: kubernetes-ops-mini
   title: "Kubernetes Operations Mini-Exam"
   version: "1.0.0"
-  minAppVersion: "1.0.0"
-  track: "Kubernetes"
+  minAppVersion: "0.1.0"
   difficulty: intermediate
   authors:
     - name: "Urumi Maintainers"
@@ -19,7 +18,7 @@ settings:
   duration: "40m"
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
       allowPause: true
       maxBreaks: 1

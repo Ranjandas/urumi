@@ -17,7 +17,7 @@ const (
 )
 
 // SandboxSpec is what a profile's commands on the computer may reach beyond the sandbox's defaults. In
-// exam.yaml it is either the word off, or a map:
+// urumi.yaml it is either the word off, or a map:
 //
 //	sandbox:
 //	  network: internet

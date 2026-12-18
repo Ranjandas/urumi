@@ -1,12 +1,11 @@
-apiVersion: urumi.dev/v1
-kind: ExamPack
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
 
 metadata:
   id: linux-ops-mini
   title: "Linux Operations Mini-Exam"
   version: "1.0.0"
-  minAppVersion: "1.0.0"
-  track: "Linux"
+  minAppVersion: "0.1.0"
   difficulty: foundational
   authors:
     - name: "Urumi Maintainers"
@@ -19,7 +18,7 @@ settings:
   duration: "30m"
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
       allowPause: true
       maxBreaks: 1

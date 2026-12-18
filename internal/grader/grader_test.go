@@ -172,7 +172,7 @@ func TestUniversalProbesAndPartialCreditExamGrading(t *testing.T) {
 		},
 	}
 
-	pack := &schema.ExamPack{
+	pack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "grade-pack", Title: "Grading Verification", Version: "1.0.0"},
 		Settings: schema.Settings{Duration: "30m", PassingScore: 70},
 		Domains: []schema.Domain{
@@ -272,7 +272,7 @@ func TestUniversalProbesAndPartialCreditExamGrading(t *testing.T) {
 	report := GradeExam(context.Background(), ExamOptions{
 		SessionID: "sess-1",
 		PackDir:   tmp,
-		Mode:      "exam",
+		Mode:      "strict",
 		Pack:      pack,
 		Answers: map[string]store.AnswerRecord{
 			"q-mcq":   {QuestionID: "q-mcq", Selected: []string{"c", "a"}},
@@ -405,7 +405,7 @@ func TestSecretRedactionOrder(t *testing.T) {
 	_ = os.WriteFile(badScript, []byte("#!/bin/sh\nprintf 'not-json %s\\n' \"$PEM_SEC\"\nprintf 'err %s\\n' \"$LONG_SEC\" >&2\nexit 1\n"), 0o755)
 
 	prefix := strings.Repeat("A", 170)
-	pack := &schema.ExamPack{
+	pack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "redaction-order", Title: "Redaction Order"},
 		Settings: schema.Settings{Duration: "10m", PassingScore: 70},
 		Domains:  []schema.Domain{{ID: "sec", Title: "Security"}},
@@ -868,7 +868,7 @@ func TestProbeFileViaExec(t *testing.T) {
 
 func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 	// 1. Unsolved parse:json command exiting non-zero with empty stdout fails cleanly (failed, NOT error/incomplete).
-	unsolvedPack := &schema.ExamPack{
+	unsolvedPack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "unsolved-cmd", Title: "Unsolved Command"},
 		Settings: schema.Settings{Duration: "10m", PassingScore: 70},
 		Domains:  []schema.Domain{{ID: "core", Title: "Core"}},
@@ -906,7 +906,7 @@ func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 	}
 
 	// 2. Command check timing out must surface as CheckStatusError & make high-scoring exam Incomplete + not Passed.
-	errPack := &schema.ExamPack{
+	errPack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "timeout-incomplete", Title: "Timeout Incomplete"},
 		Settings: schema.Settings{Duration: "10m", PassingScore: 70},
 		Domains:  []schema.Domain{{ID: "core", Title: "Core"}},

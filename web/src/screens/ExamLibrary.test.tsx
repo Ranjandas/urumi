@@ -33,7 +33,7 @@ const samplePack: PackSummary = {
     duration: '10m',
     passingScore: 70,
     modes: {
-      exam: { enabled: true },
+      strict: { enabled: true },
       practice: { enabled: true },
     },
   },

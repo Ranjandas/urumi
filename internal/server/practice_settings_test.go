@@ -19,7 +19,7 @@ func TestPracticeSettings(t *testing.T) {
 	}{
 		{"off", strings.ReplaceAll(current, "true", "false"), "practice", false, http.StatusForbidden, http.StatusForbidden},
 		{"left out", "", "practice", true, http.StatusOK, http.StatusOK},
-		{"exam mode", current, "exam", false, http.StatusForbidden, 0},
+		{"strict mode", current, "strict", false, http.StatusForbidden, 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -27,7 +27,7 @@ func TestPracticeSettings(t *testing.T) {
 			if err := os.CopyFS(filepath.Join(dir, "smoke-local"), os.DirFS(filepath.Join("..", "..", "packs", "smoke-local"))); err != nil {
 				t.Fatal(err)
 			}
-			manifest := filepath.Join(dir, "smoke-local", "exam.yaml")
+			manifest := filepath.Join(dir, "smoke-local", "urumi.yaml")
 			raw, err := os.ReadFile(manifest)
 			if err != nil {
 				t.Fatal(err)

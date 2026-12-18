@@ -13,7 +13,7 @@ func TestExpiredExamIsGradedAndCleanedUp(t *testing.T) {
 	if err := os.CopyFS(filepath.Join(dir, "smoke-local"), os.DirFS(filepath.Join("..", "..", "packs", "smoke-local"))); err != nil {
 		t.Fatal(err)
 	}
-	manifest := filepath.Join(dir, "smoke-local", "exam.yaml")
+	manifest := filepath.Join(dir, "smoke-local", "urumi.yaml")
 	raw, err := os.ReadFile(manifest)
 	if err != nil {
 		t.Fatal(err)

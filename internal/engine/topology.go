@@ -113,7 +113,7 @@ func RenderTemplate(name, raw string, rc RuntimeContext) (string, error) {
 }
 
 // RenderExamContent renders topologyFile, question prompts, hints, steps, and check templates.
-func RenderExamContent(packDir string, p *schema.ExamPack, profileName string, rc RuntimeContext) (*RenderedExam, error) {
+func RenderExamContent(packDir string, p *schema.Scenario, profileName string, rc RuntimeContext) (*RenderedExam, error) {
 	absPack, err := filepath.Abs(packDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve pack dir: %w", err)

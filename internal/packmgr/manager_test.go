@@ -23,14 +23,13 @@ func writeSamplePack(t *testing.T, dir, id, title, versionStr, minAppVer string)
 	_ = os.WriteFile(filepath.Join(dir, "prompts", "q01.md"), []byte("Sample task"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "INFRA.md"), []byte("Host"), 0o644)
 
-	yaml := `apiVersion: urumi.dev/v1
-kind: ExamPack
+	yaml := `apiVersion: urumi.dev/v1beta1
+kind: Scenario
 metadata:
   id: ` + id + `
   title: "` + title + `"
   version: "` + versionStr + `"
   minAppVersion: "` + minAppVer + `"
-  track: Smoke
   difficulty: foundational
   authors:
     - name: Urumi
@@ -75,7 +74,7 @@ questions:
     answer:
       correct: ["a"]
 `
-	if err := os.WriteFile(filepath.Join(dir, "exam.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(yaml), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -119,7 +118,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	if err := mgr.Remove(ctx, "local-pack"); err != nil {
 		t.Fatalf("remove local pack: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(localDir, "exam.yaml")); err != nil {
+	if _, err := os.Stat(filepath.Join(localDir, "urumi.yaml")); err != nil {
 		t.Fatalf("local user directory should NOT be deleted on remove: %v", err)
 	}
 

@@ -40,7 +40,7 @@ func TestDeleteSession(t *testing.T) {
 	}
 	defer st.Close()
 	for id, state := range map[string]string{"done": "completed", "kept": "kept", "lost": "orphaned", "live": "active"} {
-		if err := st.CreateSession(ctx, &SessionRecord{ID: id, PackID: "p", PackVersion: "1", Profile: "d", Driver: "exec", Mode: "exam", State: state, PackHash: "sha256:x"}); err != nil {
+		if err := st.CreateSession(ctx, &SessionRecord{ID: id, PackID: "p", PackVersion: "1", Profile: "d", Driver: "exec", Mode: "strict", State: state, PackHash: "sha256:x"}); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.UpsertAnswer(ctx, &AnswerRecord{SessionID: id, QuestionID: "q"}); err != nil {

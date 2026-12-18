@@ -1,13 +1,12 @@
-apiVersion: urumi.dev/v1
-kind: ExamPack
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
 
 metadata:
   id: shell-warmup
   title: "Shell Warm-up"
   version: "0.1.0"
-  minAppVersion: "1.0.0"
+  minAppVersion: "0.1.0"
   unlisted: true
-  track: "Linux"
   difficulty: foundational
   authors:
     - name: "Your Name"
@@ -19,7 +18,7 @@ settings:
   duration: "10m"
   passingScore: 70
   modes:
-    exam:
+    strict:
       enabled: true
     practice:
       enabled: true

@@ -1,7 +1,9 @@
 package pack
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -35,14 +37,14 @@ type ValidationReport struct {
 
 // featureMinVersions maps feature names to the Urumi release that introduced them.
 var featureMinVersions = map[string]string{
-	"vars":      "1.0.0",
-	"env":       "1.0.0",
-	"processes": "1.0.0",
-	"unlisted":  "1.0.0",
+	"vars":      "0.1.0",
+	"env":       "0.1.0",
+	"processes": "0.1.0",
+	"unlisted":  "0.1.0",
 
-	"${{ }} template values": "1.0.0",
+	"${{ }} template values": "0.1.0",
 
-	"preflight.binaries.versionArgs": "1.0.0",
+	"preflight.binaries.versionArgs": "0.1.0",
 }
 
 var (
@@ -86,10 +88,21 @@ func Validate(packDir string) (*ValidationReport, error) {
 	manifestPath := filepath.Join(absDir, ManifestFileName)
 	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) && isRegularFile(filepath.Join(absDir, LegacyManifestFileName)) {
+			report.Issues = append(report.Issues, Issue{Path: LegacyManifestFileName, Message: (&LegacyManifestError{Dir: absDir}).Error()})
+			return report, nil
+		}
 		report.Issues = append(report.Issues, Issue{
 			Path:    ManifestFileName,
 			Message: fmt.Sprintf("unable to read %s: %v", ManifestFileName, err),
 		})
+		return report, nil
+	}
+
+	// Say plainly what is wrong with the apiVersion or kind, before the schema's own messages.
+	var head Header
+	if yaml.Unmarshal(raw, &head) == nil && (head.APIVersion != APIVersion || head.Kind != KindScenario) {
+		report.Issues = append(report.Issues, Issue{Path: ManifestFileName, Message: (&KindError{APIVersion: head.APIVersion, Kind: head.Kind, Want: KindScenario}).Error()})
 		return report, nil
 	}
 
@@ -98,7 +111,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 		return report, nil
 	}
 
-	var p schema.ExamPack
+	var p schema.Scenario
 	if err := yaml.Unmarshal(raw, &p); err != nil {
 		report.Issues = append(report.Issues, Issue{
 			Path:    ManifestFileName,
@@ -121,7 +134,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 	return report, nil
 }
 
-func validateSemantics(packDir string, p *schema.ExamPack, issues *[]Issue, warnings *[]Issue) {
+func validateSemantics(packDir string, p *schema.Scenario, issues *[]Issue, warnings *[]Issue) {
 	var minSV version.SemVer
 	hasValidMin := false
 	if p.Metadata.MinAppVersion != "" {
@@ -134,8 +147,8 @@ func validateSemantics(packDir string, p *schema.ExamPack, issues *[]Issue, warn
 	}
 
 	validateDuration(issues, "settings.duration", p.Settings.Duration, true)
-	if p.Settings.Modes.Exam != nil && p.Settings.Modes.Exam.MaxBreakDuration != "" {
-		validateDuration(issues, "settings.modes.exam.maxBreakDuration", p.Settings.Modes.Exam.MaxBreakDuration, true)
+	if p.Settings.Modes.Strict != nil && p.Settings.Modes.Strict.MaxBreakDuration != "" {
+		validateDuration(issues, "settings.modes.strict.maxBreakDuration", p.Settings.Modes.Strict.MaxBreakDuration, true)
 	}
 
 	domainIDs := make(map[string]struct{}, len(p.Domains))
@@ -410,7 +423,7 @@ func validateSemantics(packDir string, p *schema.ExamPack, issues *[]Issue, warn
 
 // usesTemplates reports whether the manifest, a prompt or a Lab Brief contains a
 // template value. Errors reading files are reported elsewhere.
-func usesTemplates(packDir string, p *schema.ExamPack) bool {
+func usesTemplates(packDir string, p *schema.Scenario) bool {
 	files := []string{ManifestFileName}
 	for _, q := range p.Questions {
 		files = append(files, q.PromptFile)
@@ -728,7 +741,7 @@ func addIssue(issues *[]Issue, path, msg string) {
 
 // warnComposeHostReach warns about Compose settings that let containers reach the computer. They
 // are allowed, but the person is told about them before the exam starts.
-func warnComposeHostReach(packDir string, p *schema.ExamPack, warnings *[]Issue) {
+func warnComposeHostReach(packDir string, p *schema.Scenario, warnings *[]Issue) {
 	names := make([]string, 0, len(p.Infrastructure.Profiles))
 	for name := range p.Infrastructure.Profiles {
 		names = append(names, name)
