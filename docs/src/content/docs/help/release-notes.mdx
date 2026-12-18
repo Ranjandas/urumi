@@ -5,6 +5,16 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/urumi/help/known-issues/).
 
+## 0.2.0
+
+A preview that adds the official catalog. Nothing breaks: packs, sessions and reports from 0.1.0 work as before. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+
+**Adding scenarios**
+
+- The first time you open Urumi, it subscribes to [the official catalog](/urumi/take-scenarios/add-packs/#the-official-catalog), with packs for an ops bootcamp, OpenBao, OpenTofu and Git. It only lists them: nothing is added or run until you choose. Remove the catalog and it stays removed. To start without it, set `URUMI_NO_DEFAULT_CATALOG=1`.
+- Urumi refreshes catalogs in the background when they are more than six hours old.
+- If a catalog can't be downloaded, its row says so and offers **Retry**, and Urumi keeps showing the last download. One failing catalog no longer stops the others from updating.
+
 ## 0.1.0
 
 The first preview. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
