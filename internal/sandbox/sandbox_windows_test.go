@@ -174,7 +174,7 @@ func (l lab) run(t *testing.T, sandboxed bool, script string) (string, bool) {
 		needSandbox(t)
 		t.Setenv(EnvVar, "on")
 	} else {
-		t.Setenv(EnvVar, "")
+		t.Setenv(EnvVar, "off")
 	}
 	must(t, os.RemoveAll(l.policy.Workspace))
 	must(t, os.MkdirAll(l.policy.Workspace, 0o700))
@@ -496,7 +496,7 @@ func TestTerminalRefusesShWhileItCantWork(t *testing.T) {
 	if err := CheckTerminal(`C:\Windows\System32\cmd.exe`); err != nil {
 		t.Fatalf("CheckTerminal refused cmd.exe: %v", err)
 	}
-	t.Setenv(EnvVar, "")
+	t.Setenv(EnvVar, "off")
 	if err := CheckTerminal(`C:\Program Files\Git\usr\bin\sh.exe`); err != nil {
 		t.Fatalf("with the sandbox off, CheckTerminal refused sh: %v", err)
 	}

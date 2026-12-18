@@ -134,31 +134,24 @@ infrastructure:
 - **`env`**: Set `inherit: allowlist` to strip the user's host environment down to `allow`, set `HOME: "${{ .session.home }}"` so host dotfiles (`~/.aws/credentials`, `~/.terraformrc`) aren't loaded, and set lab endpoints in `set`. Urumi warns in `pack validate` if `allowlist` omits `PATH`.
 - **Two-pass rendering**: Values depending only on `.session` and `.vars` are rendered in Pass 1 (before `pre_start`, `up`, and `targets`); values referencing `.outputs` or `.targets` remain unset during Pass 1 (never empty strings) and are rendered in Pass 2 before `post_start`, terminals, checks, `solve-all.sh`, `pre_stop`, `down`, and `post_stop`. Target `workdir`, `shell[]`, and `editor.rootPath` are rendered in Pass 2 and saved in session topology.
 - **Compose and Terraform**: the allowlist also covers the variables these tools see, so `${NAME}` in a Compose file is empty unless you allow or set `NAME`. The settings they need to run, such as `PATH`, `DOCKER_*` and proxies, always pass through.
-- **Not a sandbox**: an allowlist hides variables, not files. Commands still run as the person and can read their files.
+- **Not a sandbox**: an allowlist hides variables, not files. [The sandbox](#the-sandbox) keeps commands away from the person's files.
 - **Precedence** (lowest to highest): inherited/allowlisted host variables, `env.set`, hook variables (`$URUMI_ENV_FILE`), `envFrom` during grading, `URUMI_*`.
 
-<Aside type="caution" title="This is not a sandbox">
-A local lab still runs as the user and can read any file the user can. `env` allowlists and per-session folders prevent accidents such as leaking personal cloud credentials or colliding across concurrent sessions—they do not contain an untrusted pack.
+<Aside type="caution" title="Allowlists and folders aren't a sandbox">
+`env` allowlists and per-session folders prevent accidents such as leaking personal cloud credentials or colliding across concurrent sessions. They don't contain an untrusted pack: [the sandbox](#the-sandbox) does. With the sandbox off, a local lab runs as the user and can read any file the user can.
 
 Before a lab starts, Urumi shows the person what it does on their computer: the scripts, hooks, background programs and checks that run there, the files and environment variables it reads, and whether commands see all their environment variables, grouped by area and marked by risk. Keep that list short.
 </Aside>
 
-### The sandbox (experimental)
+### The sandbox
 
-Urumi is adding a sandbox for everything a pack runs on the person's computer. It works on macOS, Linux and Windows 11, and is off by default while it's tested. To try it, start Urumi with `URUMI_SANDBOX=on`:
+Everything a pack runs on the person's computer runs in Urumi's sandbox, on macOS, Linux and Windows 11: `exec` scripts, host hooks, supervised processes, host checks, terminals, and the `solutions/solve-all.sh` of `exec` labs in `urumi pack test`. The sandbox is on by default. Test your pack with it, as people will run it:
 
 ```bash
-URUMI_SANDBOX=on urumi ui
-URUMI_SANDBOX=on urumi pack test ./my-pack --profile local
+urumi pack test ./my-pack --profile local
 ```
 
-On Windows, in PowerShell:
-
-```powershell
-$env:URUMI_SANDBOX = "on"; urumi ui
-```
-
-With the sandbox on, `exec` scripts, host hooks, supervised processes, host checks, terminals, and the `solutions/solve-all.sh` of `exec` labs in `urumi pack test` run inside it:
+What commands can reach in the sandbox:
 
 | Area | Allowed | Blocked |
 | --- | --- | --- |
@@ -182,7 +175,21 @@ The sandbox needs:
   - A terminal can't run Git for Windows' `sh`, because `sh` stops reading the terminal after its first line there ([microsoft/mxc#2015](https://github.com/microsoft/mxc/issues/2015)). Urumi says so instead of opening the terminal. Scripts, hooks and checks run in `sh` as usual.
   - A script can empty the workspace but can't remove the workspace folder itself.
 
-When the sandbox is on and the computer can't run it, Urumi says why and doesn't run the pack's commands.
+When the computer can't run the sandbox, Urumi says why, in the library and in the terminal. Exams whose commands run on the computer don't start there; exams that run only in containers or machines still work. Urumi never runs a pack's commands without the sandbox unless the person turns it off.
+
+To turn the sandbox off, at your own risk, start Urumi with `URUMI_SANDBOX=off`:
+
+```bash
+URUMI_SANDBOX=off urumi ui
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:URUMI_SANDBOX = "off"; urumi ui
+```
+
+Urumi then says that the sandbox is off, at the top of the library and when it starts, and every exam that runs commands on the computer shows as **Unsandboxed**.
 
 To make a pack work in the sandbox:
 
@@ -191,7 +198,7 @@ To make a pack work in the sandbox:
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
-Docker Compose, Terraform, and the `solve-all.sh` of other kinds of labs run outside the sandbox for now.
+Docker Compose and Terraform run outside the sandbox for now, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. A `terraform` profile is shown to the person as high risk.
 
 #### Ask for more
 

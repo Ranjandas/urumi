@@ -13,6 +13,7 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/driver"
 	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/server"
 	"github.com/Ranjandas/urumi/internal/store"
 	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
@@ -79,6 +80,9 @@ func newUICmd() *cobra.Command {
 			authURL := srv.AuthURL()
 			fmt.Fprintf(out, "Urumi UI listening on %s\n", srv.BaseURL())
 			fmt.Fprintf(out, "Open browser: %s\n", authURL)
+			if w := sandbox.Warning(); w != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "\n%s\n\n", w)
+			}
 
 			if warnErr := reportUnfinishedSessions(context.Background(), st, out); warnErr != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not check unfinished sessions: %v\n", warnErr)

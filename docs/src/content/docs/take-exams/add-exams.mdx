@@ -144,7 +144,29 @@ The start panel also shows each area the exam uses, with how much of it the exam
 
 The first time you start an exam from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to. An exam that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download.
 
-The sandbox is off by default while it's tested. See [The sandbox](/urumi/write-exams/lab/#the-sandbox-experimental) to turn it on.
+### What the sandbox needs
+
+The sandbox is on by default. It needs:
+
+- **macOS**: nothing more. Every version Urumi supports can run it.
+- **Linux**: Linux 6.12 or later, with Landlock turned on, on the computer itself rather than in a container.
+- **Windows**: Windows 11 24H2 or later with the September 2026 update, and Git for Windows 2.98 or later. Windows Server can't run it.
+
+[The sandbox](/urumi/write-exams/lab/#the-sandbox) has the details. When your computer can't run it, the library says why, and exams that run commands on your computer don't start. Exams that run only in containers or machines still work.
+
+To run the other exams anyway, start Urumi with the sandbox off:
+
+```bash
+URUMI_SANDBOX=off urumi ui
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:URUMI_SANDBOX = "off"; urumi ui
+```
+
+With the sandbox off, Urumi says so at the top of the library and when it starts, and every exam that runs commands on your computer shows as **Unsandboxed**: its commands can do anything you can. Only do this for exams from sources you trust.
 
 ### What the sandbox doesn't stop
 

@@ -33,6 +33,11 @@ func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profil
 		profile = p.Infrastructure.DefaultProfile
 	}
 	rv := pack.Review(packDir, p, profile, sandbox.Enabled())
+	if rv.Why == pack.WhySandbox {
+		if err := sandbox.CheckStart(); err != nil {
+			return err
+		}
+	}
 	asked := pack.Grant{}
 	if sandbox.Enabled() && rv.Why != pack.WhyContainers {
 		asked = pack.GrantOf(p.Infrastructure.Profiles[profile].Sandbox)

@@ -11,7 +11,7 @@
 //   - connect only to this computer, and not to Unix sockets such as Docker's or the SSH agent;
 //   - signal and inspect only the programs in its own sandbox.
 //
-// The sandbox is off unless URUMI_SANDBOX=on. When it is on, Wrap never runs a command without it: if the
+// The sandbox is on unless URUMI_SANDBOX=off. When it is on, Wrap never runs a command without it: if the
 // system can't sandbox, or the command has no policy, Wrap returns an error and the command doesn't run.
 package sandbox
 
@@ -30,17 +30,84 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// EnvVar turns the sandbox on when it is "on".
+// EnvVar turns the sandbox off when it is "off". The sandbox is on otherwise.
 const EnvVar = "URUMI_SANDBOX"
 
-// Enabled reports whether pack commands must run in the sandbox.
+// Enabled reports whether pack commands must run in the sandbox. Only URUMI_SANDBOX=off turns it off.
 func Enabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv(EnvVar)), "on")
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv(EnvVar)), "off")
 }
 
 // Available returns nil if this computer can sandbox commands, or an error that says why not.
 func Available() error {
+	if forcedUnavailable != nil {
+		return forcedUnavailable
+	}
 	return available()
+}
+
+// forcedUnavailable, when set, is what Available returns. Only tests set it.
+var forcedUnavailable error
+
+// PretendUnavailableForTest makes Available fail with err until the returned function is called, so that
+// tests can check what happens on a computer that can't run the sandbox. It only makes Urumi stricter.
+func PretendUnavailableForTest(err error) (restore func()) {
+	prev := forcedUnavailable
+	forcedUnavailable = err
+	return func() { forcedUnavailable = prev }
+}
+
+// State says whether pack commands on this computer run in the sandbox.
+type State string
+
+const (
+	// StateOn means pack commands run in the sandbox.
+	StateOn State = "on"
+	// StateOff means URUMI_SANDBOX=off turned the sandbox off: pack commands run with the person's full access.
+	StateOff State = "off"
+	// StateUnavailable means the sandbox is on but this computer can't run it, so exams that run commands
+	// on the computer won't start.
+	StateUnavailable State = "unavailable"
+)
+
+// Status is the sandbox's state on this computer, and why it isn't on.
+type Status struct {
+	State State `json:"state"`
+	// Reason says why the sandbox can't run here. It is empty unless State is StateUnavailable.
+	Reason string `json:"reason,omitempty"`
+}
+
+// CurrentStatus reports whether pack commands on this computer run in the sandbox.
+func CurrentStatus() Status {
+	if !Enabled() {
+		return Status{State: StateOff}
+	}
+	if err := Available(); err != nil {
+		return Status{State: StateUnavailable, Reason: err.Error()}
+	}
+	return Status{State: StateOn}
+}
+
+// CheckStart returns nil if exams whose commands run in the sandbox can start on this computer. If the
+// sandbox is on but can't run here, it says why, and how to run them without it.
+func CheckStart() error {
+	st := CurrentStatus()
+	if st.State != StateUnavailable {
+		return nil
+	}
+	return fmt.Errorf("Urumi's sandbox can't run on this computer: %s. Exams that run commands on your computer won't start. "+
+		"To run them without the sandbox, at your own risk, start Urumi with %s=off", strings.TrimSuffix(st.Reason, "."), EnvVar)
+}
+
+// Warning is a loud notice for the terminal when the sandbox is off or can't run here, or "" when it's on.
+func Warning() string {
+	switch st := CurrentStatus(); st.State {
+	case StateOff:
+		return "WARNING: Urumi's sandbox is off (" + EnvVar + "=off). Exams' commands can read and change any of your files and use the internet."
+	case StateUnavailable:
+		return "WARNING: " + CheckStart().Error() + "."
+	}
+	return ""
 }
 
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in

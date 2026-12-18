@@ -579,10 +579,13 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	type versionResp struct {
 		version.Info
 		Drivers []driver.DriverMetadata `json:"drivers"`
+		// Sandbox says whether this computer runs pack commands in the sandbox.
+		Sandbox sandbox.Status `json:"sandbox"`
 	}
 	writeJSON(w, http.StatusOK, versionResp{
 		Info:    version.Current(),
 		Drivers: s.drivers.List(),
+		Sandbox: sandbox.CurrentStatus(),
 	})
 }
 
@@ -1216,6 +1219,12 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	// Nothing from a pack may run before this point.
 	review := pack.Review(absPackDir, p, profileName, sandbox.Enabled())
+	if review.Why == pack.WhySandbox {
+		if err := sandbox.CheckStart(); err != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error() + ".", "code": "sandbox_unavailable"})
+			return
+		}
+	}
 	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review, pack.GrantOf(profSpec.Sandbox)) {
 		return
 	}

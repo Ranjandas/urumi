@@ -35,7 +35,7 @@ import { CopyChip } from '../components/ui/CopyChip';
 import { Input } from '../components/ui/Input';
 import { useConfirm } from '../components/ui/useConfirm';
 import { ThemeMenu } from '../theme/ThemeMenu';
-import { ContainmentMark } from '../components/Containment';
+import { ContainmentMark, SandboxStatusBanner, SandboxUnavailableNotice } from '../components/Containment';
 import { HostAccessPanel } from '../components/HostAccessPanel';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
@@ -406,6 +406,9 @@ export function ExamLibrary({
   const examEnabled = selectedPack?.settings.modes?.exam?.enabled ?? true;
   const practiceEnabled = selectedPack?.settings.modes?.practice?.enabled ?? true;
   const preflightReady = preflight?.ready ?? false;
+  // An exam whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
+  const sandboxBlocked =
+    versionInfo?.sandbox?.state === 'unavailable' && activeProfileBrief?.review?.why === 'sandbox';
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:h-screen lg:overflow-hidden lg:grid-cols-[400px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
@@ -445,6 +448,8 @@ export function ExamLibrary({
             <ThemeMenu />
           </div>
         </header>
+
+        <SandboxStatusBanner status={versionInfo?.sandbox} />
 
         <div className="px-4 pt-3 pb-2 border-b border-[var(--line)] flex items-center gap-1.5">
           <button
@@ -859,6 +864,8 @@ export function ExamLibrary({
 
                   {activeProfileBrief?.review && <HostAccessPanel review={activeProfileBrief.review} />}
 
+                  {sandboxBlocked && <SandboxUnavailableNotice reason={versionInfo?.sandbox?.reason} />}
+
                   <KeptLabsNotice
                     sessions={sessions}
                     packTitle={(id) => packs.find((p) => p.id === id)?.title ?? id}
@@ -871,7 +878,7 @@ export function ExamLibrary({
                       <Button
                         variant="hero-invert"
                         size="lg"
-                        disabled={!examEnabled || !preflightReady || launchingMode !== null}
+                        disabled={!examEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
                         onClick={() => void handleStart('exam')}
                       >
                         <Play className="w-4 h-4 fill-current" />
@@ -880,7 +887,7 @@ export function ExamLibrary({
                       <Button
                         variant="hero-outline"
                         size="lg"
-                        disabled={!practiceEnabled || !preflightReady || launchingMode !== null}
+                        disabled={!practiceEnabled || !preflightReady || sandboxBlocked || launchingMode !== null}
                         onClick={() => void handleStart('practice')}
                       >
                         {launchingMode === 'practice' ? 'Starting practice...' : 'Practice instead'}
