@@ -62,6 +62,9 @@ jobs:
         with:
           tofu_version: 1.13.11
           tofu_wrapper: false
+      - name: Install OpenTofu where the system keeps programs
+        # setup-opentofu puts tofu under /home/runner, which the sandbox hides, as it hides a person's home folder.
+        run: sudo mv "$(command -v tofu)" /usr/local/bin/tofu && command -v tofu
       - name: Test the terraform driver with a real OpenTofu, in the sandbox
         run: ./bin/urumi pack test ./internal/packtest/testdata/tofu-ssh --trust
       - name: Test the Linux exam end-to-end

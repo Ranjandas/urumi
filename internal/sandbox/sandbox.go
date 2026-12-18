@@ -110,6 +110,23 @@ func Warning() string {
 	return ""
 }
 
+// CheckProgram returns an error if commands under p can't run prog, because it is in a folder the
+// sandbox hides, such as the person's home folder. It says where to install the program instead.
+func CheckProgram(p Policy, prog string) error {
+	if !Enabled() || p.Allow.Off {
+		return nil
+	}
+	r, err := p.resolve()
+	if err != nil {
+		return err
+	}
+	real := realPath(prog)
+	if within(real, hiddenRoots(r)) && !within(real, r.folders()) && !within(real, r.Read) {
+		return fmt.Errorf("%s is in %s, which Urumi's sandbox hides, so it can't run there. Install it where the system keeps programs, such as with a package manager or Homebrew", filepath.Base(prog), filepath.Dir(prog))
+	}
+	return nil
+}
+
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in
 // Urumi: the command is refused instead of running without limits.
 var ErrNoPolicy = errors.New("the sandbox is on, but this command has no sandbox policy, so it was not run")

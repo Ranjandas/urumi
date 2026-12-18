@@ -76,6 +76,9 @@ func (c *terraformCLI) run(ctx context.Context, log driver.LogSink, args ...stri
 	// in the session's sandbox. Only Terraform may use its work folder, which holds the lab's state.
 	if p, ok := sandbox.FromContext(ctx); ok {
 		p.Work = c.workDir
+		if err := sandbox.CheckProgram(p, c.Binary); err != nil {
+			return "", err
+		}
 		if err := sandbox.WrapWith(cmd, p); err != nil {
 			return "", err
 		}

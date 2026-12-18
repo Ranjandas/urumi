@@ -97,3 +97,29 @@ func TestTerraformNeedsASandboxPolicy(t *testing.T) {
 		t.Error("terraform ran without a sandbox policy")
 	}
 }
+
+// A terraform in a folder the sandbox hides can't run there. Urumi says so, and where to install it.
+func TestTerraformInAHiddenFolderIsExplained(t *testing.T) {
+	if err := sandbox.Available(); err != nil {
+		t.Skipf("the sandbox can't run here: %v", err)
+	}
+	t.Setenv(sandbox.EnvVar, "on")
+	base := t.TempDir()
+	sessionDir := filepath.Join(base, "state", "s1")
+	pack := filepath.Join(base, "pack")
+	if err := os.MkdirAll(filepath.Join(pack, "infra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The temporary folder is hidden in the sandbox, as the person's home folder is.
+	bin, calls := fakeTerraform(t, "tofu")
+	ctx := sandbox.WithPolicy(context.Background(), sandbox.ForSession(sessionDir, pack))
+	cfg := driver.DriverConfig{Config: map[string]any{"dir": "./infra", "binary": bin}}
+	session := driver.SessionContext{SessionID: "s1", PackDir: pack, StateDir: sessionDir}
+	_, err := NewTerraformDriver(filepath.Join(base, "state")).Provision(ctx, session, cfg, nil)
+	if err == nil || !strings.Contains(err.Error(), "which Urumi's sandbox hides") || !strings.Contains(err.Error(), "package manager") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Error("the hidden terraform ran")
+	}
+}
