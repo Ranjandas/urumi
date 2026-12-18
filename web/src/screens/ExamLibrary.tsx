@@ -9,7 +9,6 @@ import {
   Play,
   RefreshCw,
   Search,
-  Terminal,
   Trash2,
   X,
   XCircle,
@@ -31,12 +30,12 @@ import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../com
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
-import { CopyChip } from '../components/ui/CopyChip';
 import { Input } from '../components/ui/Input';
 import { useConfirm } from '../components/ui/useConfirm';
 import { ThemeMenu } from '../theme/ThemeMenu';
 import { ContainmentMark, SandboxStatusBanner, SandboxUnavailableNotice } from '../components/Containment';
 import { HostAccessPanel } from '../components/HostAccessPanel';
+import { FixHint } from '../components/FixHint';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
@@ -997,15 +996,7 @@ export function ExamLibrary({
                         </span>
                       </div>
 
-                      {(!chk.ok || chk.warning) && chk.fixHint && (
-                        <div className="flex items-center justify-between gap-2 rounded bg-[var(--term)] border border-[var(--tline)] px-3 py-2">
-                          <div className="flex items-center gap-2 min-w-0 text-xs font-mono-tabular text-[var(--tink)]">
-                            <Terminal className="w-3.5 h-3.5 text-[var(--tmark)] shrink-0" />
-                            <code className="truncate">{chk.fixHint}</code>
-                          </div>
-                          <CopyChip value={chk.fixHint} darkSurface />
-                        </div>
-                      )}
+                      {(!chk.ok || chk.warning) && chk.fixHint && <FixHint hint={chk.fixHint} />}
                     </li>
                   ))}
                 </ul>

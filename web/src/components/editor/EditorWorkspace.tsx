@@ -757,11 +757,11 @@ export function EditorWorkspace({
               <footer className="h-7 shrink-0 flex items-center justify-between px-3 border-t border-[var(--line)] bg-[var(--ground)] text-[11px] font-mono-tabular text-[var(--ink2)]">
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="truncate">{activeTab.path}</span>
-                  <span>
+                  <span className="shrink-0 whitespace-nowrap">
                     Ln {cursor.line}, Col {cursor.column}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-3 shrink-0 whitespace-nowrap">
                   <span className="uppercase">{activeTab.language}</span>
                   <span>Spaces: 2</span>
                   <button
