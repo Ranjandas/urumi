@@ -27,10 +27,10 @@ The first release, coming soon.
 
 **Labs**
 
-- Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview.
+- Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview, and runs in the sandbox.
 - The editor never follows links out of the lab's folder, and an editor on your computer must name a folder.
 - Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
-- An experimental sandbox on macOS, Linux and Windows 11, turned on with `URUMI_SANDBOX=on`. Commands a pack runs on your computer can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. See [the sandbox](/urumi/write-exams/lab/#the-sandbox-experimental).
+- A sandbox on macOS, Linux and Windows 11, on by default. Commands a pack runs on your computer, including Terraform and OpenTofu, can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. Where it can't run, Urumi says why, and exams that run commands on your computer don't start. `URUMI_SANDBOX=off` turns it off, and Urumi says so loudly. See [what the sandbox needs](/urumi/take-exams/add-exams/#what-the-sandbox-needs).
 - Each exam shows how contained it is, in the library and on the start panel: **Contained**, **Asks for more** or **Unsandboxed**, with how much of each area it can reach. A profile can [ask for more](/urumi/write-exams/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. Urumi asks again when an update asks for more, and asks twice before an exam that turns the sandbox off.
 - `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
 - Keep a lab after practice, and stop it later from the library.

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -189,5 +190,42 @@ func TestAnUnsandboxedExamIsAskedAboutTwice(t *testing.T) {
 	}
 	if status, body := call(`{"packId":"trust-pack","mode":"practice"}`); status != http.StatusCreated {
 		t.Fatalf("asked again after agreeing: %d %v", status, body)
+	}
+}
+
+func TestAnExamDoesNotStartWhereTheSandboxCannotRun(t *testing.T) {
+	t.Setenv(sandbox.EnvVar, "on")
+	defer sandbox.PretendUnavailableForTest(errors.New("this computer is too old"))()
+	root := t.TempDir()
+	dir := filepath.Join(root, "trust-pack")
+	marker := filepath.Join(root, "ran")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"exam.yaml": trustPack, "q1.md": "Q", "run.sh": "#!/bin/sh\necho ran >> '" + marker + "'\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv, baseURL, _ := newTestServer(t, nil)
+	status, raw := apiCall(t, srv.Token(), http.MethodGet, baseURL+"/api/version", "")
+	var ver struct {
+		Sandbox sandbox.Status `json:"sandbox"`
+	}
+	if err := json.Unmarshal([]byte(raw), &ver); status != http.StatusOK || err != nil || ver.Sandbox.State != sandbox.StateUnavailable || ver.Sandbox.Reason != "this computer is too old" {
+		t.Fatalf("version: %d %s", status, raw)
+	}
+	if status, raw := apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/packs/install", `{"source":"`+filepath.ToSlash(dir)+`"}`); status != http.StatusCreated {
+		t.Fatalf("install: %d %s", status, raw)
+	}
+	status, raw = apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/sessions", `{"packId":"trust-pack","mode":"practice","trustSource":true}`)
+	body := map[string]any{}
+	_ = json.Unmarshal([]byte(raw), &body)
+	msg, _ := body["error"].(string)
+	if status != http.StatusConflict || body["code"] != "sandbox_unavailable" || !strings.Contains(msg, "this computer is too old") || !strings.Contains(msg, "URUMI_SANDBOX=off") {
+		t.Fatalf("start: %d %s", status, raw)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a script ran although the sandbox can't run here")
 	}
 }

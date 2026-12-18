@@ -11,6 +11,15 @@ export interface DriverMetadata {
   description?: string;
 }
 
+/** Whether this computer runs pack commands in the sandbox: on, turned off with URUMI_SANDBOX=off, or unable to run. */
+export type SandboxState = 'on' | 'off' | 'unavailable';
+
+export interface SandboxStatus {
+  state: SandboxState;
+  /** Why the sandbox can't run here, when it is unavailable. */
+  reason?: string;
+}
+
 export interface VersionInfo {
   version: string;
   commit: string;
@@ -20,6 +29,7 @@ export interface VersionInfo {
   pluginProtocol: string;
   schemas: VersionSchemas;
   drivers: DriverMetadata[];
+  sandbox?: SandboxStatus;
 }
 
 export interface PackAuthor {

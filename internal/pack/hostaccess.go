@@ -92,8 +92,7 @@ func hostItems(packDir string, p *schema.ExamPack, prof schema.ProfileSpec) ([]H
 		}
 		add(AreaPrograms, LevelCaution, "Builds and removes the lab with scripts that run as you.", scripts...)
 	case "terraform":
-		add(AreaPrograms, LevelHigh, "Runs Terraform or OpenTofu as you. Its providers and any local-exec commands run as you too.")
-		items[len(items)-1].ask = "run Terraform or OpenTofu and their providers"
+		add(AreaPrograms, LevelCaution, "Builds and removes the lab with Terraform or OpenTofu. Its providers and any local-exec commands run on your computer too.")
 	case "docker-compose":
 		if file, _ := prof.Config["file"].(string); file != "" {
 			items = append(items, composeHostItems(packDir, file)...)

@@ -165,7 +165,7 @@ func (l lab) run(t *testing.T, sandboxed bool, script string) (string, bool) {
 		}
 		t.Setenv(EnvVar, "on")
 	} else {
-		t.Setenv(EnvVar, "")
+		t.Setenv(EnvVar, "off")
 	}
 	// Each run starts with an empty workspace, so a run can't pass or fail because of what the one
 	// before it left behind.
@@ -258,7 +258,7 @@ func TestWrapRefusesWithoutAPolicy(t *testing.T) {
 	if err := Wrap(context.Background(), cmd); err != ErrNoPolicy {
 		t.Fatalf("Wrap without a policy = %v, want ErrNoPolicy", err)
 	}
-	t.Setenv(EnvVar, "")
+	t.Setenv(EnvVar, "off")
 	if err := Wrap(context.Background(), cmd); err != nil || filepath.Base(cmd.Path) != "true" || len(cmd.Args) != 1 {
 		t.Fatalf("with the sandbox off, Wrap changed the command: %v %s", err, cmd.Path)
 	}

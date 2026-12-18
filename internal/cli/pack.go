@@ -117,6 +117,9 @@ func newPackTestCmd() *cobra.Command {
 				return err
 			}
 			dataDir := filepath.Dir(dbPath)
+			if w := sandbox.Warning(); w != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), w)
+			}
 			solutions := pack.HostItem{Area: pack.AreaPrograms, Level: pack.LevelCaution, Text: "pack test also runs the pack's solution scripts as you."}
 			if trust {
 				// --trust skips the question, but the log still says what the pack does. An exam that
@@ -133,6 +136,11 @@ func newPackTestCmd() *cobra.Command {
 				writeReview(cmd.ErrOrStderr(), rv, solutions)
 				if rv.State == pack.StateUnsandboxed && rv.Why == pack.WhyPack && !allowUnsandboxed {
 					return errors.New("this exam turns the sandbox off. To run it anyway, add --allow-unsandboxed")
+				}
+				if rv.Why == pack.WhySandbox {
+					if err := sandbox.CheckStart(); err != nil {
+						return err
+					}
 				}
 			}
 			var st *store.Store

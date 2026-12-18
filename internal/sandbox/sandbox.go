@@ -11,7 +11,7 @@
 //   - connect only to this computer, and not to Unix sockets such as Docker's or the SSH agent;
 //   - signal and inspect only the programs in its own sandbox.
 //
-// The sandbox is off unless URUMI_SANDBOX=on. When it is on, Wrap never runs a command without it: if the
+// The sandbox is on unless URUMI_SANDBOX=off. When it is on, Wrap never runs a command without it: if the
 // system can't sandbox, or the command has no policy, Wrap returns an error and the command doesn't run.
 package sandbox
 
@@ -30,17 +30,84 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// EnvVar turns the sandbox on when it is "on".
+// EnvVar turns the sandbox off when it is "off". The sandbox is on otherwise.
 const EnvVar = "URUMI_SANDBOX"
 
-// Enabled reports whether pack commands must run in the sandbox.
+// Enabled reports whether pack commands must run in the sandbox. Only URUMI_SANDBOX=off turns it off.
 func Enabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv(EnvVar)), "on")
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv(EnvVar)), "off")
 }
 
 // Available returns nil if this computer can sandbox commands, or an error that says why not.
 func Available() error {
+	if forcedUnavailable != nil {
+		return forcedUnavailable
+	}
 	return available()
+}
+
+// forcedUnavailable, when set, is what Available returns. Only tests set it.
+var forcedUnavailable error
+
+// PretendUnavailableForTest makes Available fail with err until the returned function is called, so that
+// tests can check what happens on a computer that can't run the sandbox. It only makes Urumi stricter.
+func PretendUnavailableForTest(err error) (restore func()) {
+	prev := forcedUnavailable
+	forcedUnavailable = err
+	return func() { forcedUnavailable = prev }
+}
+
+// State says whether pack commands on this computer run in the sandbox.
+type State string
+
+const (
+	// StateOn means pack commands run in the sandbox.
+	StateOn State = "on"
+	// StateOff means URUMI_SANDBOX=off turned the sandbox off: pack commands run with the person's full access.
+	StateOff State = "off"
+	// StateUnavailable means the sandbox is on but this computer can't run it, so exams that run commands
+	// on the computer won't start.
+	StateUnavailable State = "unavailable"
+)
+
+// Status is the sandbox's state on this computer, and why it isn't on.
+type Status struct {
+	State State `json:"state"`
+	// Reason says why the sandbox can't run here. It is empty unless State is StateUnavailable.
+	Reason string `json:"reason,omitempty"`
+}
+
+// CurrentStatus reports whether pack commands on this computer run in the sandbox.
+func CurrentStatus() Status {
+	if !Enabled() {
+		return Status{State: StateOff}
+	}
+	if err := Available(); err != nil {
+		return Status{State: StateUnavailable, Reason: err.Error()}
+	}
+	return Status{State: StateOn}
+}
+
+// CheckStart returns nil if exams whose commands run in the sandbox can start on this computer. If the
+// sandbox is on but can't run here, it says why, and how to run them without it.
+func CheckStart() error {
+	st := CurrentStatus()
+	if st.State != StateUnavailable {
+		return nil
+	}
+	return fmt.Errorf("Urumi's sandbox can't run on this computer: %s. Exams that run commands on your computer won't start. "+
+		"To run them without the sandbox, at your own risk, start Urumi with %s=off", strings.TrimSuffix(st.Reason, "."), EnvVar)
+}
+
+// Warning is a loud notice for the terminal when the sandbox is off or can't run here, or "" when it's on.
+func Warning() string {
+	switch st := CurrentStatus(); st.State {
+	case StateOff:
+		return "WARNING: Urumi's sandbox is off (" + EnvVar + "=off). Exams' commands can read and change any of your files and use the internet."
+	case StateUnavailable:
+		return "WARNING: " + CheckStart().Error() + "."
+	}
+	return ""
 }
 
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in
@@ -55,6 +122,9 @@ type Policy struct {
 	Tmp       string
 	// PackDir is the pack's folder. Commands may read it.
 	PackDir string
+	// Work is one more folder the command may read and write, or "". Urumi's drivers set it for their own
+	// tools, such as Terraform's work folder, which the lab's other commands and the terminal can't see.
+	Work string
 	// Allow is what the person agreed to let commands reach beyond the defaults.
 	Allow Permissions
 	// err is why the session's permissions couldn't be read. A policy with an error runs nothing.
@@ -254,6 +324,20 @@ type resolved struct {
 	DockerHost   string
 }
 
+// folders are the session's folders, the pack, and the work folder if there is one.
+func (r resolved) folders() []string {
+	return append(r.writable(), r.PackDir)
+}
+
+// writable are the folders commands may write: the session's, and the work folder if there is one.
+func (r resolved) writable() []string {
+	out := []string{r.Workspace, r.Home, r.Tmp}
+	if r.Work != "" {
+		out = append(out, r.Work)
+	}
+	return out
+}
+
 func (p Policy) resolve() (resolved, error) {
 	var r resolved
 	if p.err != nil {
@@ -287,6 +371,11 @@ func (p Policy) resolve() (resolved, error) {
 	if r.PackDir, err = real(p.PackDir, false); err != nil {
 		return r, fmt.Errorf("sandbox: pack folder: %w", err)
 	}
+	if p.Work != "" {
+		if r.Work, err = real(p.Work, true); err != nil {
+			return r, err
+		}
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return r, fmt.Errorf("sandbox: find the home folder: %w", err)
@@ -294,7 +383,7 @@ func (p Policy) resolve() (resolved, error) {
 	if r.RealHome, err = real(home, false); err != nil {
 		return r, err
 	}
-	for _, dir := range []string{r.Workspace, r.Home, r.Tmp, r.PackDir} {
+	for _, dir := range r.folders() {
 		if dir == r.RealHome || filepath.Dir(dir) == dir {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
@@ -376,7 +465,7 @@ func envKey(k string) string {
 // visiblePath returns path without the folders the sandbox hides, except the session's own.
 func visiblePath(r resolved, path string) string {
 	hidden := append(hiddenRoots(r), os.Getenv("HOME"))
-	allowed := []string{r.Workspace, r.Home, r.Tmp, r.PackDir}
+	allowed := r.folders()
 	var keep []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {

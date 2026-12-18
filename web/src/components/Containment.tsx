@@ -1,8 +1,11 @@
-import { ArrowUpRight, ShieldAlert, ShieldCheck, ShieldOff, type LucideIcon } from 'lucide-react';
-import type { HostReview, HostState } from '../api/types';
+import { ArrowUpRight, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, type LucideIcon } from 'lucide-react';
+import type { HostReview, HostState, SandboxStatus } from '../api/types';
 
 /** Where the docs say what the sandbox keeps out, and what it doesn't. */
 export const SANDBOX_LIMITS_URL = 'https://ranjandas.github.io/urumi/take-exams/add-exams/#what-the-sandbox-doesnt-stop';
+
+/** Where the docs say what the sandbox needs, and how to turn it off. */
+export const SANDBOX_NEEDS_URL = 'https://ranjandas.github.io/urumi/take-exams/add-exams/#what-the-sandbox-needs';
 
 interface StateInfo {
   label: string;
@@ -115,5 +118,81 @@ export function SandboxLimitsLink({ className = '' }: { className?: string }) {
       What the sandbox doesn’t stop
       <ArrowUpRight className="h-3 w-3" aria-hidden />
     </a>
+  );
+}
+
+function DocsLink({ href, children, className = '' }: { href: string; children: string; className?: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={`inline-flex items-center gap-0.5 font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current ${className}`}
+    >
+      {children}
+      <ArrowUpRight className="h-3 w-3" aria-hidden />
+    </a>
+  );
+}
+
+/**
+ * A loud notice at the top of the library when the sandbox is off or can't run on this computer. It shows nothing
+ * when the sandbox is on, so that people learn to notice it.
+ */
+export function SandboxStatusBanner({ status }: { status?: SandboxStatus }) {
+  if (!status || status.state === 'on') return null;
+  const off = status.state === 'off';
+  const Icon = off ? ShieldOff : ShieldX;
+  return (
+    <div
+      role="alert"
+      className={`flex items-start gap-2.5 border-b px-5 py-3 text-xs ${
+        off
+          ? 'bg-[var(--failt)] text-[var(--ink)] border-[var(--fail)]/35'
+          : 'bg-[var(--flagt)] text-[var(--ink)] border-[var(--flagf)]/45'
+      }`}
+    >
+      <Icon className={`mt-px h-4 w-4 shrink-0 ${off ? 'text-[var(--fail)]' : 'text-[var(--flag)]'}`} aria-hidden />
+      <div className="min-w-0 space-y-1">
+        <p className={`font-semibold ${off ? 'text-[var(--fail)]' : 'text-[var(--flag)]'}`}>
+          {off ? 'Urumi’s sandbox is off' : 'Urumi’s sandbox can’t run on this computer'}
+        </p>
+        {off ? (
+          <p className="text-[var(--ink2)]">
+            <code className="font-mono-tabular">URUMI_SANDBOX=off</code> is set, so exams’ commands can read and change
+            any of your files and use the internet. Start Urumi without it to turn the sandbox back on.
+          </p>
+        ) : (
+          <p className="text-[var(--ink2)]">
+            {status.reason ? `${status.reason.replace(/\.$/, '')}. ` : ''}Exams that run commands on your computer
+            won’t start. Exams that run only in containers or machines still work.
+          </p>
+        )}
+        <DocsLink href={SANDBOX_NEEDS_URL} className={off ? 'text-[var(--fail)]' : 'text-[var(--flag)]'}>
+          What the sandbox needs
+        </DocsLink>
+      </div>
+    </div>
+  );
+}
+
+/** On the start panel, why an exam whose commands need the sandbox can't start on this computer. */
+export function SandboxUnavailableNotice({ reason }: { reason?: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-md border border-[var(--herofail)]/50 bg-[var(--herofailt)] px-3.5 py-2.5 text-xs text-[var(--herofail)]"
+    >
+      <ShieldX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <div className="space-y-1">
+        <p className="font-semibold">This exam can’t start on this computer.</p>
+        <p>
+          Its commands run in Urumi’s sandbox, which can’t run here
+          {reason ? `: ${reason.replace(/\.$/, '')}` : ''}. To run it without the sandbox, at your own risk, quit Urumi
+          and start it again with <code className="font-mono-tabular">URUMI_SANDBOX=off</code>.{' '}
+          <DocsLink href={SANDBOX_NEEDS_URL}>What the sandbox needs</DocsLink>
+        </p>
+      </div>
+    </div>
   );
 }
