@@ -1,7 +1,42 @@
 import * as monaco from 'monaco-editor';
 import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
-import { themeColour } from '../../theme/themeColour';
+import cssWorker from 'monaco-editor/language/css/css.worker.js?worker';
+import htmlWorker from 'monaco-editor/language/html/html.worker.js?worker';
 import jsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
+import tsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
+import { themeColour } from '../../theme/themeColour';
+
+/**
+ * Which worker answers each language's requests. Monaco asks with the language's
+ * label, and a language sent to the general worker logs errors there.
+ */
+export function workerFor(label: string): 'css' | 'html' | 'json' | 'ts' | 'editor' {
+  switch (label) {
+    case 'css':
+    case 'scss':
+    case 'less':
+      return 'css';
+    case 'html':
+    case 'handlebars':
+    case 'razor':
+      return 'html';
+    case 'json':
+      return 'json';
+    case 'typescript':
+    case 'javascript':
+      return 'ts';
+    default:
+      return 'editor';
+  }
+}
+
+const workers = {
+  css: cssWorker,
+  html: htmlWorker,
+  json: jsonWorker,
+  ts: tsWorker,
+  editor: editorWorker,
+};
 
 let initialized = false;
 
@@ -15,10 +50,7 @@ export function ensureMonacoConfigured(): void {
     }
   ).MonacoEnvironment = {
     getWorker(_moduleId: string, label: string) {
-      if (label === 'json') {
-        return new jsonWorker();
-      }
-      return new editorWorker();
+      return new workers[workerFor(label)]();
     },
   };
 }
