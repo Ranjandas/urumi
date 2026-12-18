@@ -71,7 +71,7 @@ type managedPTY struct {
 	cancel     context.CancelFunc
 	mu         sync.Mutex
 	scrollback *scrollbackBuffer
-	clients    map[chan []byte]struct{}
+	clients    map[*ptyClient]struct{}
 	closed     bool
 	done       chan struct{}
 }
@@ -85,7 +85,7 @@ func newManagedPTY(key, id, sessionID, targetID string, sess driver.PTYSession, 
 		pty:        sess,
 		cancel:     cancel,
 		scrollback: newScrollbackBuffer(defaultScrollbackBytes),
-		clients:    make(map[chan []byte]struct{}),
+		clients:    make(map[*ptyClient]struct{}),
 		done:       make(chan struct{}),
 	}
 	go m.readLoop()
@@ -96,9 +96,9 @@ func (m *managedPTY) readLoop() {
 	defer func() {
 		m.mu.Lock()
 		m.closed = true
-		for ch := range m.clients {
-			close(ch)
-			delete(m.clients, ch)
+		for c := range m.clients {
+			close(c.ch)
+			delete(m.clients, c)
 		}
 		m.mu.Unlock()
 		close(m.done)
@@ -113,10 +113,16 @@ func (m *managedPTY) readLoop() {
 
 			m.mu.Lock()
 			m.scrollback.append(chunk)
-			for ch := range m.clients {
+			for c := range m.clients {
 				select {
-				case ch <- chunk:
+				case c.ch <- chunk:
 				default:
+					// The page can't keep up. Skipping this piece would leave its screen
+					// wrong with no sign, so drop the page instead: it connects again and
+					// gets the recent output from the scrollback.
+					c.behind = true
+					close(c.ch)
+					delete(m.clients, c)
 				}
 			}
 			m.mu.Unlock()
@@ -127,7 +133,22 @@ func (m *managedPTY) readLoop() {
 	}
 }
 
-func (m *managedPTY) subscribe() (replay []byte, ch chan []byte, unsubscribe func(), isClosed bool) {
+// ptyClientQueue is how many pieces of output wait for one page before it is
+// counted as too slow and dropped.
+const ptyClientQueue = 256
+
+// ptyClient is one page watching a terminal.
+type ptyClient struct {
+	ch chan []byte
+	// behind is set, before ch is closed, when the page fell too far behind.
+	behind bool
+}
+
+// fellBehind says whether the client was dropped for being too slow. Call it
+// only after ch is closed.
+func (c *ptyClient) fellBehind() bool { return c.behind }
+
+func (m *managedPTY) subscribe() (replay []byte, client *ptyClient, unsubscribe func(), isClosed bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -136,13 +157,13 @@ func (m *managedPTY) subscribe() (replay []byte, ch chan []byte, unsubscribe fun
 		return replay, nil, func() {}, true
 	}
 
-	ch = make(chan []byte, 256)
-	m.clients[ch] = struct{}{}
-	return replay, ch, func() {
+	client = &ptyClient{ch: make(chan []byte, ptyClientQueue)}
+	m.clients[client] = struct{}{}
+	return replay, client, func() {
 		m.mu.Lock()
-		if _, ok := m.clients[ch]; ok {
-			delete(m.clients, ch)
-			close(ch)
+		if _, ok := m.clients[client]; ok {
+			delete(m.clients, client)
+			close(client.ch)
 		}
 		m.mu.Unlock()
 	}, false
@@ -495,7 +516,7 @@ func (s *Server) handlePTYWebSocket(w http.ResponseWriter, r *http.Request) {
 	// The browser splits pastes into much smaller messages.
 	conn.SetReadLimit(1 << 20)
 
-	replay, subCh, unsubscribe, closed := m.subscribe()
+	replay, client, unsubscribe, closed := m.subscribe()
 	defer unsubscribe()
 
 	wsCtx, cancel := context.WithCancel(r.Context())
@@ -522,9 +543,13 @@ func (s *Server) handlePTYWebSocket(w http.ResponseWriter, r *http.Request) {
 			select {
 			case <-wsCtx.Done():
 				return
-			case chunk, ok := <-subCh:
+			case chunk, ok := <-client.ch:
 				if !ok {
-					_ = conn.Close(websocket.StatusNormalClosure, "pty exited")
+					if client.fellBehind() {
+						_ = conn.Close(ptyCloseBehind, "fell behind")
+					} else {
+						_ = conn.Close(websocket.StatusNormalClosure, "pty exited")
+					}
 					return
 				}
 				writeCtx, wCancel := context.WithTimeout(wsCtx, 5*time.Second)
@@ -565,6 +590,10 @@ func (s *Server) handlePTYWebSocket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// ptyCloseBehind is the close code for a page that fell too far behind the
+// terminal's output. The page connects again straight away.
+const ptyCloseBehind websocket.StatusCode = 4000
 
 func parseUint16Query(raw string, fallback uint16) uint16 {
 	if raw == "" {

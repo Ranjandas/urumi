@@ -8,6 +8,7 @@ import {
 } from '../workbench/targetSelection';
 import { useTheme } from '../../theme/ThemeProvider';
 import { createTerminalEngine } from './createTerminalEngine';
+import { PTY_CLOSE_BEHIND, shouldCatchUp } from './catchUp';
 import { splitInput } from './splitInput';
 import type { TerminalEngine } from './TerminalEngine';
 
@@ -51,6 +52,7 @@ function TerminalInstance({
   const wsRef = useRef<WebSocket | null>(null);
   const [connState, setConnState] = useState<'connecting' | 'open' | 'closed'>('connecting');
   const [reconnectSeq, setReconnectSeq] = useState(0);
+  const catchUpsRef = useRef<number[]>([]);
   const { theme, palette } = useTheme();
   const look = `${palette}.${theme}`;
   const builtLookRef = useRef(look);
@@ -148,10 +150,15 @@ function TerminalInstance({
         }
       };
 
-      ws.onclose = () => {
-        if (!cancelled) {
-          setConnState('closed');
+      ws.onclose = (evt) => {
+        if (cancelled) return;
+        if (evt.code === PTY_CLOSE_BEHIND && shouldCatchUp(catchUpsRef.current, Date.now())) {
+          // The page fell behind the terminal's output. Connect again: the server sends the
+          // recent output, so the screen is whole again rather than missing pieces.
+          setReconnectSeq((s) => s + 1);
+          return;
         }
+        setConnState('closed');
       };
     };
 
