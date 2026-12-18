@@ -355,10 +355,25 @@ hooks:
       continueOnError: false
 ```
 
-- A host hook runs on the person's computer. It gets `URUMI_PHASE`, `URUMI_SESSION_ID`, `URUMI_PACK_DIR` and every output as `URUMI_OUTPUT_<NAME>`.
-- A host hook can write `KEY=VALUE` lines to the file named in `URUMI_ENV_FILE`. They become template values, `${{ .vars.KEY }}`.
-- A host hook can write JSON or `KEY=VALUE` lines to the file named in `URUMI_OUTPUT_FILE`. They become outputs. List them in `outputs`.
-- A target hook (`where: target`, with `target`) runs inside the lab, with the same environment variables.
+- A host hook runs on the person's computer, in [the sandbox](#the-sandbox). A target hook (`where: target`, with `target`) runs inside the lab, in a container or on a machine, as `sh -lc`.
+- Both get `URUMI_PHASE`, `URUMI_SESSION_ID`, `URUMI_PACK_DIR`, the profile's `vars`, and every output as `URUMI_OUTPUT_<NAME>`.
+- Both can write `KEY=VALUE` lines to the file named in `URUMI_ENV_FILE`. They become template values, `${{ .vars.KEY }}`, and later hooks see them.
+- Both can write JSON or `KEY=VALUE` lines to the file named in `URUMI_OUTPUT_FILE`. They become outputs. List them in `outputs`. A target hook's files are in the target's temporary folder (`$TMPDIR`, or `/tmp`); Urumi reads them back and removes them after the hook.
+
+Prefer target hooks for work inside a container. A host hook that runs `docker compose exec` needs the profile to [ask for Docker](#ask-for-more), which people are told is high risk; a target hook needs nothing from their computer:
+
+```yaml
+hooks:
+  post_start:
+    - name: "Seed the workspace"
+      where: target
+      target: workstation
+      run: |
+        mkdir -p "$WORKSPACE" && echo ready > "$WORKSPACE/README.txt"
+        echo "workdir=$WORKSPACE" >> "$URUMI_OUTPUT_FILE"
+```
+
+A target hook's `run` runs in the target, so a script must be there too: mount the pack's `hooks/` folder into the container, or write the commands inline as above.
 
 ## The Lab Brief
 

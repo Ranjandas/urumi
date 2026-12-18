@@ -54,7 +54,7 @@ Pick the lightest driver that accurately models the exam:
   - Only use tools in a `healthcheck` that the image contains. Distroless images have no shell, `wget`, or `curl`, so `CMD-SHELL` never succeeds: use the program's own health command, such as `test: ["CMD", "/usr/local/bin/gopherstack", "health"]` for `ghcr.io/blackbirdworks/gopherstack`. Check that `docker compose ps` reports the service as `healthy`.
   - Pin published host ports to loopback ephemeral ports (`"127.0.0.1::PORT"`) whenever a probe uses `http` or a target uses `http-proxy` (`webTab: true`).
   - Urumi automatically exports `compose_project`, plus `outputs.<service_underscore>_port` and `outputs.<service_underscore>_url` for targets defining `transport.type: http-proxy`.
-  - If `post_start` hooks run `where: target`, bind-mount `../hooks:/opt/hooks:ro` on the target service and set `run: "/opt/hooks/post-start.sh"`.
+  - Prefer `where: target` hooks for anything inside a container, including reporting outputs (target hooks can write `$URUMI_OUTPUT_FILE` and `$URUMI_ENV_FILE` too). Never use a host hook with `docker compose exec` just to reach a container: that needs `sandbox: {docker: true}`, which people see as high risk. Bind-mount `../hooks:/opt/hooks:ro` on the target service and set `run: "/opt/hooks/post-start.sh"`, or write short commands inline.
 - **Host-Local Shell / Scripted Labs (`exec`)**:
   - Provide executable scripts under `infra/`: `up.sh`, `status.sh`, `targets.sh`, and `down.sh`.
   - Keep session state isolated per session using `URUMI_SESSION_WORKSPACE` (`${{ .session.workspace }}`) and `URUMI_SESSION_HOME` (`${{ .session.home }}`), rather than shared `/tmp` paths.

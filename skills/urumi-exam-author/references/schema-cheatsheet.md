@@ -132,10 +132,11 @@ infrastructure:
 
 ## Hooks Contract (`$URUMI_ENV_FILE` / `$URUMI_OUTPUT_FILE`)
 
-Hooks receive `URUMI_SESSION_ID`, `URUMI_PACK_DIR`, `URUMI_SESSION_WORKSPACE`, `URUMI_SESSION_HOME`, `URUMI_ENV_FILE`, and `URUMI_OUTPUT_FILE` (respecting the profile's `env` allowlist/set and two-pass output availability; with the sandbox on, host hooks run in it with the profile's `sandbox` permissions; without it they run as the host user):
+Host and target hooks (`where: target`) both receive `URUMI_SESSION_ID`, `URUMI_PACK_DIR`, `URUMI_SESSION_WORKSPACE`, `URUMI_SESSION_HOME`, `URUMI_ENV_FILE`, and `URUMI_OUTPUT_FILE` (respecting the profile's `env` allowlist/set and two-pass output availability; with the sandbox on, host hooks run in it with the profile's `sandbox` permissions; without it they run as the host user):
 
 - Append `KEY=VALUE` lines to `$URUMI_ENV_FILE` to populate `${{ .vars.KEY }}` and export them to later hooks and `solve-all.sh`.
 - Append `key=value` lines to `$URUMI_OUTPUT_FILE` to populate `${{ .outputs.key }}` and `URUMI_OUTPUT_<KEY>`.
+- In a target hook both files are in the target's `$TMPDIR` (or `/tmp`); Urumi reads them back afterwards. Report container-side outputs from a target hook instead of a host hook running `docker compose exec`, which would need `sandbox: {docker: true}`.
 
 ## Question Types
 
