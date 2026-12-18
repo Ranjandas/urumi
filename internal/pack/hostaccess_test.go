@@ -43,6 +43,11 @@ func TestHostAccessForBundledPacks(t *testing.T) {
 			all = append(all, it.Details...)
 		}
 		text := strings.Join(all, "\n")
+		for _, it := range items {
+			if it.Area == AreaNetwork && strings.Contains(it.Text, "internet") && it.Level != LevelHigh {
+				t.Errorf("%s %s: an open network while commands can read any file must be high risk", c.dir, c.profile)
+			}
+		}
 		for _, w := range c.want {
 			if !strings.Contains(text, w) {
 				t.Errorf("%s %s: missing %q in:\n%s", c.dir, c.profile, w, text)

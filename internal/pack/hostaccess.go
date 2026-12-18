@@ -226,7 +226,8 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 	if runsCommands {
 		// Until commands run in a sandbox, they can do anything the person can. Say so.
 		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. Urumi doesn't limit this yet.")
-		add(AreaNetwork, LevelCaution, "Commands can connect to the internet and to other programs on your computer. Urumi doesn't limit this yet.")
+		// With files open to them, an open network is how anything they read could leave the computer.
+		add(AreaNetwork, LevelHigh, "Commands can connect to the internet and to other programs on your computer, so they could send out what they read. Urumi doesn't limit this yet.")
 		if prof.Env != nil && prof.Env.Inherit == "allowlist" {
 			add(AreaEnv, LevelInfo, "Commands see only these of your environment variables.", uniq(append([]string(nil), prof.Env.Allow...))...)
 		} else {
