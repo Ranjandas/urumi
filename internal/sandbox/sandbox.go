@@ -129,7 +129,11 @@ func Command(p Policy, argv, env []string) ([]string, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return wrapArgv(r, argv), sandboxEnv(r, env), nil
+	wrapped, err := wrapArgv(r, argv)
+	if err != nil {
+		return nil, nil, err
+	}
+	return wrapped, sandboxEnv(r, env), nil
 }
 
 // resolved is a policy with real, absolute paths, because the operating system checks real paths.

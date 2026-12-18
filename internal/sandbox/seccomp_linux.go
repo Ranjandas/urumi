@@ -1,0 +1,379 @@
+package sandbox
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net/netip"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
+)
+
+// The kernel's seccomp structures that x/sys/unix doesn't define.
+type seccompData struct {
+	Nr                 int32
+	Arch               uint32
+	InstructionPointer uint64
+	Args               [6]uint64
+}
+
+type seccompNotif struct {
+	ID    uint64
+	Pid   uint32
+	Flags uint32
+	Data  seccompData
+}
+
+type seccompNotifResp struct {
+	ID    uint64
+	Val   int64
+	Error int32
+	Flags uint32
+}
+
+const (
+	seccompSetModeFilter             = 1
+	seccompFilterFlagWaitKill        = 1 << 5 // SECCOMP_FILTER_FLAG_WAIT_KILLABLE_RECV, Linux 5.19
+	seccompRetKillProcess            = 0x80000000
+	seccompRetErrno                  = 0x00050000
+	seccompRetAllow                  = 0x7fff0000
+	x32SyscallBit                    = 0x40000000
+	sockTypeMask                     = 0xf
+	msgFastOpen                      = 0x20000000
+	offNr                            = 0
+	offArch                          = 4
+	offArgs                          = 16
+	dnsPort                   uint16 = 53
+)
+
+// bpfProg is a small assembler for classic BPF with named jump targets.
+type bpfProg struct {
+	insns  []unix.SockFilter
+	labels map[string]int
+	fixups []bpfFixup
+}
+
+type bpfFixup struct {
+	at     int
+	jt, jf string // conditional jump targets; "" means the next instruction
+	ja     string // unconditional jump target
+}
+
+func (p *bpfProg) label(name string) { p.labels[name] = len(p.insns) }
+
+func (p *bpfProg) load(off uint32) {
+	p.insns = append(p.insns, unix.SockFilter{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: off})
+}
+
+func (p *bpfProg) and(k uint32) {
+	p.insns = append(p.insns, unix.SockFilter{Code: unix.BPF_ALU | unix.BPF_AND | unix.BPF_K, K: k})
+}
+
+func (p *bpfProg) jump(op uint16, k uint32, jt, jf string) {
+	p.fixups = append(p.fixups, bpfFixup{at: len(p.insns), jt: jt, jf: jf})
+	p.insns = append(p.insns, unix.SockFilter{Code: unix.BPF_JMP | op | unix.BPF_K, K: k})
+}
+
+func (p *bpfProg) ret(k uint32) {
+	p.insns = append(p.insns, unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: k})
+}
+
+func (p *bpfProg) jeq(k uint32, jt string) { p.jump(unix.BPF_JEQ, k, jt, "") }
+
+func (p *bpfProg) assemble() ([]unix.SockFilter, error) {
+	for _, f := range p.fixups {
+		off := func(name string) (uint8, error) {
+			if name == "" {
+				return 0, nil
+			}
+			to, ok := p.labels[name]
+			d := to - (f.at + 1)
+			if !ok || d < 0 || d > 255 {
+				return 0, fmt.Errorf("bpf: can't jump to %q from %d", name, f.at)
+			}
+			return uint8(d), nil
+		}
+		var err error
+		if p.insns[f.at].Jt, err = off(f.jt); err != nil {
+			return nil, err
+		}
+		if p.insns[f.at].Jf, err = off(f.jf); err != nil {
+			return nil, err
+		}
+	}
+	return p.insns, nil
+}
+
+func argLow(i int) uint32 { return offArgs + uint32(i)*8 } // both supported architectures are little-endian
+
+// filterProgram builds the filter:
+//   - connect, bind and listen go to the broker;
+//   - socket allows only Unix stream and seqpacket sockets, TCP, and netlink, so there is no UDP, raw or
+//     packet socket to send from without connecting;
+//   - sends with MSG_FASTOPEN, which connect without calling connect, are refused;
+//   - io_uring, which makes calls the filter can't see, is refused, as are kernel keyrings and new user
+//     namespaces;
+//   - calls from another architecture, such as 32-bit calls on amd64, kill the process.
+func filterProgram() ([]unix.SockFilter, error) {
+	p := &bpfProg{labels: map[string]int{}}
+	p.load(offArch)
+	p.jump(unix.BPF_JEQ, auditArch, "", "kill")
+	p.load(offNr)
+	if hasX32 {
+		p.jump(unix.BPF_JGE, x32SyscallBit, "kill", "")
+	}
+	for _, nr := range []uint32{unix.SYS_CONNECT, unix.SYS_BIND, unix.SYS_LISTEN} {
+		p.jeq(nr, "notify")
+	}
+	p.jeq(unix.SYS_SOCKET, "socket")
+	p.jeq(unix.SYS_SENDTO, "flags3")
+	p.jeq(unix.SYS_SENDMMSG, "flags3")
+	p.jeq(unix.SYS_SENDMSG, "flags2")
+	p.jeq(unix.SYS_UNSHARE, "clone")
+	p.jeq(unix.SYS_CLONE, "clone")
+	for _, nr := range []uint32{unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER, unix.SYS_CLONE3} {
+		p.jeq(nr, "enosys")
+	}
+	for _, nr := range []uint32{unix.SYS_KEYCTL, unix.SYS_ADD_KEY, unix.SYS_REQUEST_KEY} {
+		p.jeq(nr, "eperm")
+	}
+	p.ret(seccompRetAllow)
+
+	p.label("socket")
+	p.load(argLow(0))
+	p.jeq(unix.AF_UNIX, "socket_unix")
+	p.jeq(unix.AF_INET, "socket_inet")
+	p.jeq(unix.AF_INET6, "socket_inet")
+	p.jeq(unix.AF_NETLINK, "allow")
+	p.ret(seccompRetErrno | uint32(unix.EAFNOSUPPORT))
+
+	p.label("socket_unix")
+	p.load(argLow(1))
+	p.and(sockTypeMask)
+	p.jeq(unix.SOCK_STREAM, "allow")
+	p.jeq(unix.SOCK_SEQPACKET, "allow")
+	p.ret(seccompRetErrno | uint32(unix.EACCES))
+
+	p.label("socket_inet")
+	p.load(argLow(1))
+	p.and(sockTypeMask)
+	p.jump(unix.BPF_JEQ, unix.SOCK_STREAM, "", "eacces")
+	p.load(argLow(2))
+	p.jeq(0, "allow")
+	p.jeq(unix.IPPROTO_TCP, "allow")
+	p.ret(seccompRetErrno | uint32(unix.EACCES))
+
+	p.label("flags3")
+	p.load(argLow(3))
+	p.jump(unix.BPF_JSET, msgFastOpen, "eacces", "allow")
+	p.label("flags2")
+	p.load(argLow(2))
+	p.jump(unix.BPF_JSET, msgFastOpen, "eacces", "allow")
+	p.label("clone")
+	p.load(argLow(0))
+	p.jump(unix.BPF_JSET, unix.CLONE_NEWUSER, "eperm", "allow")
+
+	p.label("notify")
+	p.ret(unix.SECCOMP_RET_USER_NOTIF)
+	p.label("allow")
+	p.ret(seccompRetAllow)
+	p.label("eacces")
+	p.ret(seccompRetErrno | uint32(unix.EACCES))
+	p.label("eperm")
+	p.ret(seccompRetErrno | uint32(unix.EPERM))
+	p.label("enosys")
+	p.ret(seccompRetErrno | uint32(unix.ENOSYS))
+	p.label("kill")
+	p.ret(seccompRetKillProcess)
+	return p.assemble()
+}
+
+// installFilter installs the filter on the calling thread and returns the listener for the broker.
+// no_new_privs must already be set.
+func installFilter() (int, error) {
+	insns, err := filterProgram()
+	if err != nil {
+		return -1, err
+	}
+	prog := unix.SockFprog{Len: uint16(len(insns)), Filter: &insns[0]}
+	fd, _, errno := unix.Syscall(unix.SYS_SECCOMP, seccompSetModeFilter,
+		unix.SECCOMP_FILTER_FLAG_NEW_LISTENER|seccompFilterFlagWaitKill, uintptr(unsafe.Pointer(&prog)))
+	if errno != 0 {
+		return -1, errno
+	}
+	return int(fd), nil
+}
+
+// serveNotifications answers the filter's calls until the listener closes, which happens when nothing
+// in the sandbox is left. A call that arrives after that fails with ENOSYS, so nothing connects
+// unchecked.
+func serveNotifications(listener int) {
+	for {
+		var n seccompNotif
+		if err := ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)); err != nil {
+			if errors.Is(err, unix.EINTR) || errors.Is(err, unix.ENOENT) {
+				continue
+			}
+			return
+		}
+		go func(n seccompNotif) {
+			resp := seccompNotifResp{ID: n.ID}
+			val, errno := answer(listener, n)
+			resp.Val = val
+			if errno != 0 {
+				resp.Error = -int32(errno)
+			}
+			_ = ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&resp))
+		}(n)
+	}
+}
+
+func ioctlPtr(fd int, req uint, arg unsafe.Pointer) error {
+	if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), uintptr(req), uintptr(arg)); errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// answer makes the call for the sandboxed process if it is allowed, on the process's own socket, with
+// the broker's checked copy of the address.
+func answer(listener int, n seccompNotif) (int64, unix.Errno) {
+	valid := func() bool {
+		id := n.ID
+		return ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_ID_VALID, unsafe.Pointer(&id)) == nil
+	}
+	pidfd, err := unix.PidfdOpen(int(n.Pid), 0)
+	if err != nil {
+		return 0, unix.EACCES
+	}
+	defer unix.Close(pidfd)
+	// The process could have ended, and its number been reused, before the pidfd was opened.
+	if !valid() {
+		return 0, unix.ENOENT
+	}
+	args := n.Data.Args
+	var addr []byte
+	if n.Data.Nr != unix.SYS_LISTEN {
+		size := args[2]
+		if size < 2 || size > 128 {
+			return 0, unix.EINVAL
+		}
+		addr = make([]byte, size)
+		local := []unix.Iovec{{Base: &addr[0]}}
+		local[0].SetLen(int(size))
+		remote := []unix.RemoteIovec{{Base: uintptr(args[1]), Len: int(size)}}
+		if got, err := unix.ProcessVMReadv(int(n.Pid), local, remote, 0); err != nil || got != int(size) {
+			return 0, unix.EFAULT
+		}
+	}
+	sock, err := unix.PidfdGetfd(pidfd, int(int32(args[0])), 0)
+	if err != nil {
+		if errors.Is(err, unix.EBADF) {
+			return 0, unix.EBADF
+		}
+		return 0, unix.EACCES
+	}
+	defer unix.Close(sock)
+	if !valid() {
+		return 0, unix.ENOENT
+	}
+	switch n.Data.Nr {
+	case unix.SYS_CONNECT:
+		if !connectAllowed(addr) {
+			return 0, unix.EACCES
+		}
+		return rawSockCall(unix.SYS_CONNECT, sock, addr)
+	case unix.SYS_BIND:
+		if !bindAllowed(addr) {
+			return 0, unix.EACCES
+		}
+		return rawSockCall(unix.SYS_BIND, sock, addr)
+	case unix.SYS_LISTEN:
+		if !listenAllowed(sock) {
+			return 0, unix.EACCES
+		}
+		if err := unix.Listen(sock, int(int32(args[1]))); err != nil {
+			return 0, errnoOf(err)
+		}
+		return 0, 0
+	}
+	return 0, unix.ENOSYS
+}
+
+func rawSockCall(nr uintptr, sock int, addr []byte) (int64, unix.Errno) {
+	_, _, errno := unix.Syscall(nr, uintptr(sock), uintptr(unsafe.Pointer(&addr[0])), uintptr(len(addr)))
+	return 0, errno
+}
+
+func errnoOf(err error) unix.Errno {
+	var e unix.Errno
+	if errors.As(err, &e) {
+		return e
+	}
+	return unix.EACCES
+}
+
+// sockAddr reads a socket address. ok is false for families other than IPv4, IPv6, netlink and
+// AF_UNSPEC. A netlink address only reaches the kernel.
+func sockAddr(b []byte) (family uint16, ip netip.Addr, port uint16, ok bool) {
+	family = binary.LittleEndian.Uint16(b[:2])
+	switch family {
+	case unix.AF_UNSPEC, unix.AF_NETLINK:
+		return family, netip.Addr{}, 0, true
+	case unix.AF_INET:
+		if len(b) < 8 {
+			return family, ip, 0, false
+		}
+		return family, netip.AddrFrom4([4]byte(b[4:8])), binary.BigEndian.Uint16(b[2:4]), true
+	case unix.AF_INET6:
+		if len(b) < 24 {
+			return family, ip, 0, false
+		}
+		return family, netip.AddrFrom16([16]byte(b[8:24])).Unmap(), binary.BigEndian.Uint16(b[2:4]), true
+	}
+	return family, ip, 0, false
+}
+
+// connectAllowed allows connections to this computer's loopback address, except DNS, which could carry
+// what a command read out through the computer's resolver. Connecting to 0.0.0.0 or :: also reaches this
+// computer. AF_UNSPEC drops a connection. Unix sockets are refused: Docker's, the SSH agent and the
+// desktop's all live there.
+func connectAllowed(b []byte) bool {
+	family, ip, port, ok := sockAddr(b)
+	if !ok {
+		return false
+	}
+	if family == unix.AF_UNSPEC || family == unix.AF_NETLINK {
+		return true
+	}
+	return (ip.IsLoopback() || ip.IsUnspecified()) && port != dnsPort
+}
+
+// bindAllowed allows binding to the loopback address only, so nothing outside this computer can
+// connect in and read what a command serves.
+func bindAllowed(b []byte) bool {
+	family, ip, _, ok := sockAddr(b)
+	if family == unix.AF_NETLINK {
+		return true
+	}
+	return ok && family != unix.AF_UNSPEC && ip.IsLoopback()
+}
+
+// listenAllowed allows listen on a socket bound to the loopback address. An unbound socket would be
+// bound to every address by listen, so it is refused.
+func listenAllowed(sock int) bool {
+	sa, err := unix.Getsockname(sock)
+	if err != nil {
+		return false
+	}
+	switch a := sa.(type) {
+	case *unix.SockaddrInet4:
+		return netip.AddrFrom4(a.Addr).IsLoopback()
+	case *unix.SockaddrInet6:
+		return netip.AddrFrom16(a.Addr).Unmap().IsLoopback()
+	case *unix.SockaddrUnix, *unix.SockaddrNetlink:
+		return true
+	}
+	return false
+}
