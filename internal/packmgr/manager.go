@@ -63,7 +63,7 @@ type AddOptions struct {
 	Replace bool `json:"replace,omitempty"`
 }
 
-// CatalogSummary describes a subscribed catalog.v1 index source.
+// CatalogSummary describes a subscribed catalog.
 type CatalogSummary struct {
 	URL         string    `json:"url"`
 	Name        string    `json:"name"`
@@ -74,7 +74,7 @@ type CatalogSummary struct {
 
 // CatalogPackEntry represents an indexed catalog pack enriched with install and compatibility status.
 type CatalogPackEntry struct {
-	schema.CatalogEntry
+	schema.CatalogPack
 	CatalogURL            string `json:"catalogUrl"`
 	CatalogName           string `json:"catalogName"`
 	Installed             bool   `json:"installed"`
@@ -384,9 +384,23 @@ func (m *Manager) SourceOf(ctx context.Context, packDir string) string {
 
 // source is where a pack comes from, after looking up a catalog ID.
 type source struct {
-	base    string // folder or Git address, without the ref
-	ref     string
+	base string // folder or Git address, without the ref
+	ref  string // what to fetch: a branch, tag or commit
+	// follow is the branch or tag that updates follow, when ref is a commit chosen from a catalog.
+	follow  string
 	subpath string
+}
+
+// recorded is the source kept with an installed pack, with the ref that updates follow.
+func (s source) recorded() string {
+	ref := s.follow
+	if ref == "" {
+		ref = s.ref
+	}
+	if ref == "" {
+		return s.base
+	}
+	return s.base + "#" + ref
 }
 
 func (s source) withRef() string {
@@ -404,6 +418,7 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 	ref := strings.TrimSpace(opts.Ref)
 	subpath := strings.TrimSpace(opts.Subpath)
 	commit := strings.TrimSpace(opts.Commit)
+	follow := ""
 
 	// Allow shorthand catalog pack ID when not a filesystem path or URL.
 	if _, err := os.Stat(rawSrc); err != nil && !IsGitSource(rawSrc) {
@@ -416,6 +431,8 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 				ref = entry.Ref
 				if commit == "" {
 					commit = entry.Commit
+					// Updates follow the catalog's tag or branch, not the commit it pins today.
+					follow = entry.Ref
 				}
 			}
 			if subpath == "" {
@@ -437,7 +454,7 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 	if !isDir(baseSrc) && !IsGitSource(baseSrc) {
 		return source{}, fmt.Errorf("pack source %q is neither an existing directory, Git URL, nor catalog pack ID", rawSrc)
 	}
-	return source{base: baseSrc, ref: ref, subpath: subpath}, nil
+	return source{base: baseSrc, ref: ref, follow: follow, subpath: subpath}, nil
 }
 
 // Add installs a pack from a local directory, Git repository URL (with optional #ref/Subpath), or
@@ -484,7 +501,7 @@ func (m *Manager) addFrom(ctx context.Context, src source, root, commit, implici
 			return nil, err
 		}
 		rec.SourceType = "git"
-		rec.SourceURL = src.withRef()
+		rec.SourceURL = src.recorded()
 		rec.Commit = commit
 	}
 
@@ -609,11 +626,18 @@ func (m *Manager) updateOne(ctx context.Context, rec *store.InstalledPackRecord,
 		return err
 	}
 	src, ref := splitSourceRef(rec.SourceURL)
-	// A catalog may have moved a pinned pack to another commit.
-	if entry, found := m.findCatalogEntry(ctx, rec.ID); found && entry.Commit != "" && sourceKey(entry.Source) == sourceKey(src) {
-		ref = entry.Commit
+	fetchRef := ref
+	// A catalog may have moved the pack to another tag or branch, and pins it to a commit.
+	if entry, found := m.findCatalogEntry(ctx, rec.ID); found && sourceKey(entry.Source) == sourceKey(src) {
+		if entry.Ref != "" {
+			ref = entry.Ref
+		}
+		fetchRef = ref
+		if entry.Commit != "" {
+			fetchRef = entry.Commit
+		}
 	}
-	parent, fetched, commit, err := m.fetch(ctx, src, ref)
+	parent, fetched, commit, err := m.fetch(ctx, src, fetchRef)
 	if err != nil {
 		return err
 	}
@@ -678,7 +702,7 @@ func (m *Manager) Remove(ctx context.Context, packID string) error {
 	return nil
 }
 
-// SubscribeCatalog fetches, validates (catalog.v1), and stores a static catalog index subscription.
+// SubscribeCatalog fetches, validates and stores a catalog subscription.
 func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*CatalogSummary, error) {
 	cleaned := strings.TrimSpace(rawURL)
 	if cleaned == "" {
@@ -691,7 +715,7 @@ func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*Catalog
 	now := time.Now().UTC()
 	if err := m.store.UpsertCatalogSource(ctx, &store.CatalogSourceRecord{
 		URL:       cleaned,
-		Name:      idx.Name,
+		Name:      idx.Metadata.Name,
 		IndexJSON: string(rawBytes),
 		SyncedAt:  now,
 	}); err != nil {
@@ -699,8 +723,8 @@ func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*Catalog
 	}
 	return &CatalogSummary{
 		URL:         cleaned,
-		Name:        idx.Name,
-		Description: idx.Description,
+		Name:        idx.Metadata.Name,
+		Description: idx.Metadata.Description,
 		PackCount:   len(idx.Packs),
 		SyncedAt:    now,
 	}, nil
@@ -739,14 +763,16 @@ func (m *Manager) ListCatalogs(ctx context.Context) ([]CatalogSummary, []Catalog
 	var entries []CatalogPackEntry
 
 	for _, src := range sources {
-		var idx schema.CatalogIndex
-		if err := json.Unmarshal([]byte(src.IndexJSON), &idx); err != nil {
+		var idx schema.Catalog
+		if err := json.Unmarshal([]byte(src.IndexJSON), &idx); err != nil || idx.Kind != schema.CatalogKind {
+			// Saved by an older version in an older format. The next sync replaces it.
+			summaries = append(summaries, CatalogSummary{URL: src.URL, Name: src.Name, SyncedAt: src.SyncedAt})
 			continue
 		}
 		summaries = append(summaries, CatalogSummary{
 			URL:         src.URL,
-			Name:        idx.Name,
-			Description: idx.Description,
+			Name:        idx.Metadata.Name,
+			Description: idx.Metadata.Description,
 			PackCount:   len(idx.Packs),
 			SyncedAt:    src.SyncedAt,
 		})
@@ -763,9 +789,9 @@ func (m *Manager) ListCatalogs(ctx context.Context) ([]CatalogSummary, []Catalog
 				reason = err.Error()
 			}
 			entries = append(entries, CatalogPackEntry{
-				CatalogEntry:          entry,
+				CatalogPack:           entry,
 				CatalogURL:            src.URL,
-				CatalogName:           idx.Name,
+				CatalogName:           idx.Metadata.Name,
 				Installed:             isInstalled,
 				Compatible:            compat,
 				IncompatibilityReason: reason,
@@ -793,7 +819,7 @@ func (m *Manager) findCatalogEntry(ctx context.Context, id string) (CatalogPackE
 	return CatalogPackEntry{}, false
 }
 
-func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*schema.CatalogIndex, []byte, error) {
+func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*schema.Catalog, []byte, error) {
 	var raw []byte
 	var err error
 
@@ -832,18 +858,31 @@ func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*
 		}
 	}
 
-	if err := validateCatalogJSON(raw); err != nil {
+	idx, err := ParseCatalog(raw)
+	if err != nil {
 		return nil, nil, err
 	}
+	return idx, raw, nil
+}
 
-	var idx schema.CatalogIndex
+// ParseCatalog validates a catalog file against the catalog schema and reads it.
+func ParseCatalog(raw []byte) (*schema.Catalog, error) {
+	var head struct {
+		APIVersion    string `json:"apiVersion"`
+		Kind          string `json:"kind"`
+		SchemaVersion string `json:"schemaVersion"`
+	}
+	if json.Unmarshal(raw, &head) == nil && head.Kind == "" && head.SchemaVersion != "" {
+		return nil, errors.New("this catalog is in the old catalog.v1 format. Its author can write the new one with urumi catalog build")
+	}
+	if err := validateCatalogJSON(raw); err != nil {
+		return nil, err
+	}
+	var idx schema.Catalog
 	if err := json.Unmarshal(raw, &idx); err != nil {
-		return nil, nil, fmt.Errorf("decode catalog JSON: %w", err)
+		return nil, fmt.Errorf("decode catalog JSON: %w", err)
 	}
-	if idx.SchemaVersion == "" {
-		idx.SchemaVersion = version.CatalogSchema
-	}
-	return &idx, raw, nil
+	return &idx, nil
 }
 
 func validateCatalogJSON(raw []byte) error {
@@ -851,20 +890,20 @@ func validateCatalogJSON(raw []byte) error {
 	if err != nil {
 		return fmt.Errorf("invalid catalog JSON: %w", err)
 	}
-	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.CatalogV1SchemaJSON))
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.CatalogV1beta1SchemaJSON))
 	if err != nil {
 		return fmt.Errorf("internal catalog schema error: %w", err)
 	}
 	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("catalog.v1.schema.json", schemaDoc); err != nil {
+	if err := compiler.AddResource("catalog.v1beta1.schema.json", schemaDoc); err != nil {
 		return err
 	}
-	compiled, err := compiler.Compile("catalog.v1.schema.json")
+	compiled, err := compiler.Compile("catalog.v1beta1.schema.json")
 	if err != nil {
 		return err
 	}
 	if err := compiled.Validate(instance); err != nil {
-		return fmt.Errorf("catalog.v1 validation failed: %w", err)
+		return fmt.Errorf("the catalog doesn't match the catalog schema: %w", err)
 	}
 	return nil
 }

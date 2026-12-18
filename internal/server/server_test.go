@@ -1128,11 +1128,11 @@ questions:
 		_ = os.WriteFile(filepath.Join(item.dir, "urumi.yaml"), []byte(yml), 0o644)
 	}
 
-	// Serve catalog.v1 index JSON over local HTTP.
-	catFile := filepath.Join(tmp, "catalog.v1.json")
+	catFile := filepath.Join(tmp, "catalog.json")
 	_ = os.WriteFile(catFile, []byte(`{
-  "schemaVersion": "catalog.v1",
-  "name": "Test Catalog",
+  "apiVersion": "urumi.dev/v1beta1",
+  "kind": "Catalog",
+  "metadata": { "name": "Test Catalog" },
   "packs": [
     { "id": "compat-pack", "title": "compat-pack", "version": "1.0.0", "minAppVersion": "0.4.0", "source": "`+compatPack+`" },
     { "id": "incompat-pack", "title": "incompat-pack", "version": "1.0.0", "minAppVersion": "99.0.0", "source": "`+incompatPack+`" }

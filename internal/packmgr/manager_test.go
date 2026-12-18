@@ -162,7 +162,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 		t.Fatalf("expected IncompatibleVersionError, got %v", err)
 	}
 
-	// 4. Static catalog.v1 server subscribe -> sync -> install by pack ID -> update -> remove.
+	// 4. Catalog server subscribe -> sync -> install by pack ID -> update -> remove.
 	writeSamplePack(t, filepath.Join(tmp, "cat-pack"), "cat-pack", "Catalog Pack", "1.2.0", "0.4.0")
 	catRepo := filepath.Join(tmp, "cat-repo")
 	writeSamplePack(t, catRepo, "cat-pack", "Catalog Pack", "1.2.0", "0.4.0")
@@ -174,16 +174,19 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"schemaVersion": "catalog.v1",
-			"name":          "Community Labs",
+			"apiVersion": "urumi.dev/v1beta1",
+			"kind":       "Catalog",
+			"metadata":   map[string]any{"name": "Community Labs"},
 			"packs": []map[string]any{
 				{
 					"id":            "cat-pack",
 					"title":         "Catalog Pack",
 					"version":       catVersion,
 					"minAppVersion": "0.4.0",
-					"track":         "Security",
-					"source":        "file://" + catRepo,
+					"contents": []map[string]any{
+						{"kind": "Scenario", "id": "cat-pack", "title": "Catalog Pack", "tags": []string{"security"}},
+					},
+					"source": "file://" + catRepo,
 				},
 				{
 					"id":            "future-pack",

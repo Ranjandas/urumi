@@ -52,52 +52,57 @@ Only share questions you have the right to share. Don't copy questions from a re
 
 ## List your packs in a catalog
 
-A catalog is a JSON file that lists packs and where to get them. People subscribe to it once, and then browse and install your packs from the **Catalog** tab in the app.
+A catalog is a JSON file that lists packs, what is in each one, and where to get them. People subscribe to it once, and then find scenarios and install packs from the **Catalog** tab in the app, before anything is downloaded.
+
+You don't write the catalog by hand. Commit your packs, then build it in the repository:
+
+```sh
+urumi catalog build
+```
+
+`urumi catalog build` validates every pack with all its scenarios, and writes `catalog.json` only if they all pass. The folder can be a pack, or hold packs in its subfolders. Each pack gets:
+
+- The Git address people install from: the repository's `origin`, or `--source`. A catalog can't point to a folder on your computer.
+- The tag on the commit, or the current branch, as `ref`, or `--ref`. Updates follow it, so moving to a new tag moves everyone who installed the pack.
+- The commit, so people get exactly the files you validated.
+- What is in it: each scenario's title, summary, difficulty, duration and tags.
+
+A scenario that is in no pack stops the build: add an `urumi.yaml` with `kind: Pack` to the folder that holds it.
 
 ```json title="catalog.json"
 {
-  "schemaVersion": "catalog.v1",
-  "name": "My packs",
-  "description": "Practice scenarios for my study group.",
-  "updatedAt": "2026-12-16",
+  "apiVersion": "urumi.dev/v1beta1",
+  "kind": "Catalog",
+  "metadata": { "name": "My packs", "updatedAt": "2026-12-19T00:00:00Z" },
   "packs": [
     {
-      "id": "smoke-local",
-      "title": "Urumi CI Smoke Trial",
-      "version": "1.0.0",
-      "minAppVersion": "1.0.0",
-      "track": "Urumi",
-      "difficulty": "foundational",
-      "summary": "A two minute check that Urumi works on your computer.",
-      "source": "https://github.com/Ranjandas/urumi.git",
-      "ref": "main",
-      "subpath": "packs/smoke-local"
+      "id": "linux",
+      "title": "Linux labs",
+      "version": "0.1.0",
+      "source": "https://github.com/you/my-packs.git",
+      "ref": "v0.1.0",
+      "commit": "3f2a…",
+      "subpath": "linux",
+      "contents": [
+        { "kind": "Scenario", "id": "disk-full", "title": "A full disk", "duration": "20m", "tags": ["linux"] }
+      ]
     }
   ]
 }
 ```
 
-| Field | What it holds |
-| --- | --- |
-| `name` | The catalog's name. Required. |
-| `packs` | The packs. Each needs `id`, `title`, `version` and `source`. |
-| `id` | The pack's `metadata.id`. People install it with `urumi pack add <id>`. |
-| `source` | The Git repository. Add `ref` for a branch or tag, and `subpath` for the folder. A catalog on the internet can only point to `https://` and SSH addresses. |
-| `commit` | Optional full commit ID. People get exactly this commit, even if the branch or tag moves. |
-| Other fields | `minAppVersion`, `track`, `difficulty`, `summary`, `tags`, `authors` and `license` are shown in the app. |
-
-Publish the file anywhere people can download it, such as GitHub Pages or a raw file link from your repository. Then tell people to run:
+Publish the file anywhere people can download it, such as GitHub Pages. A workflow that runs `urumi catalog build` on each tag keeps it up to date. Then tell people to run:
 
 ```sh
 urumi catalog add https://you.github.io/my-packs/catalog.json
 ```
 
-You can try a catalog before you publish it, from a file on your computer:
+You can try a catalog before you publish it, from a file on your computer. `--allow-local` lets it point to your local repository:
 
 ```sh
-urumi catalog add ./catalog.json
-urumi catalog list
-urumi pack add smoke-local
+urumi catalog build --source "file://$PWD" --allow-local -o /tmp/catalog.json
+urumi catalog add /tmp/catalog.json
+urumi pack add linux
 ```
 
-When you change the file, people get the new list with `urumi catalog sync` or **Sync catalog** in the app.
+When you publish a new catalog, people get it with `urumi catalog sync` or **Sync catalog** in the app. A catalog in the old `catalog.v1` format is refused, with a note to build a new one.

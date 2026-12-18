@@ -87,7 +87,7 @@ type InstalledPackRecord struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
-// CatalogSourceRecord persists a subscribed catalog.v1 index source and its cached index JSON.
+// CatalogSourceRecord persists a subscribed catalog and its cached JSON.
 type CatalogSourceRecord struct {
 	URL       string    `json:"url"`
 	Name      string    `json:"name"`

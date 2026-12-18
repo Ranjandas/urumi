@@ -19,7 +19,7 @@ var (
 const (
 	ScenarioSchema       = "urumi.dev/v1beta1"
 	DriverPluginProtocol = "driver.v0"
-	CatalogSchema        = "catalog.v1"
+	CatalogSchema        = "urumi.dev/v1beta1"
 	ReportSchema         = "report.v1"
 )
 

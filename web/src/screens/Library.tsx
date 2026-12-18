@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Download,
   ExternalLink,
   GitBranch,
   History,
@@ -31,6 +30,8 @@ import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../components/KeptLabs';
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
 import { PackProblems } from '../components/PackProblems';
+import { CatalogPacks } from '../components/CatalogPacks';
+import { topTags } from './topTags';
 import { ModeSwitch, defaultMode } from '../components/ModeSwitch';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -508,7 +509,7 @@ export function Library({
             <form onSubmit={handleSubscribeCatalog} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--ink2)]">
-                  Subscribe to <code className="font-mono-tabular">catalog.v1</code> URL
+                  Subscribe to a catalog
                 </span>
                 <Button
                   type="button"
@@ -576,50 +577,14 @@ export function Library({
               </div>
               {catalogEntries.length === 0 ? (
                 <p className="text-xs text-[var(--ink2)]">
-                  Add a <code className="font-mono-tabular">catalog.v1</code> URL above or install directly from Git below.
+                  Add a catalog's address above, or add a pack from Git below.
                 </p>
               ) : (
-                <div className="space-y-2">
-                  {catalogEntries.map((entry) => (
-                    <div
-                      key={`${entry.catalogUrl}:${entry.id}`}
-                      className="rounded-md border border-[var(--line)] bg-[var(--surface)] p-3 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-display text-sm font-semibold text-[var(--ink)] truncate">
-                            {entry.title}
-                          </div>
-                          <div className="text-[11px] font-mono-tabular text-[var(--ink3)]">
-                            {entry.id} · v{entry.version}
-                            {entry.track ? ` · ${entry.track}` : ''}
-                          </div>
-                        </div>
-                        {entry.installed ? (
-                          <Badge tone="pass">Installed</Badge>
-                        ) : !entry.compatible ? (
-                          <Badge tone="fail">Unavailable</Badge>
-                        ) : (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={installingCatalogId === entry.id}
-                            onClick={() => void handleInstallCatalogPack(entry)}
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {installingCatalogId === entry.id ? 'Installing...' : 'Install'}
-                          </Button>
-                        )}
-                      </div>
-                      {entry.summary && (
-                        <p className="text-xs text-[var(--ink2)] line-clamp-2">{entry.summary}</p>
-                      )}
-                      {!entry.compatible && entry.incompatibilityReason && (
-                        <p className="text-[11px] text-[var(--fail)]">{entry.incompatibilityReason}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <CatalogPacks
+                  entries={catalogEntries}
+                  installingId={installingCatalogId}
+                  onInstall={(entry) => void handleInstallCatalogPack(entry)}
+                />
               )}
             </div>
           </div>
@@ -1329,19 +1294,4 @@ export function Library({
       )}
     </div>
   );
-}
-
-const MAX_TAG_FILTERS = 8;
-
-/** topTags returns All and the most used tags, most used first, then by name. */
-export function topTags(packs: Pick<PackSummary, 'tags'>[]): string[] {
-  const counts = new Map<string, number>();
-  for (const p of packs) {
-    for (const tag of new Set(p.tags ?? [])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  }
-  const ranked = [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, MAX_TAG_FILTERS)
-    .map(([tag]) => tag);
-  return ['All', ...ranked];
 }

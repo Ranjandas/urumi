@@ -1,29 +1,52 @@
 package schema
 
-// CatalogIndex represents a catalog.v1 static pack index hosted at a URL or file.
-type CatalogIndex struct {
-	SchemaVersion string         `json:"schemaVersion" yaml:"schemaVersion"`
-	Name          string         `json:"name" yaml:"name"`
-	Description   string         `json:"description,omitempty" yaml:"description,omitempty"`
-	UpdatedAt     string         `json:"updatedAt,omitempty" yaml:"updatedAt,omitempty"`
-	Packs         []CatalogEntry `json:"packs" yaml:"packs"`
+// CatalogKind is the kind of a catalog file.
+const CatalogKind = "Catalog"
+
+// Catalog is a list of packs that someone publishes at a web address (urumi.dev/v1beta1, kind: Catalog). It is
+// written by urumi catalog build, not by hand.
+type Catalog struct {
+	APIVersion string          `json:"apiVersion"`
+	Kind       string          `json:"kind"`
+	Metadata   CatalogMetadata `json:"metadata"`
+	Packs      []CatalogPack   `json:"packs"`
 }
 
-// CatalogEntry describes a single installable pack listed in a catalog index.
-type CatalogEntry struct {
-	ID            string   `json:"id" yaml:"id"`
-	Title         string   `json:"title" yaml:"title"`
-	Version       string   `json:"version" yaml:"version"`
-	MinAppVersion string   `json:"minAppVersion,omitempty" yaml:"minAppVersion,omitempty"`
-	Track         string   `json:"track,omitempty" yaml:"track,omitempty"`
-	Difficulty    string   `json:"difficulty,omitempty" yaml:"difficulty,omitempty"`
-	Summary       string   `json:"summary,omitempty" yaml:"summary,omitempty"`
-	Tags          []string `json:"tags,omitempty" yaml:"tags,omitempty"`
-	Authors       []Author `json:"authors,omitempty" yaml:"authors,omitempty"`
-	License       string   `json:"license,omitempty" yaml:"license,omitempty"`
-	Source        string   `json:"source" yaml:"source"`
-	Ref           string   `json:"ref,omitempty" yaml:"ref,omitempty"`
-	Subpath       string   `json:"subpath,omitempty" yaml:"subpath,omitempty"`
+// CatalogMetadata names a catalog.
+type CatalogMetadata struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	UpdatedAt   string `json:"updatedAt,omitempty"`
+}
+
+// CatalogPack is a pack in a catalog: where to get it, and what is in it.
+type CatalogPack struct {
+	ID            string   `json:"id"`
+	Title         string   `json:"title"`
+	Version       string   `json:"version"`
+	MinAppVersion string   `json:"minAppVersion,omitempty"`
+	Authors       []Author `json:"authors,omitempty"`
+	License       string   `json:"license,omitempty"`
+	Summary       string   `json:"summary,omitempty"`
+	Homepage      string   `json:"homepage,omitempty"`
+	Source        string   `json:"source"`
+	// Ref is the branch or tag that updates follow.
+	Ref string `json:"ref,omitempty"`
 	// Commit pins the pack to one Git commit.
-	Commit string `json:"commit,omitempty" yaml:"commit,omitempty"`
+	Commit   string        `json:"commit,omitempty"`
+	Subpath  string        `json:"subpath,omitempty"`
+	Contents []CatalogItem `json:"contents,omitempty"`
+}
+
+// CatalogItem is a scenario or a collection in a catalog's pack, so the Catalog tab can show and filter them before
+// anything is installed.
+type CatalogItem struct {
+	Kind          string   `json:"kind"`
+	ID            string   `json:"id"`
+	Title         string   `json:"title"`
+	Summary       string   `json:"summary,omitempty"`
+	Difficulty    string   `json:"difficulty,omitempty"`
+	Duration      string   `json:"duration,omitempty"`
+	Tags          []string `json:"tags,omitempty"`
+	ScenarioCount int      `json:"scenarioCount,omitempty"`
 }

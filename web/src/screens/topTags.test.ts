@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { topTags } from './Library';
+import { topTags } from './topTags';
 
 describe('topTags', () => {
   it('starts with All and lists the most used tags first, then by name', () => {

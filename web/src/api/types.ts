@@ -393,15 +393,26 @@ export interface CatalogSummary {
   syncedAt: string;
 }
 
+/** A scenario or collection in a catalog's pack. */
+export interface CatalogItem {
+  kind: 'Scenario' | 'Collection';
+  id: string;
+  title: string;
+  summary?: string;
+  difficulty?: string;
+  duration?: string;
+  tags?: string[];
+  scenarioCount?: number;
+}
+
 export interface CatalogPackEntry {
   id: string;
   title: string;
   version: string;
   minAppVersion?: string;
-  track?: string;
-  difficulty?: string;
   summary?: string;
-  tags?: string[];
+  homepage?: string;
+  contents?: CatalogItem[];
   source: string;
   ref?: string;
   subpath?: string;
