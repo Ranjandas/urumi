@@ -335,7 +335,7 @@ func TestSessionLifecycleAnswersAndSSE(t *testing.T) {
 		return resp.StatusCode, buf.Bytes()
 	}
 
-	// Create session with exec profile in exam mode.
+	// Create session with exec profile in strict mode.
 	status, raw := doAuthJSON(http.MethodPost, baseURL+"/api/sessions", map[string]any{
 		"packId":  "smoke-local",
 		"profile": "exec",
@@ -628,7 +628,7 @@ func TestSubmitSessionPersistsScrubbedReport(t *testing.T) {
 	secretVal := "vault-root-top-secret-42"
 	t.Setenv("URUMI_SUBMIT_TEST_SECRET", secretVal)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: scrub-pack
@@ -697,7 +697,7 @@ questions:
             stdout:
               eq: "token=vault-root-top-secret-42"
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -781,7 +781,7 @@ func TestPracticeLiveCheckEndpoint(t *testing.T) {
 	secretVal := "practice-live-secret-9876"
 	t.Setenv("URUMI_PRACTICE_CHECK_SECRET", secretVal)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: practice-check-pack
@@ -851,7 +851,7 @@ questions:
             stdout:
               eq: "solved-ok"
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -877,25 +877,25 @@ questions:
 		return res.StatusCode, buf.Bytes()
 	}
 
-	// 1. Exam mode forbids live checks (403).
+	// 1. Strict mode forbids live checks (403).
 	status, raw := post("/api/sessions", map[string]any{
 		"packId":  "practice-check-pack",
 		"profile": "exec",
 		"mode":    "strict",
 	})
 	if status != http.StatusCreated {
-		t.Fatalf("create exam session: %d %s", status, string(raw))
+		t.Fatalf("create scenario session: %d %s", status, string(raw))
 	}
-	var examSess struct {
+	var strictSess struct {
 		Session store.SessionRecord `json:"session"`
 	}
-	_ = json.Unmarshal(raw, &examSess)
+	_ = json.Unmarshal(raw, &strictSess)
 
-	status, _ = post("/api/sessions/"+examSess.Session.ID+"/questions/q01/check", nil)
+	status, _ = post("/api/sessions/"+strictSess.Session.ID+"/questions/q01/check", nil)
 	if status != http.StatusForbidden {
-		t.Fatalf("expected 403 in exam mode, got %d", status)
+		t.Fatalf("expected 403 in strict mode, got %d", status)
 	}
-	_, _ = post("/api/sessions/"+examSess.Session.ID+"/cancel", nil)
+	_, _ = post("/api/sessions/"+strictSess.Session.ID+"/cancel", nil)
 
 	// 2. Practice mode fails before solve and scrubs secrets, then passes after solve.
 	status, raw = post("/api/sessions", map[string]any{
@@ -1391,27 +1391,27 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(packDir, "hooks", "post-stop.sh"), []byte("#!/usr/bin/env sh\nprintf 'post:%s\\n' \"$URUMI_SESSION_ID\" >> \""+hookMarker+"\"\n"), 0o755); err != nil {
 		t.Fatalf("write post-stop hook: %v", err)
 	}
-	examPath := filepath.Join(packDir, "urumi.yaml")
-	rawExam, err := os.ReadFile(examPath)
+	scenarioPath := filepath.Join(packDir, "urumi.yaml")
+	rawScenario, err := os.ReadFile(scenarioPath)
 	if err != nil {
 		t.Fatalf("read urumi.yaml: %v", err)
 	}
-	patchedExam := strings.Replace(
-		string(rawExam),
+	patchedScenario := strings.Replace(
+		string(rawScenario),
 		"        post_start:\n          - name: \"Seed smoke workspace and secret\"\n            run: \"./hooks/post-start.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		"        post_start:\n          - name: \"Seed smoke workspace and secret\"\n            run: \"./hooks/post-start.sh\"\n            where: host\n            timeout: \"15s\"\n        pre_stop:\n          - name: \"Pre stop marker\"\n            run: \"./hooks/pre-stop.sh\"\n            where: host\n            timeout: \"15s\"\n        post_stop:\n          - name: \"Post stop marker\"\n            run: \"./hooks/post-stop.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		1,
 	)
-	patchedExam = strings.Replace(
-		patchedExam,
+	patchedScenario = strings.Replace(
+		patchedScenario,
 		"            timeout: \"30s\"\n",
 		"            timeout: \"30s\"\n        pre_stop:\n          - name: \"Pre stop marker\"\n            run: \"./hooks/pre-stop.sh\"\n            where: host\n            timeout: \"15s\"\n        post_stop:\n          - name: \"Post stop marker\"\n            run: \"./hooks/post-stop.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		1,
 	)
-	if n := strings.Count(patchedExam, "Pre stop marker"); n != 2 {
+	if n := strings.Count(patchedScenario, "Pre stop marker"); n != 2 {
 		t.Fatalf("patched %d of smoke-local's 2 profiles; update this test's patches to match urumi.yaml", n)
 	}
-	if err := os.WriteFile(examPath, []byte(patchedExam), 0o644); err != nil {
+	if err := os.WriteFile(scenarioPath, []byte(patchedScenario), 0o644); err != nil {
 		t.Fatalf("patch urumi.yaml: %v", err)
 	}
 

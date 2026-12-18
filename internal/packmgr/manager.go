@@ -29,7 +29,7 @@ import (
 
 var nonSlugChars = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
-// IncompatibleVersionError indicates an exam pack requires a newer Urumi binary.
+// IncompatibleVersionError indicates a pack requires a newer Urumi binary.
 type IncompatibleVersionError struct {
 	Required string
 	Current  string
@@ -52,7 +52,7 @@ func (e *ValidationError) Error() string {
 		len(e.Issues), e.Issues[0].Path, e.Issues[0].Message)
 }
 
-// AddOptions specifies how to install an exam pack from local path, Git URL, or Catalog ID.
+// AddOptions specifies how to install a pack from local path, Git URL, or Catalog ID.
 type AddOptions struct {
 	Source  string `json:"source"`
 	Ref     string `json:"ref,omitempty"`
@@ -82,7 +82,7 @@ type CatalogPackEntry struct {
 	IncompatibilityReason string `json:"incompatibilityReason,omitempty"`
 }
 
-// Manager handles multi-source exam pack installation, updates, removals, catalog subscriptions, and minAppVersion checks.
+// Manager handles multi-source pack installation, updates, removals, catalog subscriptions, and minAppVersion checks.
 type Manager struct {
 	store          *store.Store
 	packsDir       string
@@ -333,8 +333,8 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 	return source{base: baseSrc, ref: ref, subpath: subpath}, nil
 }
 
-// Add installs an exam pack from a local directory, Git repository URL (with optional #ref/Subpath), or
-// subscribed catalog ID. If the folder has no exam of its own but its subfolders do, it installs nothing
+// Add installs a pack from a local directory, Git repository URL (with optional #ref/Subpath), or
+// subscribed catalog ID. If the folder has no scenario of its own but its subfolders do, it installs nothing
 // and returns a SeveralPacksError that lists them.
 func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, *schema.Scenario, error) {
 	src, err := m.resolveSource(ctx, opts)

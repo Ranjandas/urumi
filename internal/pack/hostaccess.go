@@ -14,7 +14,7 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// Areas group what an exam does on the computer by the boundary it crosses.
+// Areas group what a scenario does on the computer by the boundary it crosses.
 const (
 	AreaPrograms = "programs" // commands that run as the person
 	AreaFiles    = "files"    // files and folders it reads or changes
@@ -39,7 +39,7 @@ const (
 	LevelInfo    = "info"    // a limit, or something harmless worth knowing
 )
 
-// HostItem is one thing an exam does on the person's computer, written for them to read before
+// HostItem is one thing a scenario does on the person's computer, written for them to read before
 // they agree to run it.
 type HostItem struct {
 	// Area is the boundary it crosses: programs, files, env, network or system.
@@ -50,7 +50,7 @@ type HostItem struct {
 	Text string `json:"text"`
 	// Details lists the commands, files or settings, if any.
 	Details []string `json:"details,omitempty"`
-	// ask is what a high-risk item asks for, in a few words, for the sentence that sums the exam up.
+	// ask is what a high-risk item asks for, in a few words, for the sentence that sums the scenario up.
 	ask string
 }
 

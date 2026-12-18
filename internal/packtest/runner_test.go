@@ -77,7 +77,7 @@ func TestRunFailsOnBaselinePass(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "infra", "down.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "solutions", "solve-all.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: broken-baseline
@@ -133,7 +133,7 @@ questions:
           assert:
             exit_code: 0
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -232,7 +232,7 @@ printf 'ok\n' > "${WORKSPACE}/answer.txt"
 `
 	_ = os.WriteFile(filepath.Join(packDir, "solutions", "solve-all.sh"), []byte(solveScript), 0o755)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: isolated-local
@@ -313,7 +313,7 @@ questions:
           assert:
             exit_code: { eq: 0 }
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -373,7 +373,7 @@ func TestRunSharedVarsAcrossProfiles(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "infra", "down.sh"), []byte("#!/bin/sh\nrm -f \""+altWorkspace+"/result.txt\"\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "solutions", "solve-all.sh"), []byte("#!/bin/sh\nset -eu\nmkdir -p \"${WORKSPACE}\"\nprintf 'done\\n' > \"${WORKSPACE}/result.txt\"\n"), 0o755)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: multi-profile-vars
@@ -453,7 +453,7 @@ questions:
             content:
               contains: "done"
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -498,7 +498,7 @@ set -eu
 printf 'solved=%s\n' "${API_ENDPOINT}" > "${URUMI_SESSION_WORKSPACE}/solved.txt"
 `), 0o755)
 
-	examYAML := fmt.Sprintf(`apiVersion: urumi.dev/v1beta1
+	scenarioYAML := fmt.Sprintf(`apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: supervised-packtest
@@ -598,7 +598,7 @@ questions:
             content:
               contains: "solved=http://127.0.0.1:${{ .outputs.api_http_port }}"
 `, helperBin, pidFile, childPIDFile)
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -710,7 +710,7 @@ func TestRunProvisionFailureTearsDown(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(packDir, "infra", "down.sh"), []byte("#!/bin/sh\nprintf 'down\\n' >> "+downMarker+"\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(packDir, "solutions", "solve-all.sh"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: prov-fail-teardown
@@ -766,7 +766,7 @@ questions:
           assert:
             exit_code: 0
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -844,7 +844,7 @@ echo "done" > "$URUMI_SESSION_WORKSPACE/solved.txt"
 		t.Fatal(err)
 	}
 
-	examYAML := `apiVersion: urumi.dev/v1beta1
+	scenarioYAML := `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: partial-baseline-pack
@@ -901,7 +901,7 @@ questions:
           assert:
             exists: true
 `
-	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(examYAML), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(scenarioYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -920,7 +920,7 @@ questions:
 		},
 	})
 	if err != nil || !rep.Passed {
-		t.Fatalf("expected Run to pass when baseline does not pass question/exam, err=%v rep=%+v", err, rep)
+		t.Fatalf("expected Run to pass when baseline does not pass question/scenario, err=%v rep=%+v", err, rep)
 	}
 	if len(rep.BaselinePassingChecks) != 1 || rep.BaselinePassingChecks[0].CheckID != "already-passes" || rep.BaselinePassingChecks[0].QuestionID != "q01" {
 		t.Fatalf("unexpected BaselinePassingChecks: %+v", rep.BaselinePassingChecks)

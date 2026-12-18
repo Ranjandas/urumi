@@ -14,8 +14,8 @@ import (
 	"github.com/Ranjandas/urumi/pkg/version"
 )
 
-// ExamOptions configures GradeExam execution.
-type ExamOptions struct {
+// Options configures Grade execution.
+type Options struct {
 	SessionID string
 	PackDir   string
 	PackHash  string
@@ -30,18 +30,18 @@ type ExamOptions struct {
 	Scrubber  *Scrubber
 }
 
-// GradeExam evaluates all questions in an exam pack and rolls up domain and total scores.
-func GradeExam(ctx context.Context, opts ExamOptions) *ExamReport {
+// Grade evaluates all questions in a pack and rolls up domain and total scores.
+func Grade(ctx context.Context, opts Options) *Report {
 	p := opts.Pack
 	scrubber := opts.Scrubber
 	if scrubber == nil {
 		scrubber = NewScrubber()
 	}
 
-	var examEnv map[string]string
-	var examEnvErr error
+	var scenarioEnv map[string]string
+	var scenarioEnvErr error
 	if p != nil && p.Grading != nil && len(p.Grading.EnvFrom) > 0 {
-		examEnv, examEnvErr = ResolveEnvFromWithOptions(ctx, p.Grading.EnvFrom, opts.Runtime, nil, opts.BaseEnv, opts.CleanEnv, opts.Driver, opts.Targets, scrubber)
+		scenarioEnv, scenarioEnvErr = ResolveEnvFromWithOptions(ctx, p.Grading.EnvFrom, opts.Runtime, nil, opts.BaseEnv, opts.CleanEnv, opts.Driver, opts.Targets, scrubber)
 	}
 
 	durationSec := 0
@@ -51,9 +51,9 @@ func GradeExam(ctx context.Context, opts ExamOptions) *ExamReport {
 		}
 	}
 
-	var totalExamWeight float64
+	var totalWeight float64
 	for _, q := range p.Questions {
-		totalExamWeight += q.Weight
+		totalWeight += q.Weight
 	}
 
 	var totalScore, totalMax float64
@@ -73,8 +73,8 @@ func GradeExam(ctx context.Context, opts ExamOptions) *ExamReport {
 			ans = opts.Answers[q.ID]
 		}
 		suggestedSec := 0
-		if durationSec > 0 && totalExamWeight > 0 {
-			suggestedSec = int(math.Round(float64(durationSec) * (q.Weight / totalExamWeight)))
+		if durationSec > 0 && totalWeight > 0 {
+			suggestedSec = int(math.Round(float64(durationSec) * (q.Weight / totalWeight)))
 		}
 
 		qRes := GradeQuestion(ctx, QuestionOptions{
@@ -83,8 +83,8 @@ func GradeExam(ctx context.Context, opts ExamOptions) *ExamReport {
 			Answer:           ans,
 			SuggestedTimeSec: suggestedSec,
 			Runtime:          opts.Runtime,
-			ExtraEnv:         examEnv,
-			PreEnvError:      examEnvErr,
+			ExtraEnv:         scenarioEnv,
+			PreEnvError:      scenarioEnvErr,
 			Driver:           opts.Driver,
 			Targets:          opts.Targets,
 			BaseEnv:          opts.BaseEnv,
@@ -134,7 +134,7 @@ func GradeExam(ctx context.Context, opts ExamOptions) *ExamReport {
 	}
 
 	incomplete := errorCount > 0
-	report := &ExamReport{
+	report := &Report{
 		SchemaVersion: version.ReportSchema,
 		SessionID:     opts.SessionID,
 		PackID:        p.Metadata.ID,

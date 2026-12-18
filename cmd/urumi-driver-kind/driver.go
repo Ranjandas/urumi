@@ -27,7 +27,7 @@ type kindSessionState struct {
 	Targets     []pkgdriver.TargetEndpoint
 }
 
-// KindDriver implements pkgdriver.Driver for local Kubernetes-in-Docker (kind) exam clusters.
+// KindDriver implements pkgdriver.Driver for local Kubernetes-in-Docker (kind) scenario clusters.
 type KindDriver struct {
 	mu       sync.RWMutex
 	sessions map[string]kindSessionState

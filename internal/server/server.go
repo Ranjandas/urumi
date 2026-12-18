@@ -244,7 +244,7 @@ type liveSession struct {
 	supervisor  *supervisor.Manager
 	timer       *engine.SessionTimer
 	topology    sessionTopology
-	rendered    *engine.RenderedExam
+	rendered    *engine.RenderedScenario
 	provCancel  context.CancelFunc
 	provDone    chan struct{}
 	keptAlive   bool
@@ -616,7 +616,7 @@ type profileBrief struct {
 	Driver      string   `json:"driver"`
 	TargetIDs   []string `json:"targetIds"`
 	CostWarning string   `json:"costWarning,omitempty"`
-	// Review is what the exam does on this computer with this profile, and how contained it is.
+	// Review is what the scenario does on this computer with this profile, and how contained it is.
 	Review pack.HostReview `json:"review"`
 }
 
@@ -895,7 +895,7 @@ func (s *Server) handleInstallPack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, summarizePack(p, rec.LocalPath, rec.SourceType))
 }
 
-// handleInstallSeveralPacks installs the exams that the user picked from a several_packs answer.
+// handleInstallSeveralPacks installs the scenarios that the user picked from a several_packs answer.
 func (s *Server) handleInstallSeveralPacks(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Source   string   `json:"source"`
@@ -1110,7 +1110,7 @@ func (s *Server) isInterrupted(rec *store.SessionRecord) bool {
 	return s.sessions[rec.ID] == nil
 }
 
-func (s *Server) loadPersistedReport(ctx context.Context, sessionID string) (*grader.ExamReport, int, error) {
+func (s *Server) loadPersistedReport(ctx context.Context, sessionID string) (*grader.Report, int, error) {
 	rec, err := s.store.GetReport(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -1185,7 +1185,7 @@ type createSessionRequest struct {
 	// TrustSource says that the user agreed to run packs from this pack's source, and to what the profile
 	// asks for beyond the sandbox's defaults.
 	TrustSource bool `json:"trustSource"`
-	// AllowUnsandboxed says that the user confirmed a second time that the exam may turn the sandbox off.
+	// AllowUnsandboxed says that the user confirmed a second time that the scenario may turn the sandbox off.
 	AllowUnsandboxed bool `json:"allowUnsandboxed"`
 }
 
@@ -1723,7 +1723,7 @@ func (s *Server) provisionSession(
 	}
 
 	rc := toRuntimeContext(sessionID, profileName, ls.pack.Settings.Duration, topo)
-	rendered, err := engine.RenderExamContent(ls.sessionCtx.PackDir, ls.pack, profileName, rc)
+	rendered, err := engine.RenderScenario(ls.sessionCtx.PackDir, ls.pack, profileName, rc)
 	if err != nil {
 		return failSession("render", fmt.Errorf("render the scenario: %w", err))
 	}
@@ -1806,7 +1806,7 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 
 	s.mu.RLock()
 	ls := s.sessions[id]
-	var rendered *engine.RenderedExam
+	var rendered *engine.RenderedScenario
 	var loadedPack *schema.Scenario
 	if ls != nil {
 		rendered = ls.rendered
@@ -1821,8 +1821,8 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 	}
 	if rendered == nil && loadedPack != nil && rec.PackDir != "" {
 		rc := toRuntimeContext(rec.ID, rec.Profile, loadedPack.Settings.Duration, topo)
-		if rExam, err := engine.RenderExamContent(rec.PackDir, loadedPack, rec.Profile, rc); err == nil {
-			rendered = rExam
+		if rScenario, err := engine.RenderScenario(rec.PackDir, loadedPack, rec.Profile, rc); err == nil {
+			rendered = rScenario
 		}
 	}
 
@@ -1861,10 +1861,10 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 	return out, nil
 }
 
-// withoutHints returns a copy of exam whose questions have no hints.
-func withoutHints(exam *engine.RenderedExam) *engine.RenderedExam {
-	out := *exam
-	out.Questions = slices.Clone(exam.Questions)
+// withoutHints returns a copy of scenario whose questions have no hints.
+func withoutHints(scenario *engine.RenderedScenario) *engine.RenderedScenario {
+	out := *scenario
+	out.Questions = slices.Clone(scenario.Questions)
 	for i := range out.Questions {
 		out.Questions[i].Hints = nil
 	}
@@ -2039,7 +2039,7 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 	}
 
 	ctx = s.withSandbox(ctx, rec.ID)
-	report := grader.GradeExam(ctx, grader.ExamOptions{
+	report := grader.Grade(ctx, grader.Options{
 		SessionID: rec.ID,
 		PackDir:   rec.PackDir,
 		PackHash:  rec.PackHash,
@@ -2134,10 +2134,10 @@ func (s *Server) handleCheckQuestion(w http.ResponseWriter, r *http.Request) {
 	gradeCtx := s.withSandbox(r.Context(), sessionID)
 	targetsMap := topo.TargetMap()
 	scrubber := grader.NewScrubber()
-	var examEnv map[string]string
-	var examEnvErr error
+	var scenarioEnv map[string]string
+	var scenarioEnvErr error
 	if p.Grading != nil && len(p.Grading.EnvFrom) > 0 {
-		examEnv, examEnvErr = grader.ResolveEnvFromWithOptions(gradeCtx, p.Grading.EnvFrom, rc, nil, topo.SessionEnv, topo.CleanEnv, drv, targetsMap, scrubber)
+		scenarioEnv, scenarioEnvErr = grader.ResolveEnvFromWithOptions(gradeCtx, p.Grading.EnvFrom, rc, nil, topo.SessionEnv, topo.CleanEnv, drv, targetsMap, scrubber)
 	}
 
 	qRes := grader.GradeQuestion(gradeCtx, grader.QuestionOptions{
@@ -2145,8 +2145,8 @@ func (s *Server) handleCheckQuestion(w http.ResponseWriter, r *http.Request) {
 		Question:    *targetQuestion,
 		Answer:      currentAns,
 		Runtime:     rc,
-		ExtraEnv:    examEnv,
-		PreEnvError: examEnvErr,
+		ExtraEnv:    scenarioEnv,
+		PreEnvError: scenarioEnvErr,
 		Driver:      drv,
 		Targets:     targetsMap,
 		BaseEnv:     topo.SessionEnv,
@@ -2334,7 +2334,7 @@ func (s *Server) AbandonActiveSessions(ctx context.Context, log driver.LogSink) 
 		if e.timer != nil {
 			e.timer.Stop()
 		}
-		// A submitted exam keeps its score if grading can finish before the shutdown deadline.
+		// A submitted scenario keeps its score if grading can finish before the shutdown deadline.
 		if run := s.finalizeInProgress(e.id); run != nil {
 			_ = run.wait(ctx)
 		}

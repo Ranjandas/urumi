@@ -115,7 +115,7 @@ func TestMatchersCombinatorsJSONPathAndCEL(t *testing.T) {
 	}
 }
 
-func TestUniversalProbesAndPartialCreditExamGrading(t *testing.T) {
+func TestUniversalProbesAndPartialCreditScenarioGrading(t *testing.T) {
 	tmp := t.TempDir()
 	workDir := filepath.Join(tmp, "work")
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
@@ -269,7 +269,7 @@ func TestUniversalProbesAndPartialCreditExamGrading(t *testing.T) {
 	}
 
 	drv := intdriver.NewExecDriver()
-	report := GradeExam(context.Background(), ExamOptions{
+	report := Grade(context.Background(), Options{
 		SessionID: "sess-1",
 		PackDir:   tmp,
 		Mode:      "strict",
@@ -289,7 +289,7 @@ func TestUniversalProbesAndPartialCreditExamGrading(t *testing.T) {
 
 	// Partial credit verification: break port probe (fail 10 out of 60 -> lab earns 50/60).
 	pack.Questions[0].Grading.Checks[3].Port = 1
-	partial := GradeExam(context.Background(), ExamOptions{
+	partial := Grade(context.Background(), Options{
 		SessionID: "sess-2",
 		PackDir:   tmp,
 		Pack:      pack,
@@ -468,7 +468,7 @@ func TestSecretRedactionOrder(t *testing.T) {
 		},
 	}
 
-	rep := GradeExam(context.Background(), ExamOptions{
+	rep := Grade(context.Background(), Options{
 		SessionID: "sess-redact",
 		PackDir:   tmp,
 		Pack:      pack,
@@ -897,7 +897,7 @@ func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 			},
 		},
 	}
-	unsolvedRep := GradeExam(context.Background(), ExamOptions{SessionID: "s-unsolved", Pack: unsolvedPack})
+	unsolvedRep := Grade(context.Background(), Options{SessionID: "s-unsolved", Pack: unsolvedPack})
 	if unsolvedRep.Incomplete || unsolvedRep.ErrorCount != 0 || unsolvedRep.Passed {
 		t.Fatalf("unsolved parse:json check should fail cleanly without marking incomplete: %+v", unsolvedRep)
 	}
@@ -905,7 +905,7 @@ func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 		t.Fatalf("expected Status=failed, got %+v", unsolvedRep.Questions[0].Checks[0])
 	}
 
-	// 2. Command check timing out must surface as CheckStatusError & make high-scoring exam Incomplete + not Passed.
+	// 2. Command check timing out must surface as CheckStatusError & make high-scoring scenario Incomplete + not Passed.
 	errPack := &schema.Scenario{
 		Metadata: schema.Metadata{ID: "timeout-incomplete", Title: "Timeout Incomplete"},
 		Settings: schema.Settings{Duration: "10m", PassingScore: 70},
@@ -938,12 +938,12 @@ func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 			},
 		},
 	}
-	rep := GradeExam(context.Background(), ExamOptions{SessionID: "s-timeout", Pack: errPack})
+	rep := Grade(context.Background(), Options{SessionID: "s-timeout", Pack: errPack})
 	if !rep.Incomplete || rep.ErrorCount != 1 {
 		t.Fatalf("expected Incomplete=true ErrorCount=1, got Incomplete=%v ErrorCount=%d", rep.Incomplete, rep.ErrorCount)
 	}
 	if rep.Passed {
-		t.Fatalf("expected incomplete exam never to report Passed=true even at %.1f%%", rep.Percentage)
+		t.Fatalf("expected incomplete scenario never to report Passed=true even at %.1f%%", rep.Percentage)
 	}
 	qErr := rep.Questions[1]
 	if !qErr.Incomplete || qErr.Status != CheckStatusError || qErr.ErrorCount != 1 {

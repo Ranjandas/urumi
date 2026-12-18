@@ -25,7 +25,7 @@ import (
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
-// Options configures end-to-end automated testing of an Exam Pack.
+// Options configures end-to-end automated testing of an pack.
 type Options struct {
 	PackDir          string
 	Profile          string
@@ -55,12 +55,12 @@ type Report struct {
 	Passed                bool                   `json:"passed"`
 	FailureReason         string                 `json:"failureReason,omitempty"`
 	BaselinePassingChecks []BaselinePassingCheck `json:"baselinePassingChecks,omitempty"`
-	BaselineReport        *grader.ExamReport     `json:"baselineReport,omitempty"`
-	SolvedReport          *grader.ExamReport     `json:"solvedReport,omitempty"`
+	BaselineReport        *grader.Report         `json:"baselineReport,omitempty"`
+	SolvedReport          *grader.Report         `json:"solvedReport,omitempty"`
 	DurationMs            int64                  `json:"durationMs"`
 }
 
-// Run executes an end-to-end CI test on an exam pack:
+// Run executes an end-to-end CI test on a pack:
 // validate -> provision -> baseline grade (must fail) -> solve-all.sh -> solved grade (must 100% pass) -> teardown.
 func Run(ctx context.Context, opts Options) (*Report, error) {
 	start := time.Now()
@@ -372,13 +372,13 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 
 	rc = buildPackRuntimeContext(sessionID, profName, p.Settings.Duration, envState.Workspace, envState.Home, targetsMap, mergedOutputs, envState.Vars)
-	if _, err := engine.RenderExamContent(absPack, p, profName, rc); err != nil {
+	if _, err := engine.RenderScenario(absPack, p, profName, rc); err != nil {
 		report.FailureReason = fmt.Sprintf("render templates: %v", err)
 		return report, err
 	}
 
 	logLine("[baseline] grading untouched environment (expecting failure)...")
-	baseline := grader.GradeExam(ctx, grader.ExamOptions{
+	baseline := grader.Grade(ctx, grader.Options{
 		SessionID: sessionID,
 		PackDir:   absPack,
 		Mode:      "practice",
@@ -445,7 +445,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 
 	solvedAnswers := buildCanonicalAnswers(p)
 	logLine("[solved] grading solved environment (expecting 100% pass)...")
-	solved := grader.GradeExam(ctx, grader.ExamOptions{
+	solved := grader.Grade(ctx, grader.Options{
 		SessionID: sessionID,
 		PackDir:   absPack,
 		Mode:      "practice",
@@ -530,7 +530,7 @@ func buildPackRuntimeContext(
 	}
 }
 
-func hasAllLabQuestionsPassing(rep *grader.ExamReport) bool {
+func hasAllLabQuestionsPassing(rep *grader.Report) bool {
 	if rep == nil {
 		return false
 	}

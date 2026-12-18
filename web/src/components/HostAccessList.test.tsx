@@ -35,7 +35,7 @@ const contained: HostReview = {
 };
 
 describe('groupHostAccess', () => {
-  it('orders areas, puts the riskiest item first, drops areas the exam does not touch, and adds the grant', () => {
+  it('orders areas, puts the riskiest item first, drops areas the scenario does not touch, and adds the grant', () => {
     const groups = groupHostAccess(more);
     expect(groups.map((g) => g.id)).toEqual(['programs', 'files', 'env']);
     expect(groups[1].level).toBe('high');
@@ -45,7 +45,7 @@ describe('groupHostAccess', () => {
 });
 
 describe('stateSentence', () => {
-  it('names what the exam asks for, in a sentence', () => {
+  it('names what the scenario asks for, in a sentence', () => {
     expect(stateSentence(more)).toBe('This scenario can use the internet and read ~/.kube/config.');
   });
   it('says who turned the sandbox off', () => {
@@ -55,7 +55,7 @@ describe('stateSentence', () => {
 });
 
 describe('HostAccessList', () => {
-  it('says so when the exam names nothing on the computer', () => {
+  it('says so when the scenario names nothing on the computer', () => {
     render(<HostAccessList review={{ state: 'contained', why: 'containers', areas: [], items: [] }} />);
     expect(screen.getByText(/names nothing that it runs or reads/)).toBeInTheDocument();
   });
@@ -73,12 +73,12 @@ describe('HostAccessList', () => {
 });
 
 describe('ContainmentBanner', () => {
-  it('links a contained exam to what the sandbox does not stop', () => {
+  it('links a contained scenario to what the sandbox does not stop', () => {
     render(<ContainmentBanner review={contained} />);
     expect(screen.getByText('Contained')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /What the sandbox doesn’t stop/ })).toHaveAttribute('href', SANDBOX_LIMITS_URL);
   });
-  it('does not link an exam that asks for more, which says what it asks for instead', () => {
+  it('does not link a scenario that asks for more, which says what it asks for instead', () => {
     render(<ContainmentBanner review={more} />);
     expect(screen.getByText('Asks for more')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
@@ -108,7 +108,7 @@ describe('HostAccessPanel', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Commands can read these files and folders from your computer.');
   });
 
-  it('shows a contained exam with nothing on the computer, without a list to review', () => {
+  it('shows a contained scenario with nothing on the computer, without a list to review', () => {
     render(<HostAccessPanel review={{ state: 'contained', why: 'containers', areas: [], items: [] }} />);
     expect(screen.getByText('Contained')).toBeInTheDocument();
     expect(screen.getByText(/only in containers or machines/)).toBeInTheDocument();

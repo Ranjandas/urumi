@@ -12,7 +12,7 @@ metadata:
       url: "https://github.com/Ranjandas/urumi"
   license: "Apache-2.0"
   tags: ["smoke", "ci", "exec", "docker-compose"]
-  summary: "Minimal fast-boot reference exam pack used to verify provisioning, topology rendering, PTY, TargetFS, envFrom secret redaction, hybrid grading, and cleanup."
+  summary: "Minimal fast-boot reference scenario used to verify provisioning, topology rendering, PTY, TargetFS, envFrom secret redaction, hybrid grading, and cleanup."
   rules:
     - "Complete both the hands-on file artifact task and the conceptual question within 15 minutes."
     - "Practice mode allows live verification via Run check."

@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestUrumiExamAuthorSkillFiles(t *testing.T) {
+func TestUrumiPackAuthorSkillFiles(t *testing.T) {
 	skillRoot, err := filepath.Abs(filepath.Join("..", "..", "skills", "urumi-pack-author"))
 	if err != nil {
 		t.Fatalf("resolve skill root: %v", err)

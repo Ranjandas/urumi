@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { apiClient } from '../api/client';
-import type { ExamReport } from '../api/types';
+import type { Report } from '../api/types';
 import { ScoreReport } from './ScoreReport';
 
 afterEach(() => {
@@ -13,11 +13,11 @@ afterEach(() => {
 
 describe('ScoreReport', () => {
   it('marks reports with errored checks as incomplete and distinguishes error vs fail checks', async () => {
-    const report: ExamReport = {
+    const report: Report = {
       schemaVersion: 'report.v1',
       sessionId: 'sess-inc',
       packId: 'demo',
-      packTitle: 'Demo Exam',
+      packTitle: 'Demo Scenario',
       mode: 'strict',
       passingScore: 70,
       passed: false,

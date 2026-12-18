@@ -42,7 +42,7 @@ type ProcessExitInfo struct {
 	LogTail  []string `json:"logTail,omitempty"`
 }
 
-// TargetPortBinding maps a supervised process port onto an exam TargetEndpoint.
+// TargetPortBinding maps a supervised process port onto a scenario TargetEndpoint.
 type TargetPortBinding struct {
 	Target     string
 	PortName   string

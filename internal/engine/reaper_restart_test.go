@@ -59,21 +59,21 @@ func TestReaperCleanupRestartWithExecDriverAndHooks(t *testing.T) {
 		t.Fatalf("write post-stop hook: %v", err)
 	}
 
-	examPath := filepath.Join(packDir, "urumi.yaml")
-	examBytes, err := os.ReadFile(examPath)
+	scenarioPath := filepath.Join(packDir, "urumi.yaml")
+	scenarioBytes, err := os.ReadFile(scenarioPath)
 	if err != nil {
 		t.Fatalf("read urumi.yaml: %v", err)
 	}
-	updatedExam := strings.Replace(
-		string(examBytes),
+	updatedScenario := strings.Replace(
+		string(scenarioBytes),
 		"        post_start:\n          - name: \"Seed smoke workspace and secret\"\n            run: \"./hooks/post-start.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		"        post_start:\n          - name: \"Seed smoke workspace and secret\"\n            run: \"./hooks/post-start.sh\"\n            where: host\n            timeout: \"15s\"\n        pre_stop:\n          - name: \"Record pre stop\"\n            run: \"./hooks/pre-stop.sh\"\n            where: host\n            timeout: \"15s\"\n        post_stop:\n          - name: \"Record post stop\"\n            run: \"./hooks/post-stop.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		1,
 	)
-	if updatedExam == string(examBytes) {
+	if updatedScenario == string(scenarioBytes) {
 		t.Fatal("failed to patch urumi.yaml with stop hooks")
 	}
-	if err := os.WriteFile(examPath, []byte(updatedExam), 0o644); err != nil {
+	if err := os.WriteFile(scenarioPath, []byte(updatedScenario), 0o644); err != nil {
 		t.Fatalf("write urumi.yaml: %v", err)
 	}
 

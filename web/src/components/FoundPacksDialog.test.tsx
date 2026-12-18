@@ -10,18 +10,18 @@ afterEach(() => {
 });
 
 const found: FoundPacks = {
-  source: 'https://example.com/exams.git#main',
+  source: 'https://example.com/scenarios.git#main',
   commit: 'abc',
   incomplete: false,
   packs: [
-    { subpath: 'a', id: 'a', title: 'Exam A', version: '1.0.0' },
-    { subpath: 'b', id: 'b', title: 'Exam B', version: '1.0.0' },
-    { subpath: 'c', id: 'c', title: 'Exam C', installed: true },
-    { subpath: 'd', title: 'Exam D', problem: 'Needs a newer version' },
+    { subpath: 'a', id: 'a', title: 'Scenario A', version: '1.0.0' },
+    { subpath: 'b', id: 'b', title: 'Scenario B', version: '1.0.0' },
+    { subpath: 'c', id: 'c', title: 'Scenario C', installed: true },
+    { subpath: 'd', title: 'Scenario D', problem: 'Needs a newer version' },
   ],
 };
 
-it('adds the picked exams from the listed commit, and keeps the ones that failed on screen', async () => {
+it('adds the picked scenarios from the listed commit, and keeps the ones that failed on screen', async () => {
   const install = vi.spyOn(apiClient, 'installSeveralPacks').mockResolvedValue({
     results: [
       { subpath: 'a', id: 'a' },
@@ -33,8 +33,8 @@ it('adds the picked exams from the listed commit, and keeps the ones that failed
   render(<FoundPacksDialog found={found} onAdded={onAdded} onClose={onClose} />);
 
   expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-  expect(screen.getByRole('checkbox', { name: /Exam C/ })).toBeDisabled();
-  expect(screen.getByRole('checkbox', { name: /Exam D.*Needs a newer version/ })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: /Scenario C/ })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: /Scenario D.*Needs a newer version/ })).toBeDisabled();
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
   fireEvent.click(screen.getByRole('button', { name: 'Add 2 scenarios' }));
@@ -45,11 +45,11 @@ it('adds the picked exams from the listed commit, and keeps the ones that failed
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it('closes when every picked exam was added', async () => {
+it('closes when every picked scenario was added', async () => {
   vi.spyOn(apiClient, 'installSeveralPacks').mockResolvedValue({ results: [{ subpath: 'a', id: 'a' }] });
   const onClose = vi.fn();
   render(<FoundPacksDialog found={found} onAdded={async () => {}} onClose={onClose} />);
-  fireEvent.click(screen.getByRole('checkbox', { name: /Exam A/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Scenario A/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Add 1 scenario' }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
 });

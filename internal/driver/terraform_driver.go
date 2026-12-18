@@ -565,7 +565,7 @@ func hasTFState(workDir string) bool {
 	return false
 }
 
-// TrustHostKey accepts a changed SSH host key, for example after an exam task rebuilt the machine.
+// TrustHostKey accepts a changed SSH host key, for example after a scenario task rebuilt the machine.
 func (d *TerraformDriver) TrustHostKey(target driver.TargetEndpoint, fingerprint string) error {
 	cfg, err := parseSSHTargetConfig(target)
 	if err != nil {

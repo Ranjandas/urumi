@@ -104,7 +104,7 @@ var migrations = []string{
 		PRIMARY KEY (session_id, name)
 	);
 	CREATE INDEX IF NOT EXISTS idx_session_processes_state ON session_processes(state);`,
-	// The process that runs a session, so that cleanup can tell a live exam from an abandoned one.
+	// The process that runs a session, so that cleanup can tell a live scenario from an abandoned one.
 	`ALTER TABLE sessions ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE sessions ADD COLUMN owner_start_time TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE schema_migrations ADD COLUMN app_version TEXT NOT NULL DEFAULT '';

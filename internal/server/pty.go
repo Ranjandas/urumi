@@ -611,7 +611,7 @@ var (
 	errLabNotAvailable = errors.New("the lab is not available now")
 )
 
-// Labs can be opened while the exam runs and after a practice run that kept its lab. During a break
+// Labs can be opened while the scenario runs and after a practice run that kept its lab. During a break
 // the lab keeps running and open terminals and files stay usable, but nothing new can be opened.
 var (
 	labOpenStates = []engine.SessionState{engine.StateActive, engine.StateKept}

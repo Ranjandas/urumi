@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestExpiredExamIsGradedAndCleanedUp(t *testing.T) {
+func TestExpiredScenarioIsGradedAndCleanedUp(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(filepath.Join(dir, "smoke-local"), os.DirFS(filepath.Join("..", "..", "packs", "smoke-local"))); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestExpiredExamIsGradedAndCleanedUp(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("session still %q 13s after the exam expired", rec.State)
+			t.Fatalf("session still %q 13s after the scenario expired", rec.State)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

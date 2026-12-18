@@ -55,8 +55,8 @@ type RenderedQuestion struct {
 	Options   []schema.QuestionOption `json:"options,omitempty"`
 }
 
-// RenderedExam contains the post-provision rendered topology brief and questions.
-type RenderedExam struct {
+// RenderedScenario contains the post-provision rendered topology brief and questions.
+type RenderedScenario struct {
 	TopologyMarkdown string `json:"topologyMarkdown,omitempty"`
 	// TopologyDir is the Lab Brief's folder in the pack, with forward slashes.
 	TopologyDir string             `json:"topologyDir,omitempty"`
@@ -112,8 +112,8 @@ func RenderTemplate(name, raw string, rc RuntimeContext) (string, error) {
 	return buf.String(), nil
 }
 
-// RenderExamContent renders topologyFile, question prompts, hints, steps, and check templates.
-func RenderExamContent(packDir string, p *schema.Scenario, profileName string, rc RuntimeContext) (*RenderedExam, error) {
+// RenderScenario renders topologyFile, question prompts, hints, steps, and check templates.
+func RenderScenario(packDir string, p *schema.Scenario, profileName string, rc RuntimeContext) (*RenderedScenario, error) {
 	absPack, err := filepath.Abs(packDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve pack dir: %w", err)
@@ -127,7 +127,7 @@ func RenderExamContent(packDir string, p *schema.Scenario, profileName string, r
 		return nil, fmt.Errorf("unknown profile %q", profileName)
 	}
 
-	out := &RenderedExam{
+	out := &RenderedScenario{
 		Questions: make([]RenderedQuestion, 0, len(p.Questions)),
 	}
 

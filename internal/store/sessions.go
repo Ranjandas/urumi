@@ -15,7 +15,7 @@ var ErrNotFound = errors.New("record not found")
 // ErrStateChanged is returned when a session left the expected state before an update applied.
 var ErrStateChanged = errors.New("session state changed concurrently")
 
-// SessionRecord stores persisted state for an exam or practice session.
+// SessionRecord stores persisted state for a scenario or practice session.
 type SessionRecord struct {
 	ID          string `json:"id"`
 	PackID      string `json:"packId"`
@@ -68,7 +68,7 @@ type ReportRecord struct {
 	CreatedAt     time.Time `json:"createdAt"`
 }
 
-// InstalledPackRecord stores metadata for an installed exam pack.
+// InstalledPackRecord stores metadata for an installed pack.
 type InstalledPackRecord struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`
@@ -251,7 +251,7 @@ func (s *Store) ClaimSession(ctx context.Context, rec *SessionRecord, pid int, s
 	return nil
 }
 
-// UpdateTimerCheckpoint persists remaining exam/break time and breaks used.
+// UpdateTimerCheckpoint persists remaining scenario/break time and breaks used.
 func (s *Store) UpdateTimerCheckpoint(ctx context.Context, id string, remainingSec, breaksUsed, breakRemainingSec int) error {
 	now := formatTime(time.Now().UTC())
 	res, err := s.db.ExecContext(ctx, `
@@ -443,7 +443,7 @@ func (s *Store) ListReports(ctx context.Context) (map[string]ReportRecord, error
 	return out, rows.Err()
 }
 
-// UpsertInstalledPack saves or updates an installed exam pack entry.
+// UpsertInstalledPack saves or updates an installed pack entry.
 func (s *Store) UpsertInstalledPack(ctx context.Context, rec *InstalledPackRecord) error {
 	now := time.Now().UTC()
 	if rec.InstalledAt.IsZero() {
@@ -474,7 +474,7 @@ func (s *Store) UpsertInstalledPack(ctx context.Context, rec *InstalledPackRecor
 	return nil
 }
 
-// ListInstalledPacks returns all installed exam packs sorted by title.
+// ListInstalledPacks returns all installed packs sorted by title.
 func (s *Store) ListInstalledPacks(ctx context.Context) ([]InstalledPackRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, title, version, source_type, source_url, local_path, manifest_json, installed_at, updated_at, commit_sha

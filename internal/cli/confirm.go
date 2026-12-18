@@ -22,8 +22,8 @@ func askYesNo(in *bufio.Reader, out io.Writer, question string) bool {
 }
 
 // confirmTrust asks before anything from a pack runs: once per source, and again when the profile asks
-// for more than the person agreed to. It first says what the exam does on this computer with the given
-// profile. An exam that turns the sandbox off is asked about a second time.
+// for more than the person agreed to. It first says what the scenario does on this computer with the given
+// profile. A scenario that turns the sandbox off is asked about a second time.
 func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profile string, extra ...pack.HostItem) error {
 	p, err := pack.Load(packDir)
 	if err != nil {
@@ -64,7 +64,7 @@ func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profil
 	return mgr.Agree(cmd.Context(), c, p.Metadata.ID, profile)
 }
 
-// stateLine says in one line how contained the exam is.
+// stateLine says in one line how contained the scenario is.
 func stateLine(rv pack.HostReview) string {
 	switch rv.State {
 	case pack.StateUnsandboxed:
@@ -94,7 +94,7 @@ func joinAnd(words []string) string {
 
 var grantWord = map[string]string{pack.GrantAllowed: "allowed", pack.GrantLimited: "limited", pack.GrantBlocked: "blocked"}
 
-// writeReview prints how contained an exam is and what it does on this computer, grouped by area, with
+// writeReview prints how contained a scenario is and what it does on this computer, grouped by area, with
 // each item's level in words so that it reads without colour.
 func writeReview(out io.Writer, rv pack.HostReview, extra ...pack.HostItem) {
 	fmt.Fprintf(out, "\n%s\n", stateLine(rv))

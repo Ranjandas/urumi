@@ -31,7 +31,7 @@ func apiCall(t *testing.T, token, method, url, body string) (int, []byte) {
 
 func sessionReport(t *testing.T, raw []byte) map[string]int {
 	t.Helper()
-	var rep grader.ExamReport
+	var rep grader.Report
 	if err := json.Unmarshal(raw, &rep); err != nil {
 		t.Fatalf("decode report: %v\n%s", err, raw)
 	}

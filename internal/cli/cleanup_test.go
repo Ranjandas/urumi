@@ -14,7 +14,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-const keptLabExamYAML = `apiVersion: urumi.dev/v1beta1
+const keptLabScenarioYAML = `apiVersion: urumi.dev/v1beta1
 kind: Scenario
 metadata:
   id: kept-lab
@@ -90,7 +90,7 @@ func TestCleanupLeavesKeptLabsUnlessIncluded(t *testing.T) {
 	writeFile("stop.sh", "#!/bin/sh\n: > \""+marks+"/hook-$URUMI_SESSION_ID\"\n")
 	writeFile("up.sh", "#!/bin/sh\n:\n")
 	writeFile("q1.md", "Pick A.\n")
-	writeFile("urumi.yaml", keptLabExamYAML)
+	writeFile("urumi.yaml", keptLabScenarioYAML)
 
 	st, err := store.Open(dbPath)
 	if err != nil {
@@ -161,7 +161,7 @@ func TestCleanupLeavesKeptLabsUnlessIncluded(t *testing.T) {
 	}
 }
 
-func TestCleanupLeavesRunningExams(t *testing.T) {
+func TestCleanupLeavesRunningScenarios(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)
@@ -180,7 +180,7 @@ func TestCleanupLeavesRunningExams(t *testing.T) {
 		"stop.sh":    "#!/bin/sh\nexit 0\n",
 		"up.sh":      "#!/bin/sh\nexit 0\n",
 		"q1.md":      "Pick A.\n",
-		"urumi.yaml": keptLabExamYAML,
+		"urumi.yaml": keptLabScenarioYAML,
 	} {
 		p := filepath.Join(packDir, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -234,7 +234,7 @@ func TestCleanupLeavesRunningExams(t *testing.T) {
 
 	out := run("--yes")
 	if state("live") != string(engine.StateActive) || !strings.Contains(out, fmt.Sprintf("live (driver=exec, state=active, used by process %d)", pid)) {
-		t.Errorf("live exam is %q, output:\n%s", state("live"), out)
+		t.Errorf("live scenario is %q, output:\n%s", state("live"), out)
 	}
 	for _, id := range []string{"reused", "dead", "old"} {
 		if got := state(id); got != string(engine.StateCompleted) {
@@ -243,6 +243,6 @@ func TestCleanupLeavesRunningExams(t *testing.T) {
 	}
 	run("--yes", "--force")
 	if got := state("live"); got != string(engine.StateCompleted) {
-		t.Errorf("after --force the exam is %q", got)
+		t.Errorf("after --force the scenario is %q", got)
 	}
 }

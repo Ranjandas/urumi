@@ -121,8 +121,8 @@ func TestSessionTimerCreditsFocusedQuestion(t *testing.T) {
 		t.Errorf("UpsertAnswer returned %d seconds, want 1", ans.TimeSpentSeconds)
 	}
 	timer.SetFocus("q1")
-	steps(5) // q1 until the exam expires
-	steps(2) // after the exam
+	steps(5) // q1 until the scenario expires
+	steps(2) // after the scenario
 
 	got := map[string]int{}
 	answers, err := st.ListAnswers(ctx, "s")
@@ -133,6 +133,6 @@ func TestSessionTimerCreditsFocusedQuestion(t *testing.T) {
 		got[a.QuestionID] = a.TimeSpentSeconds
 	}
 	if got["q1"] != 7 || got["q2"] != 1 {
-		t.Fatalf("time spent = %v, want q1=7 q2=1 (8 exam seconds, break excluded)", got)
+		t.Fatalf("time spent = %v, want q1=7 q2=1 (8 scenario seconds, break excluded)", got)
 	}
 }

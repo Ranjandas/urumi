@@ -41,7 +41,7 @@ func seedCLITestReportDB(t *testing.T) (string, string) {
 		t.Fatalf("create session: %v", err)
 	}
 
-	rep := grader.ExamReport{
+	rep := grader.Report{
 		SchemaVersion: version.ReportSchema,
 		SessionID:     sid,
 		PackID:        "smoke-local",
@@ -121,7 +121,7 @@ func TestReportCLIListAndExport(t *testing.T) {
 		ID: incSID, PackID: "smoke-local", PackVersion: "1.0.0", PackDir: tmpOut,
 		Profile: "exec", Driver: "exec", Mode: "strict", State: "completed", DurationSeconds: 900,
 	})
-	incRep := grader.ExamReport{
+	incRep := grader.Report{
 		SchemaVersion: version.ReportSchema, SessionID: incSID, PackID: "smoke-local",
 		PackTitle: "Smoke Local", Mode: "strict", PassingScore: 70, Passed: false, Incomplete: true, ErrorCount: 1,
 		Score: 80, MaxScore: 100, Percentage: 80, GeneratedAt: time.Now().UTC(),

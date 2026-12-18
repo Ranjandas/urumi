@@ -182,13 +182,13 @@ func TestResolveEnvFromAllSourceTypes(t *testing.T) {
 
 func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 	tmp := t.TempDir()
-	examSecFile := filepath.Join(tmp, "exam.sec")
+	scenarioSecFile := filepath.Join(tmp, "scenario.sec")
 	qSecFile := filepath.Join(tmp, "question.sec")
 	chkSecFile := filepath.Join(tmp, "check.sec")
 	sourceEnvFile := filepath.Join(tmp, "profile.sh")
 	publicFile := filepath.Join(tmp, "public.txt")
 
-	_ = os.WriteFile(examSecFile, []byte("exam-secret-1111"), 0o600)
+	_ = os.WriteFile(scenarioSecFile, []byte("scenario-secret-1111"), 0o600)
 	_ = os.WriteFile(qSecFile, []byte("question-secret-2222"), 0o600)
 	_ = os.WriteFile(chkSecFile, []byte("check-secret-3333"), 0o600)
 	_ = os.WriteFile(sourceEnvFile, []byte("SOURCED_FLAG=sourced-ok\n"), 0o600)
@@ -201,8 +201,8 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 		Domains:  []schema.Domain{{ID: "sec", Title: "Security"}},
 		Grading: &schema.GradingConfig{
 			EnvFrom: []schema.EnvSource{
-				{Type: "file", Where: "host", Path: examSecFile, As: "SHARED_TOKEN"},
-				{Type: "file", Where: "host", Path: examSecFile, As: "EXAM_ONLY_TOKEN"},
+				{Type: "file", Where: "host", Path: scenarioSecFile, As: "SHARED_TOKEN"},
+				{Type: "file", Where: "host", Path: scenarioSecFile, As: "EXAM_ONLY_TOKEN"},
 				{Type: "file", Where: "host", Path: publicFile, As: "PUBLIC_INFO", Secret: &falseVal},
 			},
 		},
@@ -224,7 +224,7 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 					Checks: []schema.CheckSpec{
 						{
 							ID:          "chk-override-pass",
-							Description: "Check overrides question & exam env and sources files",
+							Description: "Check overrides question & scenario env and sources files",
 							Weight:      60,
 							Probe:       "command",
 							Where:       "host",
@@ -237,7 +237,7 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 							Assert: map[string]any{
 								"exit_code": 0,
 								"stdout": map[string]any{
-									"eq": "check-secret-3333|exam-secret-1111|question-secret-2222|sourced-ok|public-nonsecret-ok",
+									"eq": "check-secret-3333|scenario-secret-1111|question-secret-2222|sourced-ok|public-nonsecret-ok",
 								},
 							},
 						},
@@ -278,7 +278,7 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 		},
 	}
 
-	rep := GradeExam(context.Background(), ExamOptions{
+	rep := Grade(context.Background(), Options{
 		SessionID: "sess-envfrom-test",
 		PackDir:   tmp,
 		Mode:      "strict",
@@ -310,15 +310,15 @@ func TestEnvFromPrecedenceMissingCredsAndScrubbedReport(t *testing.T) {
 	}
 	repText := string(rawJSON)
 
-	for _, secret := range []string{"exam-secret-1111", "question-secret-2222", "check-secret-3333"} {
+	for _, secret := range []string{"scenario-secret-1111", "question-secret-2222", "check-secret-3333"} {
 		if strings.Contains(repText, secret) {
-			t.Fatalf("serialized ExamReport leaked secret %q: %s", secret, repText)
+			t.Fatalf("serialized Report leaked secret %q: %s", secret, repText)
 		}
 	}
 	if !strings.Contains(repText, RedactedPlaceholder) {
-		t.Fatalf("expected [REDACTED] placeholder in ExamReport: %s", repText)
+		t.Fatalf("expected [REDACTED] placeholder in Report: %s", repText)
 	}
 	if !strings.Contains(repText, "public-nonsecret-ok") {
-		t.Fatalf("expected non-secret env var to stay visible in ExamReport")
+		t.Fatalf("expected non-secret env var to stay visible in Report")
 	}
 }

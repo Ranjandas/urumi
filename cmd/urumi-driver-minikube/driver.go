@@ -51,7 +51,7 @@ func (d *MinikubeDriver) Metadata(context.Context) (pkgdriver.DriverMetadata, er
 		Name:        "minikube",
 		Version:     version.Version,
 		Description: "Kubernetes in a virtual machine (minikube)",
-		// Exams only run commands inside the virtual machine, so they never see the person's environment.
+		// Scenarios only run commands inside the virtual machine, so they never see the person's environment.
 		Capabilities: []string{pkgdriver.CapabilityCleanEnv},
 	}, nil
 }
@@ -68,7 +68,7 @@ func minikubeHome() (string, error) {
 }
 
 // minikubeEnv is the person's environment without their minikube settings, which could otherwise
-// change the kind of cluster that an exam gets.
+// change the kind of cluster that a scenario gets.
 func minikubeEnv(home, kubeconfig string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -467,7 +467,7 @@ func (d *MinikubeDriver) Status(ctx context.Context, session pkgdriver.SessionCo
 	case st.Host == "Running" && st.APIServer == "Running":
 		return &pkgdriver.EnvironmentStatus{Ready: true, Phase: "ready", Message: "the cluster is running"}, nil
 	case st.Host == "Running":
-		// An exam can ask for a broken cluster, so the lab is still usable.
+		// A scenario can ask for a broken cluster, so the lab is still usable.
 		return &pkgdriver.EnvironmentStatus{Ready: true, Phase: "degraded", Message: "the machine is running, but Kubernetes is not"}, nil
 	case st.Host != "":
 		return &pkgdriver.EnvironmentStatus{Phase: "stopped", Message: "the machine is " + strings.ToLower(st.Host)}, nil

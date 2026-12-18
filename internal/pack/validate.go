@@ -74,7 +74,7 @@ func ProcessPortOutputKey(procName, portName string) string {
 	return p + "_" + k + "_port"
 }
 
-// Validate runs JSON Schema and semantic validation on an Exam Pack directory.
+// Validate runs JSON Schema and semantic validation on an pack directory.
 func Validate(packDir string) (*ValidationReport, error) {
 	absDir, err := filepath.Abs(packDir)
 	if err != nil {
@@ -740,7 +740,7 @@ func addIssue(issues *[]Issue, path, msg string) {
 }
 
 // warnComposeHostReach warns about Compose settings that let containers reach the computer. They
-// are allowed, but the person is told about them before the exam starts.
+// are allowed, but the person is told about them before the scenario starts.
 func warnComposeHostReach(packDir string, p *schema.Scenario, warnings *[]Issue) {
 	names := make([]string, 0, len(p.Infrastructure.Profiles))
 	for name := range p.Infrastructure.Profiles {

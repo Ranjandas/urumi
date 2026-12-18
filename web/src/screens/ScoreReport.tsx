@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import type { ExamReport, QuestionCheckResult, VersionInfo } from '../api/types';
+import type { Report, QuestionCheckResult, VersionInfo } from '../api/types';
 import { UrumiMark } from '../components/brand/UrumiMark';
 import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InlineMarkdown } from '../components/workbench/InlineMarkdown';
@@ -55,7 +55,7 @@ export function ScoreReport({
   onStopLab,
   onOpenAbout,
 }: ScoreReportProps) {
-  const [report, setReport] = useState<ExamReport | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
