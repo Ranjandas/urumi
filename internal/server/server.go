@@ -48,6 +48,10 @@ type Config struct {
 	Token            string
 	SupervisorBinary string
 	UIFS             fs.FS
+	// DefaultCatalogURL, if set, is subscribed to once, the first time the Library asks for catalogs.
+	DefaultCatalogURL string
+	// CatalogAutoSync syncs stale catalogs in the background when the Library asks for them.
+	CatalogAutoSync bool
 }
 
 type orderedTargets []driver.TargetEndpoint
@@ -333,6 +337,13 @@ type Server struct {
 	finalizeMu   sync.Mutex
 	finalizing   map[string]*finalizeRun
 	gradeTimeout time.Duration
+
+	defaultCatalogURL string
+	catalogAutoSync   bool
+	catalogMu         sync.Mutex
+	catalogErrs       map[string]string
+	catalogSyncing    bool
+	catalogTried      time.Time
 }
 
 // New constructs a validated Urumi Server configured for loopback-only operation.
@@ -382,20 +393,23 @@ func New(cfg Config) (*Server, error) {
 	})
 
 	s := &Server{
-		addr:             validAddr,
-		token:            tok,
-		store:            cfg.Store,
-		drivers:          cfg.Drivers,
-		packMgr:          mgr,
-		packDirs:         append([]string(nil), cfg.PackDirs...),
-		stateDir:         stateDir,
-		supervisorBinary: cfg.SupervisorBinary,
-		uiFS:             uiFS,
-		mux:              http.NewServeMux(),
-		ptys:             NewPTYHub(),
-		proxies:          newTargetProxyHub(),
-		sessions:         make(map[string]*liveSession),
-		subs:             make(map[string]map[chan sseEvent]struct{}),
+		addr:              validAddr,
+		token:             tok,
+		store:             cfg.Store,
+		drivers:           cfg.Drivers,
+		packMgr:           mgr,
+		packDirs:          append([]string(nil), cfg.PackDirs...),
+		stateDir:          stateDir,
+		supervisorBinary:  cfg.SupervisorBinary,
+		uiFS:              uiFS,
+		mux:               http.NewServeMux(),
+		ptys:              NewPTYHub(),
+		proxies:           newTargetProxyHub(),
+		sessions:          make(map[string]*liveSession),
+		subs:              make(map[string]map[chan sseEvent]struct{}),
+		defaultCatalogURL: cfg.DefaultCatalogURL,
+		catalogAutoSync:   cfg.CatalogAutoSync,
+		catalogErrs:       make(map[string]string),
 	}
 	s.registerRoutes()
 	return s, nil
@@ -1070,11 +1084,14 @@ func (s *Server) handleUpdatePack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListCatalogs(w http.ResponseWriter, r *http.Request) {
+	s.ensureDefaultCatalog(r.Context())
 	catalogs, entries, err := s.packMgr.ListCatalogs(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.syncStaleCatalogs(catalogs)
+	catalogs = s.withSyncErrors(catalogs)
 	if catalogs == nil {
 		catalogs = []packmgr.CatalogSummary{}
 	}
@@ -1103,16 +1120,28 @@ func (s *Server) handleSubscribeCatalog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, summary)
 }
 
+// handleSyncCatalogs downloads every catalog again. One that fails, such as when offline, doesn't stop the others:
+// it keeps its last download and its error.
 func (s *Server) handleSyncCatalogs(w http.ResponseWriter, r *http.Request) {
-	synced, err := s.packMgr.SyncCatalogs(r.Context())
+	before, _, err := s.packMgr.ListCatalogs(r.Context())
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for _, c := range before {
+		s.syncOne(r.Context(), c.URL)
 	}
 	catalogs, entries, err := s.packMgr.ListCatalogs(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	catalogs = s.withSyncErrors(catalogs)
+	synced := make([]packmgr.CatalogSummary, 0, len(catalogs))
+	for _, c := range catalogs {
+		if c.SyncError == "" {
+			synced = append(synced, c)
+		}
 	}
 	if catalogs == nil {
 		catalogs = []packmgr.CatalogSummary{}
@@ -1141,6 +1170,9 @@ func (s *Server) handleDeleteCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.catalogMu.Lock()
+	delete(s.catalogErrs, urlParam)
+	s.catalogMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"removed": urlParam})
 }
 

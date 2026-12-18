@@ -424,6 +424,10 @@ export interface CatalogSummary {
   description?: string;
   packCount: number;
   syncedAt: string;
+  /** The catalog hasn't been downloaded yet, such as one added while offline. */
+  pending?: boolean;
+  /** Why the last download failed. */
+  syncError?: string;
 }
 
 /** A scenario or collection in a catalog's pack. */

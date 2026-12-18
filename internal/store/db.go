@@ -129,6 +129,12 @@ var migrations = []string{
 	`ALTER TABLE sessions ADD COLUMN scenario_id TEXT NOT NULL DEFAULT '';
 	ALTER TABLE sessions ADD COLUMN scenario_version TEXT NOT NULL DEFAULT '';
 	UPDATE sessions SET scenario_id = pack_id, scenario_version = pack_version;`,
+	// Facts about this computer's Urumi that happen once, such as that the official catalog was added.
+	`CREATE TABLE app_state (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	);`,
 }
 
 // appVersionMigration is the first migration that records which Urumi version applied it.

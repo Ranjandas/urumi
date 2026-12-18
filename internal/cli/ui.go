@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/driver"
@@ -63,6 +64,10 @@ func newUICmd() *cobra.Command {
 				Drivers:  reg,
 				PackDirs: packDirs,
 				StateDir: stateDir,
+				// New installs get the official catalog once. URUMI_NO_DEFAULT_CATALOG=1 turns that off, for tests
+				// and CI.
+				DefaultCatalogURL: defaultCatalogURL(),
+				CatalogAutoSync:   true,
 			})
 			if err != nil {
 				return err
@@ -263,4 +268,12 @@ func openBrowser(targetURL string) error {
 		cmd = exec.Command("xdg-open", targetURL)
 	}
 	return cmd.Start()
+}
+
+// defaultCatalogURL is the catalog that `urumi ui` subscribes new installs to, unless URUMI_NO_DEFAULT_CATALOG is set.
+func defaultCatalogURL() string {
+	if v := strings.TrimSpace(os.Getenv("URUMI_NO_DEFAULT_CATALOG")); v != "" && v != "0" && !strings.EqualFold(v, "false") {
+		return ""
+	}
+	return server.DefaultCatalogURL
 }

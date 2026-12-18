@@ -102,6 +102,15 @@ urumi pack add smoke-local
 
 To fetch the latest list, run `urumi catalog sync` or select **Sync catalog**. [Share a pack or a catalog](/urumi/write-packs/share/) explains how to publish one.
 
+### The official catalog
+
+The first time you open the app, Urumi subscribes you to the official catalog, [Urumi Packs](https://github.com/Ranjandas/urumi-packs), at `https://ranjandas.github.io/urumi-packs/catalog.json`. It has an ops bootcamp, and labs for OpenBao, OpenTofu and Git.
+
+- Urumi adds it only once. If you remove it, it stays removed.
+- The app downloads your catalogs again when you open it and they are more than six hours old, in the background. Commands such as `urumi pack test` never do.
+- Offline, the catalog says it couldn't be downloaded, with a **Retry** button.
+- To start without it, such as in tests or CI, set `URUMI_NO_DEFAULT_CATALOG=1` before you run `urumi ui`.
+
 ## See what you have
 
 ```sh

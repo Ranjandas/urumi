@@ -70,6 +70,11 @@ type CatalogSummary struct {
 	Description string    `json:"description,omitempty"`
 	PackCount   int       `json:"packCount"`
 	SyncedAt    time.Time `json:"syncedAt"`
+	// Pending marks a subscription whose catalog hasn't been downloaded yet, or was saved in an older format. The
+	// next sync downloads it.
+	Pending bool `json:"pending,omitempty"`
+	// SyncError says why the last sync of this catalog failed, such as being offline.
+	SyncError string `json:"syncError,omitempty"`
 }
 
 // CatalogPackEntry represents an indexed catalog pack enriched with install and compatibility status.
@@ -730,21 +735,39 @@ func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*Catalog
 	}, nil
 }
 
-// SyncCatalogs re-fetches and validates every subscribed catalog source.
+// AddPendingCatalog subscribes to a catalog without downloading it, unless it is already subscribed. The next sync
+// downloads it, so a subscription made offline still works later.
+func (m *Manager) AddPendingCatalog(ctx context.Context, rawURL, name string) error {
+	sources, err := m.store.ListCatalogSources(ctx)
+	if err != nil {
+		return err
+	}
+	for _, src := range sources {
+		if src.URL == rawURL {
+			return nil
+		}
+	}
+	return m.store.UpsertCatalogSource(ctx, &store.CatalogSourceRecord{URL: rawURL, Name: name, IndexJSON: "{}", SyncedAt: time.Unix(0, 0).UTC()})
+}
+
+// SyncCatalogs re-fetches and validates every subscribed catalog source. A catalog that fails doesn't stop the
+// others: the error names each one that failed.
 func (m *Manager) SyncCatalogs(ctx context.Context) ([]CatalogSummary, error) {
 	sources, err := m.store.ListCatalogSources(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]CatalogSummary, 0, len(sources))
+	var errs []error
 	for _, src := range sources {
 		summary, err := m.SubscribeCatalog(ctx, src.URL)
 		if err != nil {
-			return nil, fmt.Errorf("sync catalog %q: %w", src.URL, err)
+			errs = append(errs, fmt.Errorf("sync catalog %q: %w", src.URL, err))
+			continue
 		}
 		out = append(out, *summary)
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 // ListCatalogs returns subscribed catalogs and all indexed entries enriched with compatibility and install state.
@@ -765,8 +788,8 @@ func (m *Manager) ListCatalogs(ctx context.Context) ([]CatalogSummary, []Catalog
 	for _, src := range sources {
 		var idx schema.Catalog
 		if err := json.Unmarshal([]byte(src.IndexJSON), &idx); err != nil || idx.Kind != schema.CatalogKind {
-			// Saved by an older version in an older format. The next sync replaces it.
-			summaries = append(summaries, CatalogSummary{URL: src.URL, Name: src.Name, SyncedAt: src.SyncedAt})
+			// Not downloaded yet, or saved by an older version in an older format. The next sync replaces it.
+			summaries = append(summaries, CatalogSummary{URL: src.URL, Name: src.Name, SyncedAt: src.SyncedAt, Pending: true})
 			continue
 		}
 		summaries = append(summaries, CatalogSummary{
