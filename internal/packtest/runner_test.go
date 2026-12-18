@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -665,8 +664,8 @@ questions:
 	p2 := readPID(pidFile)
 	c2 := readPID(childPIDFile)
 	t.Cleanup(func() {
-		_ = syscall.Kill(p2, syscall.SIGKILL)
-		_ = syscall.Kill(c2, syscall.SIGKILL)
+		killPID(p2)
+		killPID(c2)
 	})
 
 	if alive, _, _ := supervisor.CheckProcessAlive(p2, ""); !alive {
@@ -940,5 +939,12 @@ questions:
 	}
 	if !loggedWarning {
 		t.Fatalf("expected baseline passing check ID logged, logs=%v", logs)
+	}
+}
+
+// killPID stops a process the test left running, on any system.
+func killPID(pid int) {
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
 	}
 }
