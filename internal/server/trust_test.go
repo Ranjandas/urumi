@@ -112,11 +112,12 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 func TestInstallSeveralPacks(t *testing.T) {
 	root := t.TempDir()
 	for _, id := range []string{"first-pack", "second-pack"} {
-		dir := filepath.Join(root, id)
+		writePackManifest(t, filepath.Join(root, id), id, id)
+		dir := filepath.Join(root, id, "scenario")
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		for name, body := range map[string]string{"urumi.yaml": strings.Replace(trustPack, "trust-pack", id, 1), "q1.md": "Q", "run.sh": "#!/bin/sh\n"} {
+		for name, body := range map[string]string{"urumi.yaml": strings.Replace(trustPack, "trust-pack", id+"-scenario", 1), "q1.md": "Q", "run.sh": "#!/bin/sh\n"} {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
 				t.Fatal(err)
 			}

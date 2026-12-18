@@ -191,20 +191,117 @@ func (e *ChangesError) Error() string {
 	return fmt.Sprintf("the update of pack %q changes files that can run commands on your computer: %s", e.ID, strings.Join(e.Files, ", "))
 }
 
-// checkPack validates a pack's files. It looks at minAppVersion first, because a newer pack may use
-// fields that this version does not know.
-func (m *Manager) checkPack(packDir string) (*schema.Scenario, error) {
+// checkEarlyMinAppVersion reads minAppVersion before anything else, because a newer manifest may use fields that
+// this version does not know.
+func (m *Manager) checkEarlyMinAppVersion(dir string) error {
 	var early struct {
 		Metadata struct {
 			MinAppVersion string `yaml:"minAppVersion"`
 		} `yaml:"metadata"`
 	}
-	if raw, err := os.ReadFile(filepath.Join(packDir, pack.ManifestFileName)); err == nil {
+	if raw, err := os.ReadFile(filepath.Join(dir, pack.ManifestFileName)); err == nil {
 		if yaml.Unmarshal(raw, &early) == nil {
-			if err := m.CheckMinAppVersion(early.Metadata.MinAppVersion); err != nil {
-				return nil, err
-			}
+			return m.CheckMinAppVersion(early.Metadata.MinAppVersion)
 		}
+	}
+	return nil
+}
+
+// installable is what can be installed from a folder: one scenario, or a pack with its scenarios.
+type installable struct {
+	ID, Title, Version string
+	// Manifest is the scenario or the pack, kept with the installed record.
+	Manifest any
+}
+
+// checkFolder validates a folder that is a scenario or a pack. A pack is checked with every scenario in it. A folder
+// with no manifest is a pack without one, called implicitID, if that is set.
+func (m *Manager) checkFolder(dir, implicitID string) (*installable, error) {
+	if _, err := pack.ReadHeader(dir); errors.Is(err, pack.ErrNoManifest) && implicitID != "" && isDir(dir) {
+		return m.checkImplicitPack(dir, implicitID)
+	}
+	if !pack.IsPack(dir) {
+		p, err := m.checkPack(dir)
+		if err != nil {
+			return nil, err
+		}
+		return &installable{ID: p.Metadata.ID, Title: p.Metadata.Title, Version: p.Metadata.Version, Manifest: p}, nil
+	}
+	if err := m.checkEarlyMinAppVersion(dir); err != nil {
+		return nil, err
+	}
+	rep, err := pack.ValidatePack(dir)
+	if err != nil {
+		return nil, fmt.Errorf("validate pack: %w", err)
+	}
+	if !rep.Valid {
+		return nil, &ValidationError{Issues: rep.Issues}
+	}
+	pk, err := pack.LoadPack(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &installable{ID: pk.Metadata.ID, Title: pk.Metadata.Title, Version: pk.Metadata.Version, Manifest: pk}, nil
+}
+
+// implicitPack is kept as the manifest of a pack that has none.
+type implicitPack struct {
+	Kind      string   `json:"kind"`
+	ID        string   `json:"id"`
+	Implicit  bool     `json:"implicit"`
+	Scenarios []string `json:"scenarios"`
+}
+
+// checkImplicitPack validates every scenario in a folder that has no Pack manifest, as one pack called id.
+func (m *Manager) checkImplicitPack(dir, id string) (*installable, error) {
+	res := pack.FindScenarios(dir)
+	var issues []pack.Issue
+	for _, prob := range res.Problems {
+		issues = append(issues, pack.Issue{Path: filepath.ToSlash(prob.Subpath), Message: prob.Err.Error()})
+	}
+	seen := map[string]string{}
+	var ids []string
+	for _, sub := range res.Scenarios {
+		p, err := m.checkPack(filepath.Join(dir, sub))
+		var invalid *ValidationError
+		switch {
+		case errors.As(err, &invalid):
+			for _, is := range invalid.Issues {
+				is.Path = filepath.ToSlash(filepath.Join(sub, is.Path))
+				issues = append(issues, is)
+			}
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("%s: %w", filepath.ToSlash(sub), err)
+		}
+		if first, dup := seen[p.Metadata.ID]; dup {
+			issues = append(issues, pack.Issue{Path: filepath.ToSlash(sub), Message: fmt.Sprintf("the scenario ID %q is also used by %s. Scenario IDs must be unique within a pack", p.Metadata.ID, first)})
+			continue
+		}
+		seen[p.Metadata.ID] = filepath.ToSlash(sub)
+		ids = append(ids, p.Metadata.ID)
+	}
+	if len(issues) > 0 {
+		return nil, &ValidationError{Issues: issues}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("there is no %s in this folder, or in its subfolders up to %d levels down", pack.ManifestFileName, pack.MaxSearchDepth)
+	}
+	found := &installable{ID: id, Title: id}
+	if len(ids) == 1 {
+		// One scenario: the pack is the scenario.
+		if p, err := pack.Load(filepath.Join(dir, res.Scenarios[0])); err == nil {
+			found.Title, found.Version = p.Metadata.Title, p.Metadata.Version
+		}
+	}
+	found.Manifest = implicitPack{Kind: pack.KindPack, ID: id, Implicit: true, Scenarios: ids}
+	return found, nil
+}
+
+// checkPack validates a scenario's files.
+func (m *Manager) checkPack(packDir string) (*schema.Scenario, error) {
+	if err := m.checkEarlyMinAppVersion(packDir); err != nil {
+		return nil, err
 	}
 	valRep, err := pack.Validate(packDir)
 	if err != nil {
@@ -260,16 +357,26 @@ func recordSource(rec *store.InstalledPackRecord) string {
 	return rec.LocalPath
 }
 
-// SourceOf names the source of the pack in packDir: a Git address, or the folder itself.
+// SourceOf names the source of the scenario in packDir: the Git address or folder of the installed pack that holds
+// it, or the folder itself. Trusting a pack's source covers every scenario in the pack.
 func (m *Manager) SourceOf(ctx context.Context, packDir string) string {
 	if abs, err := filepath.Abs(packDir); err == nil {
 		packDir = abs
 	}
 	if installed, err := m.store.ListInstalledPacks(ctx); err == nil {
+		best := -1
 		for i := range installed {
-			if installed[i].LocalPath == packDir {
-				return recordSource(&installed[i])
+			rel, err := filepath.Rel(installed[i].LocalPath, packDir)
+			if err != nil || !filepath.IsLocal(rel) {
+				continue
 			}
+			// The closest installed folder wins, for a scenario installed from inside a pack that is installed too.
+			if best < 0 || len(installed[i].LocalPath) > len(installed[best].LocalPath) {
+				best = i
+			}
+		}
+		if best >= 0 {
+			return recordSource(&installed[best])
 		}
 	}
 	return packDir
@@ -334,61 +441,63 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 }
 
 // Add installs a pack from a local directory, Git repository URL (with optional #ref/Subpath), or
-// subscribed catalog ID. If the folder has no scenario of its own but its subfolders do, it installs nothing
-// and returns a SeveralPacksError that lists them.
-func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, *schema.Scenario, error) {
+// subscribed catalog ID. The folder may be a scenario or a whole pack. If it is neither, but its subfolders hold
+// packs or scenarios, it installs nothing and returns a SeveralPacksError that lists them.
+func (m *Manager) Add(ctx context.Context, opts AddOptions) (*store.InstalledPackRecord, error) {
 	src, err := m.resolveSource(ctx, opts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var root, commit string
 	if isDir(src.base) {
 		if root, err = filepath.Abs(src.base); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	} else {
 		parent, dir, head, err := m.fetch(ctx, src.base, src.ref)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		defer os.RemoveAll(parent)
 		root, commit = dir, head
 	}
-	if err := m.checkForSeveral(ctx, src, root, commit); err != nil {
-		return nil, nil, err
+	implicitID, err := m.checkForSeveral(ctx, src, root, commit)
+	if err != nil {
+		return nil, err
 	}
-	return m.addFrom(ctx, src, root, commit, opts.Replace)
+	return m.addFrom(ctx, src, root, commit, implicitID, opts.Replace)
 }
 
 // addFrom installs the pack at src.subpath in root. For a Git source, root is a fetched repository at
 // commit, and becomes the pack's own folder. For a local source, commit is empty and root stays in place.
-func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, replace bool) (*store.InstalledPackRecord, *schema.Scenario, error) {
+// implicitID is the ID of a folder of scenarios that has no Pack manifest, or "".
+func (m *Manager) addFrom(ctx context.Context, src source, root, commit, implicitID string, replace bool) (*store.InstalledPackRecord, error) {
 	checkDir, err := resolveSubpath(root, src.subpath)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	rec := &store.InstalledPackRecord{SourceType: "local", LocalPath: checkDir}
 	repoDir := ""
 	if commit != "" {
 		repoDir = filepath.Join(m.packsDir, SlugFromGitSource(src.base, src.subpath))
 		if rec.LocalPath, err = resolveSubpath(repoDir, src.subpath); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		rec.SourceType = "git"
 		rec.SourceURL = src.withRef()
 		rec.Commit = commit
 	}
 
-	p, err := m.checkPack(checkDir)
+	found, err := m.checkFolder(checkDir, implicitID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	fillFromManifest(rec, p)
+	fillFromManifest(rec, found)
 
 	// What this pack replaces: the pack with the same ID, and one that had this folder.
 	installed, err := m.store.ListInstalledPacks(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var replaced []store.InstalledPackRecord
 	for _, old := range installed {
@@ -396,10 +505,10 @@ func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, 
 			continue
 		}
 		if old.ID == rec.ID && !replace && recordSource(&old) != recordSource(rec) {
-			return nil, nil, &SourceConflictError{ID: rec.ID, Current: recordSource(&old), New: recordSource(rec)}
+			return nil, &SourceConflictError{ID: rec.ID, Current: recordSource(&old), New: recordSource(rec)}
 		}
 		if err := m.checkNotInUse(ctx, &old); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		replaced = append(replaced, old)
 	}
@@ -410,7 +519,7 @@ func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, 
 		err = m.install(ctx, root, repoDir, rec)
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	for _, old := range replaced {
 		if old.ID != rec.ID {
@@ -420,14 +529,14 @@ func (m *Manager) addFrom(ctx context.Context, src source, root, commit string, 
 			_ = os.RemoveAll(oldRoot)
 		}
 	}
-	return rec, p, nil
+	return rec, nil
 }
 
-func fillFromManifest(rec *store.InstalledPackRecord, p *schema.Scenario) {
-	rawManifest, _ := json.Marshal(p)
-	rec.ID = p.Metadata.ID
-	rec.Title = p.Metadata.Title
-	rec.Version = p.Metadata.Version
+func fillFromManifest(rec *store.InstalledPackRecord, found *installable) {
+	rawManifest, _ := json.Marshal(found.Manifest)
+	rec.ID = found.ID
+	rec.Title = found.Title
+	rec.Version = found.Version
 	rec.ManifestJSON = string(rawManifest)
 }
 
@@ -480,14 +589,14 @@ func (m *Manager) updateOne(ctx context.Context, rec *store.InstalledPackRecord,
 		return err
 	}
 	if rec.SourceType != "git" {
-		p, err := m.checkPack(rec.LocalPath)
+		found, err := m.checkFolder(rec.LocalPath, rec.ID)
 		if err != nil {
 			return err
 		}
-		if p.Metadata.ID != rec.ID {
-			return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", p.Metadata.ID)
+		if found.ID != rec.ID {
+			return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", found.ID)
 		}
-		fillFromManifest(rec, p)
+		fillFromManifest(rec, found)
 		return m.store.UpsertInstalledPack(ctx, rec)
 	}
 
@@ -510,12 +619,12 @@ func (m *Manager) updateOne(ctx context.Context, rec *store.InstalledPackRecord,
 	}
 	defer os.RemoveAll(parent)
 	newDir := filepath.Join(fetched, subpath)
-	p, err := m.checkPack(newDir)
+	found, err := m.checkFolder(newDir, rec.ID)
 	if err != nil {
 		return err
 	}
-	if p.Metadata.ID != rec.ID {
-		return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", p.Metadata.ID)
+	if found.ID != rec.ID {
+		return fmt.Errorf("the pack's ID is now %q. Remove it and add it again", found.ID)
 	}
 	if approve != nil && isDir(rec.LocalPath) {
 		changed, err := pack.ChangedFiles(rec.LocalPath, newDir)
@@ -529,7 +638,7 @@ func (m *Manager) updateOne(ctx context.Context, rec *store.InstalledPackRecord,
 	}
 
 	next := *rec
-	fillFromManifest(&next, p)
+	fillFromManifest(&next, found)
 	next.Commit = commit
 	next.SourceURL = src
 	if ref != "" {

@@ -45,18 +45,25 @@ Urumi clones the repository into `~/.urumi/packs/`. You need `git` installed. Fo
 
 You can do the same in the app. In the Library, paste the address into **Add a pack from Git or local path** at the bottom of the list and select **Add**.
 
-### A repository with several scenarios
+### A pack with several scenarios
 
-If the scenarios are in subfolders, you don't need to know their names. In the app, add the repository's address. Urumi lists the scenarios it finds, and you pick the ones you want. A scenario that is broken, or needs a newer version of Urumi, shows the reason. The list leaves out scenarios that their author marked as unlisted, such as examples.
+A folder whose `urumi.yaml` says `kind: Pack` is added whole: every scenario in it comes with it, and updates and removal act on the whole pack. If one of its scenarios is broken, Urumi says which one and adds nothing, so a pack is never half installed.
 
-On the command line, `urumi pack add` prints the same list. Add one scenario with `--subpath`, or all of them with `--all`:
+When you start a scenario from a pack for the first time, Urumi asks whether you trust the pack. Its other scenarios then start without asking again, unless one asks for more than the sandbox allows.
+
+### A repository with several packs
+
+If the packs, or scenarios outside any pack, are in subfolders, you don't need to know their names. In the app, add the repository's address. Urumi lists each pack once, with how many scenarios it holds, and each scenario that is in no pack. Pick the ones you want. Anything that is broken, or needs a newer version of Urumi, shows the reason. The list leaves out scenarios that their author marked as unlisted, such as examples.
+
+On the command line, `urumi pack add` prints the same list. Add one with `--subpath`:
 
 ```sh
-urumi pack add https://github.com/Ranjandas/urumi.git
-urumi pack add https://github.com/Ranjandas/urumi.git --all
+urumi pack add https://github.com/you/my-packs.git --subpath linux
 ```
 
-Urumi looks up to three folders down. Each scenario is updated and removed on its own. This also works for a folder of scenarios on your computer.
+Urumi looks up to three folders down. Each pack is updated and removed on its own. This also works for a folder on your computer.
+
+A folder of scenarios with no pack in it is added as one pack, named after the folder or repository. If it holds a single scenario, the pack takes that scenario's ID.
 
 ## From a folder on your computer
 

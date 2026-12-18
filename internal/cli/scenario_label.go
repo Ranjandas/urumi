@@ -7,3 +7,11 @@ func scenarioLabel(packID, scenarioID string) string {
 	}
 	return packID + "/" + scenarioID
 }
+
+// plural picks the word for n things.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}

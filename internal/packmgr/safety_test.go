@@ -86,7 +86,7 @@ func TestFailedUpdateKeepsInstalledPack(t *testing.T) {
 	writeSamplePack(t, repo, "p", "P", "1.0.0", "1.0.0")
 	first := commitAll(t, repo)
 	src := "file://" + repo
-	rec, _, err := m.Add(ctx, AddOptions{Source: src})
+	rec, err := m.Add(ctx, AddOptions{Source: src})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestFailedUpdateKeepsInstalledPack(t *testing.T) {
 		t.Errorf("update error should name the version needed: %v", err)
 	}
 	stillWorks("update")
-	if _, _, err := m.Add(ctx, AddOptions{Source: src}); !errors.As(err, &newer) {
+	if _, err := m.Add(ctx, AddOptions{Source: src}); !errors.As(err, &newer) {
 		t.Errorf("add again: %v", err)
 	}
 	stillWorks("adding it again")
@@ -151,13 +151,13 @@ func TestUpdateShowsChangedFilesAndPinsCommits(t *testing.T) {
 	second := commitAll(t, repo)
 	src := "file://" + repo
 
-	if rec, _, err := m.Add(ctx, AddOptions{Source: src, Commit: first}); err != nil || rec.Commit != first {
+	if rec, err := m.Add(ctx, AddOptions{Source: src, Commit: first}); err != nil || rec.Commit != first {
 		t.Fatalf("pinned install: %+v %v", rec, err)
 	}
 	if recs, err := m.Update(ctx, UpdateOptions{PackID: "p"}); err != nil || recs[0].Commit != first {
 		t.Fatalf("a pinned pack moved: %+v %v", recs, err)
 	}
-	if _, _, err := m.Add(ctx, AddOptions{Source: src, Commit: strings.Repeat("0", 40)}); err == nil {
+	if _, err := m.Add(ctx, AddOptions{Source: src, Commit: strings.Repeat("0", 40)}); err == nil {
 		t.Error("a commit that does not exist was installed")
 	}
 
@@ -165,7 +165,7 @@ func TestUpdateShowsChangedFilesAndPinsCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "branch", "stable", first)
-	if _, _, err := m.Add(ctx, AddOptions{Source: src, Ref: "stable"}); err != nil {
+	if _, err := m.Add(ctx, AddOptions{Source: src, Ref: "stable"}); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "branch", "-f", "stable", second)
@@ -197,15 +197,15 @@ func TestPackFromAnotherSourceNeedsConsent(t *testing.T) {
 		writeSamplePack(t, repo, "p", "P", "1.0.0", "1.0.0")
 		commitAll(t, repo)
 	}
-	old, _, err := m.Add(ctx, AddOptions{Source: "file://" + first})
+	old, err := m.Add(ctx, AddOptions{Source: "file://" + first})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var conflict *SourceConflictError
-	if _, _, err := m.Add(ctx, AddOptions{Source: "file://" + second}); !errors.As(err, &conflict) {
+	if _, err := m.Add(ctx, AddOptions{Source: "file://" + second}); !errors.As(err, &conflict) {
 		t.Fatalf("replacing without consent: %v", err)
 	}
-	rec, _, err := m.Add(ctx, AddOptions{Source: "file://" + second, Replace: true})
+	rec, err := m.Add(ctx, AddOptions{Source: "file://" + second, Replace: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestPackInUseIsNotChanged(t *testing.T) {
 	repo := filepath.Join(tmp, "repo")
 	writeSamplePack(t, repo, "p", "P", "1.0.0", "1.0.0")
 	commitAll(t, repo)
-	rec, _, err := m.Add(ctx, AddOptions{Source: "file://" + repo})
+	rec, err := m.Add(ctx, AddOptions{Source: "file://" + repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestPackInUseIsNotChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, updateErr := m.Update(ctx, UpdateOptions{PackID: "p"})
-	_, _, addErr := m.Add(ctx, AddOptions{Source: "file://" + repo})
+	_, addErr := m.Add(ctx, AddOptions{Source: "file://" + repo})
 	for what, err := range map[string]error{"update": updateErr, "add": addErr, "remove": m.Remove(ctx, "p")} {
 		var inUse *InUseError
 		if !errors.As(err, &inUse) || !strings.Contains(err.Error(), "sess-1") {

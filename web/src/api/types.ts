@@ -165,6 +165,10 @@ export interface ReportSummary {
 /** A scenario found in a subfolder of a source. */
 export interface FoundPack {
   subpath: string;
+  /** A pack is added whole, with its scenarios. A scenario outside a pack is its own pack. */
+  kind?: 'Pack' | 'Scenario';
+  /** How many scenarios a pack holds. */
+  scenarios?: number;
   id?: string;
   title?: string;
   version?: string;

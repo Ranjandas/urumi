@@ -235,13 +235,13 @@ function AppShell() {
         const { review, source, trusted, unsandboxed } = err.details;
         const state = review?.state ?? 'unsandboxed';
         const agreed = await confirm({
-          title: trusted ? 'This scenario now asks for more' : 'Do you trust this scenario?',
+          title: trusted ? 'This scenario now asks for more' : 'Do you trust this pack?',
           body: (
             <>
               <p className="text-[var(--ink2)]">
                 {trusted
-                  ? 'You trust where this scenario comes from, but it now asks for more than you agreed to. Read what it does, and start it only if that is what you expect.'
-                  : 'Scenarios can run commands on your computer. Read what this one does, and start it only if you trust where it came from.'}
+                  ? 'You trust the pack this scenario comes from, but the scenario now asks for more than you agreed to. Read what it does, and start it only if that is what you expect.'
+                  : 'The scenarios in a pack can run commands on your computer. Read what this one does, and start it only if you trust the pack it comes from. Trusting a pack covers its other scenarios too, unless one asks for more than the sandbox allows.'}
               </p>
               {review && <ContainmentBanner review={review} />}
               <div className="rounded-md border border-[var(--line)] bg-[var(--well)] px-3 py-2">

@@ -960,12 +960,31 @@ func (s *Server) handleInstallPack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	rec, p, err := s.packMgr.Add(r.Context(), req)
+	rec, err := s.packMgr.Add(r.Context(), req)
 	if err != nil {
 		writePackError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, summarizePack(p, rec.LocalPath, rec.SourceType))
+	// The answer is the first scenario of what was installed, as the Library lists it.
+	if first, ok := s.firstScenarioOf(r.Context(), rec.ID); ok {
+		writeJSON(w, http.StatusCreated, first)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, fmt.Sprintf("%s was installed, but it has no scenario that loads", rec.ID))
+}
+
+// firstScenarioOf returns the first scenario of a pack, as the Library lists it.
+func (s *Server) firstScenarioOf(ctx context.Context, packID string) (packSummary, bool) {
+	packs, _, err := s.discoverPacks(ctx)
+	if err != nil {
+		return packSummary{}, false
+	}
+	for _, p := range packs {
+		if p.PackID == packID {
+			return p, true
+		}
+	}
+	return packSummary{}, false
 }
 
 // handleInstallSeveralPacks installs the scenarios that the user picked from a several_packs answer.
@@ -1033,12 +1052,11 @@ func (s *Server) handleUpdatePack(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "pack not found")
 		return
 	}
-	p, err := pack.Load(updated[0].LocalPath)
-	if err != nil {
-		writeJSON(w, http.StatusOK, updated[0])
+	if first, ok := s.firstScenarioOf(r.Context(), updated[0].ID); ok {
+		writeJSON(w, http.StatusOK, first)
 		return
 	}
-	writeJSON(w, http.StatusOK, summarizePack(p, updated[0].LocalPath, updated[0].SourceType))
+	writeJSON(w, http.StatusOK, updated[0])
 }
 
 func (s *Server) handleListCatalogs(w http.ResponseWriter, r *http.Request) {

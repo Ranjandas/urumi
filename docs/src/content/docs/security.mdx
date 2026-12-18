@@ -9,7 +9,7 @@ This page is for anyone who wants to know what a scenario can do on their comput
 
 ## In short
 
-- Nothing in a pack runs until you start a scenario and say you trust where it came from.
+- Nothing in a pack runs until you start a scenario and say you trust the pack it comes from.
 - Before it starts, every scenario says how contained it is: **Contained**, **Asks for more** or **Unsandboxed**.
 - Commands a pack runs on your computer run in Urumi's sandbox. They can't read your home folder, reach the internet, or touch your other programs, unless the scenario asks and you agree.
 - Urumi's web interface listens only on your computer, and only the browser you opened it in can use it.
@@ -19,7 +19,7 @@ This page is for anyone who wants to know what a scenario can do on their comput
 
 Adding a pack runs nothing. Urumi reads its files and checks them, and that's all.
 
-The first time you start a scenario from a source, Urumi asks whether you trust that source. It shows what the scenario does on your computer: the scripts and programs it runs, the files and environment variables it reads, what its containers can reach, and how much of each area of your computer it uses. Urumi asks again when an update asks for more than you agreed to, and asks twice before a scenario that turns the sandbox off. In scripts, `urumi pack test --trust` and `--allow-unsandboxed` answer the same questions.
+The first time you start a scenario from a pack, Urumi asks whether you trust the pack and where it came from. Trusting a pack covers its other scenarios too, unless one asks for more than the sandbox allows. It shows what the scenario does on your computer: the scripts and programs it runs, the files and environment variables it reads, what its containers can reach, and how much of each area of your computer it uses. Urumi asks again when an update asks for more than you agreed to, and asks twice before a scenario that turns the sandbox off. In scripts, `urumi pack test --trust` and `--allow-unsandboxed` answer the same questions.
 
 When you update a pack, Urumi lists the files that changed which run commands, so you can look at them first. A failed update keeps the version you have.
 

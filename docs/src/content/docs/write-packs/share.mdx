@@ -9,26 +9,33 @@ This page is for scenario authors who want other people to use their packs. Test
 
 ## Put it in a Git repository
 
-Anyone with Urumi can install a pack from a Git repository:
-
-```sh
-urumi pack add https://github.com/you/my-packs.git --subpath linux-basics
-```
-
-Leave out `--subpath` if `urumi.yaml` is at the top of the repository.
-
-One repository can hold many packs, one per folder. Don't put an `urumi.yaml` at the top, or people only get that one:
+Put a pack's `urumi.yaml`, with `kind: Pack`, at the top of the repository, and each scenario in its own folder below it:
 
 ```text
-my-packs/
+my-pack/
+  urumi.yaml          # kind: Pack
   README.md
-  linux-basics/urumi.yaml
-  networking/urumi.yaml
+  linux-basics/
+    urumi.yaml        # kind: Scenario
+  networking/
+    urumi.yaml        # kind: Scenario
 ```
 
-People add the repository's address in the app and pick the scenarios they want. Urumi looks up to three folders down, and skips folders that start with a dot. Give each pack its own `metadata.id`.
+Anyone with Urumi can then add the whole pack:
 
-To keep a pack out of that list, such as an example or a test, set `unlisted: true` under `metadata`. `--all` skips it too. People can still add it with `--subpath`.
+```sh
+urumi pack add https://github.com/you/my-pack.git
+```
+
+Urumi looks up to three folders down, and skips folders that start with a dot. Scenario IDs must be unique within the pack; two packs may use the same one. Without a Pack manifest, a folder of scenarios is still added as one pack, named after the repository, but a manifest lets you choose its ID, title and version.
+
+One repository can also hold several packs, each in its own folder with its own Pack manifest. People pick the packs they want in the app, or add one with `--subpath`:
+
+```sh
+urumi pack add https://github.com/you/my-packs.git --subpath linux
+```
+
+A scenario outside any pack in such a repository is listed too. To keep it out of that list, such as an example or a test, set `unlisted: true` under `metadata`. People can still add it with `--subpath`.
 
 Write a short README that says what the scenario covers, which driver it uses and what the person needs installed. If the lab uses `exec`, say that it runs on the person's own computer.
 

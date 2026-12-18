@@ -76,6 +76,11 @@ export function Library({
   const [search, setSearch] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string>('All');
   const [selectedId, setSelectedId] = useState<string>(() => (packs[0] ? keyOfScenario(packs[0]) : ''));
+  // The selection is a scenario's key, or a pack's ID and a slash, for the first scenario in that pack.
+  const isSelection = (p: PackSummary) => {
+    const key = keyOfScenario(p);
+    return key === selectedId || (selectedId.endsWith('/') && key.startsWith(selectedId));
+  };
   const [chosenProfile, setChosenProfile] = useState<string>('');
 
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
@@ -118,7 +123,7 @@ export function Library({
   }, []);
 
   useEffect(() => {
-    if (packs.length > 0 && !packs.some((p) => keyOfScenario(p) === selectedId)) {
+    if (packs.length > 0 && !packs.some(isSelection)) {
       setSelectedId(keyOfScenario(packs[0]));
     }
   }, [packs, selectedId]);
@@ -148,7 +153,7 @@ export function Library({
   }, [packs, search, selectedTrack]);
 
   const selectedPack = useMemo(
-    () => packs.find((p) => keyOfScenario(p) === selectedId) ?? filteredPacks[0] ?? null,
+    () => packs.find(isSelection) ?? filteredPacks[0] ?? null,
     [packs, filteredPacks, selectedId],
   );
   const selectedKey = selectedPack ? keyOfScenario(selectedPack) : '';
@@ -239,7 +244,7 @@ export function Library({
       if (!installed) return;
       setGitSource('');
       await Promise.all([onPacksChanged(installed.id), loadCatalogs()]);
-      setSelectedId(installed.id);
+      setSelectedId(keyOfScenario(installed));
     } catch (err) {
       setInstallError(
         err instanceof APIError ? err.message : 'Unable to add from this source',
@@ -304,7 +309,7 @@ export function Library({
       });
       if (!installed) return;
       await Promise.all([onPacksChanged(installed.id), loadCatalogs()]);
-      setSelectedId(installed.id);
+      setSelectedId(keyOfScenario(installed));
       setLibraryTab('installed');
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'Unable to install catalog pack');
@@ -1315,7 +1320,8 @@ export function Library({
           onAdded={async (firstId) => {
             setGitSource('');
             await Promise.all([onPacksChanged(firstId), loadCatalogs()]);
-            setSelectedId(firstId);
+            // The ID is the pack's: select its first scenario.
+            setSelectedId(`${firstId}/`);
             setLibraryTab('installed');
           }}
           onClose={() => setFoundPacks(null)}
