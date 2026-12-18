@@ -172,7 +172,7 @@ To upgrade it, run: brew upgrade urumi"
 
   if [ -z "$VERSION" ]; then
     VERSION=$(latest_version) || VERSION=""
-    [ -n "$VERSION" ] || fail "could not find the latest version. Choose one with --version, from $REPO/releases"
+    [ -n "$VERSION" ] || fail "could not find the latest version. Before 1.0 every release is a preview: choose one with --version, from $REPO/releases"
   fi
   VERSION=${VERSION#v}
   case "$VERSION" in
