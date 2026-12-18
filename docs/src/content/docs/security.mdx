@@ -1,0 +1,113 @@
+---
+title: Security
+description: What keeps your computer safe when an exam runs on it, what doesn't, and how to report a security problem.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for anyone who wants to know what an exam can do on their computer before they run one. Urumi builds real labs on your own computer, and exam packs come from other people, so it matters what a pack can reach. This page says what protects you, what doesn't, and how to report a problem.
+
+## In short
+
+- Nothing in a pack runs until you start an exam and say you trust where it came from.
+- Before it starts, every exam says how contained it is: **Contained**, **Asks for more** or **Unsandboxed**.
+- Commands a pack runs on your computer run in Urumi's sandbox. They can't read your home folder, reach the internet, or touch your other programs, unless the exam asks and you agree.
+- Urumi's web interface listens only on your computer, and only the browser you opened it in can use it.
+- Urumi sends nothing about you anywhere.
+
+## Before an exam runs
+
+Adding a pack runs nothing. Urumi reads its files and checks them, and that's all.
+
+The first time you start an exam from a source, Urumi asks whether you trust that source. It shows what the exam does on your computer: the scripts and programs it runs, the files and environment variables it reads, what its containers can reach, and how much of each area of your computer it uses. Urumi asks again when an update asks for more than you agreed to, and asks twice before an exam that turns the sandbox off. In scripts, `urumi pack test --trust` and `--allow-unsandboxed` answer the same questions.
+
+When you update a pack, Urumi lists the files that changed which run commands, so you can look at them first. A failed update keeps the version you have.
+
+[Before an exam runs](/urumi/take-exams/add-exams/#before-an-exam-runs) shows what each state means.
+
+## The sandbox
+
+Every command a pack runs on your computer runs in Urumi's sandbox: lab scripts, hooks, background programs, checks that run commands, terminals, and Terraform or OpenTofu. Programs they start stay in it too.
+
+| A command in the sandbox can | It can't, unless the exam asks and you agree |
+| --- | --- |
+| Read and change the lab's own folders | Read your home folder, other users' folders, other disks, or shared temporary folders |
+| Read the pack and the system's programs | Run programs installed in your home folder |
+| Connect to programs on this computer | Reach the internet or other computers |
+| Use Unix sockets in the lab's own folders | Use Docker's socket, the SSH agent, or other Unix sockets |
+| Signal programs in its own sandbox | Signal or inspect your other programs |
+
+An exam can [ask for more](/urumi/write-exams/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. You see what it asks for before it starts. Reading your files together with the internet, and Docker, are shown as high risk, because what an exam reads could then leave your computer.
+
+The sandbox is built on what each system provides:
+
+| System | Built on | Needs |
+| --- | --- | --- |
+| macOS | Seatbelt (`sandbox-exec`) | Nothing more |
+| Linux | Landlock, and a seccomp filter that checks each connection | Linux 6.12 or later, on the computer itself rather than in a container |
+| Windows | Microsoft's [MXC](https://github.com/microsoft/mxc) process container | Windows 11 24H2 or later with the September 2026 update, and Git for Windows 2.98 or later |
+
+If your computer can't run the sandbox, Urumi says why, and exams that run commands on your computer don't start. It never falls back to running them without the sandbox. You can turn the sandbox off with `URUMI_SANDBOX=off`. Urumi then says so at the top of the library and when it starts, and every exam that runs commands shows as **Unsandboxed**. [What the sandbox needs](/urumi/take-exams/add-exams/#what-the-sandbox-needs) has the details.
+
+On Windows, MXC sends Microsoft the [required diagnostic data](https://github.com/microsoft/mxc/blob/main/docs/telemetry.md) it describes. By Microsoft's account, that data doesn't include command lines, environment values or complete file paths.
+
+## What the sandbox doesn't stop
+
+**Contained** means an exam's commands are kept away from your files and the internet. It doesn't mean nothing can go wrong:
+
+- Commands can do anything in the lab's own folders, including deleting your work there.
+- Commands can connect to programs on this computer, such as a local database. A program that listens without a password is open to them.
+- Commands see your environment variables unless the exam lists the ones it needs.
+- Commands can use as much processor time, memory and disk space as they like.
+- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the exam starts. Docker Compose itself, and the `solve-all.sh` scripts that `urumi pack test` runs for container labs, run outside the sandbox.
+- Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the exam starts.
+- A flaw in the system's sandbox could let a command out, so the trust question still matters.
+
+<Aside type="caution">
+Only start exams from people you trust, as you would with any script you download. The sandbox limits what a mistake or a bad pack can do. It doesn't make an untrusted pack safe.
+</Aside>
+
+## Urumi's web interface
+
+Urumi's interface is a web page served by the `urumi` program on your computer.
+
+- It listens only on `127.0.0.1`, so other computers can't reach it.
+- Each time Urumi starts, it makes a new random key. Only a page that has the key can use Urumi. The link Urumi opens in your browser works once, and only for a short time.
+- Urumi refuses requests from other websites, and requests that use another host name, so a web page you visit can't use Urumi even though it runs on your computer.
+- Urumi's pages can't be shown inside other websites.
+- Web tabs that show a lab's web pages run on ports of their own, each with its own one-time key. A lab's page can't use Urumi's interface or read your other tabs.
+- The editor never follows links out of the lab's folder.
+- The first time a terminal connects to a lab machine over SSH, Urumi remembers the machine's key. If the key changes later, Urumi stops and asks before it connects.
+
+## Your data
+
+Urumi keeps your exams, attempts and score reports in the `.urumi` folder in your home folder. On macOS and Linux, only you can read it.
+
+- Values an exam marks as secret, such as passwords loaded with `envFrom`, are hidden in results and reports.
+- During an attempt, the checks and expected answers stay in the `urumi` program. They are never sent to the browser.
+- Urumi sends nothing about you or your attempts anywhere. It goes online only to download the packs and catalogs you add, and for whatever your labs do.
+
+Everything runs and is graded on your own computer, so a score report is a practice result, not a proctored one. Someone with the pack can read its answers.
+
+## Check your download
+
+Each release lists the SHA-256 checksum of every file, and GitHub attests that it built them from this repository. The install script checks the checksum for you. [Install Urumi](/urumi/get-started/install/) shows how to check a download yourself, and how to verify the attestation with the GitHub CLI.
+
+## Report a security problem
+
+Please don't open a public issue. In the [Urumi repository](https://github.com/Ranjandas/urumi), open the **Security** tab and select **Report a vulnerability**. Only the maintainers can see your report.
+
+Say which version you use (`urumi version`), what an attacker could do, and how to reproduce it. Only the latest release gets security fixes.
+
+These are security problems:
+
+- Anything in a pack running before you start an exam and agree to it.
+- A command in the sandbox reaching something it shouldn't, as listed above, without the exam asking and you agreeing.
+- A lab's content, such as a web page or terminal output, controlling Urumi or reading your files through it.
+- Another website, another program, or another user of the computer using Urumi or reading your attempts.
+- A value marked as secret showing up in a result or report.
+
+These are not:
+
+- An exam you trusted doing harm with what you agreed to, or with the sandbox turned off.
+- Someone reading the answers of a pack they have, or cheating in their own practice exam.

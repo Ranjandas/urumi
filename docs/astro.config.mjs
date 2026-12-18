@@ -123,6 +123,7 @@ export default defineConfig({
             { label: 'Release notes', slug: 'help/release-notes' },
           ],
         },
+        { label: 'Security', slug: 'security' },
         { label: 'The story behind Urumi', slug: 'story' },
       ],
     }),
