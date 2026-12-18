@@ -29,6 +29,9 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race ./...
+        env:
+          # The sandbox's tests fail here, rather than skip, if this runner can't run the sandbox.
+          URUMI_SANDBOX_REQUIRED: "1"
       - name: Build
         run: |
           go build -o ./bin/urumi ./cmd/urumi
