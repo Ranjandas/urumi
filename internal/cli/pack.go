@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
@@ -53,10 +54,10 @@ func newPackValidateCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "validate <path>",
-		Short: "Validate a scenario against the urumi.dev/v1beta1 schema and semantic rules",
+		Short: "Validate a scenario, or a pack with all its scenarios, against the urumi.dev/v1beta1 schema and semantic rules",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			report, err := pack.Validate(args[0])
+			report, err := pack.ValidatePath(args[0])
 			if err != nil {
 				return err
 			}
@@ -70,11 +71,13 @@ func newPackValidateCmd() *cobra.Command {
 				}
 			} else if report.Valid {
 				fmt.Fprintf(out, "PASS %s (%s v%s)\n", report.PackDir, report.PackID, report.Version)
+				writeScenarioResults(out, report)
 				for _, w := range report.Warnings {
 					fmt.Fprintf(out, "  ! WARNING [%s] %s\n", w.Path, w.Message)
 				}
 			} else {
 				fmt.Fprintf(out, "FAIL %s (%d issue(s))\n", report.PackDir, len(report.Issues))
+				writeScenarioResults(out, report)
 				for _, iss := range report.Issues {
 					fmt.Fprintf(out, "  - [%s] %s\n", iss.Path, iss.Message)
 				}
@@ -100,12 +103,18 @@ func newPackTestCmd() *cobra.Command {
 	var asJSON bool
 	var trust bool
 	var allowUnsandboxed bool
+	var scenarioID string
 
 	cmd := &cobra.Command{
 		Use:   "test <path>",
 		Short: "Run an automated baseline-fail and solve-all pass verification against a scenario",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, err := resolveScenarioDir(args[0], scenarioID)
+			if err != nil {
+				return err
+			}
+			args = []string{dir}
 			baseDir, err := os.MkdirTemp("", "urumi-packtest-drivers-*")
 			if err != nil {
 				return err
@@ -221,12 +230,61 @@ func newPackTestCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&profile, "profile", "", "Infrastructure profile to test (defaults to pack defaultProfile)")
+	cmd.Flags().StringVar(&profile, "profile", "", "Infrastructure profile to test (defaults to the scenario's defaultProfile)")
+	cmd.Flags().StringVar(&scenarioID, "scenario", "", "When <path> is a pack, the ID of the scenario to test")
 	cmd.Flags().BoolVar(&trust, "trust", false, "Run the pack's commands on this computer without asking")
 	cmd.Flags().BoolVar(&allowUnsandboxed, "allow-unsandboxed", false, "With --trust, run a scenario that turns the sandbox off")
 	cmd.Flags().BoolVar(&keepOnFail, "keep-on-fail", false, "Preserve provisioned environment on failure for debugging")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output test report as JSON")
 	return cmd
+}
+
+// writeScenarioResults lists, for a pack, each scenario that was validated with it.
+func writeScenarioResults(out io.Writer, report *pack.ValidationReport) {
+	for _, sc := range report.Scenarios {
+		mark := "ok  "
+		if !sc.Valid {
+			mark = "FAIL"
+		}
+		fmt.Fprintf(out, "  %s %s (%s v%s)\n", mark, sc.Path, sc.ID, sc.Version)
+	}
+}
+
+// resolveScenarioDir returns the folder of the scenario to test. path is a scenario, or a pack, and then scenarioID
+// picks one of its scenarios.
+func resolveScenarioDir(path, scenarioID string) (string, error) {
+	if !pack.IsPack(path) {
+		if scenarioID != "" {
+			p, err := pack.Load(path)
+			if err != nil {
+				return "", err
+			}
+			if p.Metadata.ID != scenarioID {
+				return "", fmt.Errorf("%s is the scenario %q, not %q", path, p.Metadata.ID, scenarioID)
+			}
+		}
+		return path, nil
+	}
+	found := pack.FindScenarios(path)
+	var choices []string
+	for _, sub := range found.Scenarios {
+		dir := filepath.Join(path, sub)
+		h, err := pack.ReadHeader(dir)
+		if err != nil {
+			continue
+		}
+		if scenarioID != "" && h.Metadata.ID == scenarioID {
+			return dir, nil
+		}
+		choices = append(choices, fmt.Sprintf("  %s (%s)", h.Metadata.ID, filepath.ToSlash(sub)))
+	}
+	if len(choices) == 0 {
+		return "", fmt.Errorf("%s is a pack with no scenarios to test", path)
+	}
+	if scenarioID != "" {
+		return "", fmt.Errorf("the pack in %s has no scenario %q. Its scenarios are:\n%s", path, scenarioID, strings.Join(choices, "\n"))
+	}
+	return "", fmt.Errorf("%s is a pack. Choose a scenario to test with --scenario <id>:\n%s", path, strings.Join(choices, "\n"))
 }
 
 func newPackAddCmd() *cobra.Command {

@@ -40,6 +40,13 @@ func TestEveryScenarioInTheRepositoryIsValid(t *testing.T) {
 			t.Errorf("%s: %v", rel(root, path), err)
 			return nil
 		}
+		if h.Kind == pack.KindPack {
+			report, err := pack.ValidatePack(dir)
+			if err != nil || !report.Valid {
+				t.Errorf("the pack %s is not valid: %v %+v", rel(root, path), err, report)
+			}
+			return nil
+		}
 		if h.Kind != pack.KindScenario {
 			return nil
 		}

@@ -31,8 +31,8 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 | `urumi pack list` | List your packs. |
 | `urumi pack update [pack-id]` | Fetch the latest version of a pack from Git, or of every pack if you give no ID. |
 | `urumi pack remove <pack-id>` | Remove a pack from your library. A local folder is left where it is. |
-| `urumi pack validate <folder>` | Check a pack's format. See [Test your pack](/urumi/write-packs/test/). |
-| `urumi pack test <folder>` | Build the lab, check it fails untouched and passes when solved, then remove it. |
+| `urumi pack validate <folder>` | Check a scenario's format, or a pack's and every scenario in it. See [Test your pack](/urumi/write-packs/test/). |
+| `urumi pack test <folder>` | Build a scenario's lab, check it fails untouched and passes when solved, then remove it. |
 
 | Option | For | What it does |
 | --- | --- | --- |
@@ -44,6 +44,7 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 | `--yes` | `update` | Apply updates without showing the changed files first. |
 | `--trust` | `test` | Don't ask whether you trust the pack. Use this in scripts. |
 | `--profile <name>` | `test` | Test this profile instead of the default one. |
+| `--scenario <id>` | `test` | When the folder is a pack, the scenario to test. |
 | `--keep-on-fail` | `test` | Leave the lab running if the test fails. |
 | `--json` | `list`, `validate`, `test` | Print the result as JSON. |
 

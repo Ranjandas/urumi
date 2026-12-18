@@ -44,6 +44,11 @@ func Load(packDir string) (*schema.Scenario, error) {
 }
 
 func validateJSONSchema(rawYAML []byte) []Issue {
+	return validateAgainst(rawYAML, schema.ScenarioV1beta1SchemaJSON, "scenario.v1beta1.schema.json")
+}
+
+// validateAgainst checks a manifest against one of the embedded JSON Schemas.
+func validateAgainst(rawYAML, schemaJSON []byte, schemaName string) []Issue {
 	var generic any
 	if err := yaml.Unmarshal(rawYAML, &generic); err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("invalid YAML syntax: %v", err)}}
@@ -59,16 +64,16 @@ func validateJSONSchema(rawYAML []byte) []Issue {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("decode JSON instance: %v", err)}}
 	}
 
-	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema.ScenarioV1beta1SchemaJSON))
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaJSON))
 	if err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("internal schema error: %v", err)}}
 	}
 
 	compiler := jsonschema.NewCompiler()
-	if err := compiler.AddResource("scenario.v1beta1.schema.json", schemaDoc); err != nil {
+	if err := compiler.AddResource(schemaName, schemaDoc); err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("compile resource error: %v", err)}}
 	}
-	compiled, err := compiler.Compile("scenario.v1beta1.schema.json")
+	compiled, err := compiler.Compile(schemaName)
 	if err != nil {
 		return []Issue{{Path: ManifestFileName, Message: fmt.Sprintf("compile schema error: %v", err)}}
 	}

@@ -12,3 +12,9 @@ var ScenarioV1beta1SchemaJSON []byte
 //
 //go:embed catalog.v1.schema.json
 var CatalogV1SchemaJSON []byte
+
+// PackV1beta1SchemaJSON contains the embedded JSON Schema (Draft 2020-12) for a pack manifest
+// (urumi.dev/v1beta1, kind: Pack).
+//
+//go:embed pack.v1beta1.schema.json
+var PackV1beta1SchemaJSON []byte

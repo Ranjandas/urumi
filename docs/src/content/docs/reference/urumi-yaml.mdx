@@ -1,6 +1,6 @@
 ---
 title: urumi.yaml reference
-description: Every field in a scenario's urumi.yaml, what it does and whether it is required.
+description: Every field in a scenario or pack urumi.yaml, what it does and whether it is required.
 ---
 
 This page is for scenario authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How packs work](/urumi/write-packs/how-packs-work/).
@@ -234,3 +234,34 @@ See [Passwords and other secrets](/urumi/write-packs/checks/#passwords-and-other
 | `extract` | map | For `json`, `yaml` and `command`: variable names and the path of each value, such as `VAULT_TOKEN: root_token`. |
 | `secret` | true or false | Hide the value as `[REDACTED]` in results. Default `true`. |
 | `optional` | true or false | Carry on if the value is missing. Default `false`. |
+
+## Pack
+
+A pack's `urumi.yaml` sits at the root of a repository or folder, with `kind: Pack`. It is optional. A pack groups the scenarios in its folders, up to three levels down, and is what people add, update and remove. It doesn't list its scenarios. Scenario IDs must be unique within a pack, and a pack can't hold another pack. The JSON schema is [`pkg/schema/pack.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/pack.v1beta1.schema.json).
+
+```yaml
+apiVersion: urumi.dev/v1beta1
+kind: Pack
+metadata:
+  id: my-labs
+  title: "My Labs"
+  version: "0.1.0"
+```
+
+{/* schema: pack.root */}
+
+| Field | Type | What it does |
+| --- | --- | --- |
+| `apiVersion` | text | **Required.** Always `urumi.dev/v1beta1`. |
+| `kind` | text | **Required.** Always `Pack`. |
+| `metadata.id` | ID | **Required.** The pack's ID. People install, update and remove the pack by it. |
+| `metadata.title` | text | **Required.** The pack's name. |
+| `metadata.version` | text | **Required.** The pack's version, such as `0.1.0`. Each scenario keeps its own version too. |
+| `metadata.minAppVersion` | version | The oldest Urumi that can use the pack. |
+| `metadata.authors[].name` | text | **Required** for each author. |
+| `metadata.authors[].url` | web address | The author's page. |
+| `metadata.license` | text | The licence, such as `Apache-2.0`. |
+| `metadata.summary` | text | One or two sentences about the pack. |
+| `metadata.homepage` | web address | Where people find out more and send feedback. |
+
+`urumi pack validate` on a pack's folder checks the pack and every scenario in it. `urumi pack test` tests one scenario: on a pack's folder, name it with `--scenario <id>`.
