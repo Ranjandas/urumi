@@ -158,13 +158,14 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 
 	sessCtx := pkgdriver.SessionContext{
-		SessionID: sessionID,
-		PackID:    p.Metadata.ID,
-		PackDir:   absPack,
-		Profile:   profName,
-		StateDir:  stateDir,
-		Env:       envState.HostEnv,
-		CleanEnv:  envState.CleanEnv,
+		SessionID:  sessionID,
+		PackID:     p.Metadata.ID,
+		ScenarioID: p.Metadata.ID,
+		PackDir:    absPack,
+		Profile:    profName,
+		StateDir:   stateDir,
+		Env:        envState.HostEnv,
+		CleanEnv:   envState.CleanEnv,
 	}
 	drvCfg := pkgdriver.DriverConfig{
 		Driver:        profSpec.Driver,

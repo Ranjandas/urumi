@@ -91,10 +91,10 @@ export const apiClient = {
 
   listPacks: () => requestJSON<{ packs: PackSummary[]; problems?: PackProblem[] }>('/api/packs'),
 
-  preflightPack: (packId: string, profile?: string) => {
+  preflightScenario: (packId: string, scenarioId: string, profile?: string) => {
     const q = profile ? `?profile=${encodeURIComponent(profile)}` : '';
     return requestJSON<PreflightReport>(
-      `/api/packs/${encodeURIComponent(packId)}/preflight${q}`,
+      `/api/packs/${encodeURIComponent(packId)}/scenarios/${encodeURIComponent(scenarioId)}/preflight${q}`,
     );
   },
 
@@ -147,6 +147,7 @@ export const apiClient = {
 
   createSession: (payload: {
     packId: string;
+    scenarioId?: string;
     profile?: string;
     mode: SessionMode;
     async?: boolean;

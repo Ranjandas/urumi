@@ -52,7 +52,7 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 		t.Fatalf("install: %d %v", status, body)
 	}
 	call(http.MethodGet, "/api/packs", "")
-	if status, body := call(http.MethodGet, "/api/packs/trust-pack/preflight", ""); status != http.StatusOK {
+	if status, body := call(http.MethodGet, "/api/packs/trust-pack/scenarios/trust-pack/preflight", ""); status != http.StatusOK {
 		t.Fatalf("preflight: %d %v", status, body)
 	}
 	call(http.MethodPost, "/api/packs/trust-pack/update", "{}")
@@ -98,8 +98,8 @@ func TestNothingFromAPackRunsBeforeTrustAndStart(t *testing.T) {
 		t.Fatalf("submit: %d %v", status, body)
 	}
 	_, report := call(http.MethodGet, "/api/sessions/"+id+"/report", "")
-	if hash, _ := report["packHash"].(string); !strings.HasPrefix(hash, "sha256:") {
-		t.Errorf("report has no pack hash: %v", report["packHash"])
+	if hash, _ := report["scenarioHash"].(string); !strings.HasPrefix(hash, "sha256:") {
+		t.Errorf("report has no scenario hash: %v", report["scenarioHash"])
 	}
 	if status, body := call(http.MethodDelete, "/api/sessions/"+id, ""); status != http.StatusOK {
 		t.Fatalf("delete: %d %v", status, body)

@@ -49,7 +49,8 @@ const SUBMITTABLE = ['active', 'paused', 'grading'];
 
 export interface InterruptedSessionsNoticeProps {
   sessions: SessionRecord[];
-  packTitle: (packId: string) => string;
+  /** The title of the scenario a session runs. */
+  titleOf: (session: SessionRecord) => string;
   onSubmit: (sessionId: string) => Promise<void>;
   onRemoveLab: (sessionId: string) => Promise<void>;
 }
@@ -57,7 +58,7 @@ export interface InterruptedSessionsNoticeProps {
 /** Lists sessions that were cut short, for example by a crash, and lets people submit or remove them. */
 export function InterruptedSessionsNotice({
   sessions,
-  packTitle,
+  titleOf,
   onSubmit,
   onRemoveLab,
 }: InterruptedSessionsNoticeProps) {
@@ -78,7 +79,7 @@ export function InterruptedSessionsNotice({
           <InterruptedSessionRow
             key={s.id}
             session={s}
-            title={packTitle(s.packId)}
+            title={titleOf(s)}
             onSubmit={onSubmit}
             onRemoveLab={onRemoveLab}
           />
@@ -151,12 +152,13 @@ function InterruptedSessionRow({
 
 export interface KeptLabsNoticeProps {
   sessions: SessionRecord[];
-  packTitle: (packId: string) => string;
+  /** The title of the scenario a session runs. */
+  titleOf: (session: SessionRecord) => string;
   onStopLab: (sessionId: string) => Promise<void>;
 }
 
 /** Lists every kept lab, so that starting another one alongside it is a deliberate choice. */
-export function KeptLabsNotice({ sessions, packTitle, onStopLab }: KeptLabsNoticeProps) {
+export function KeptLabsNotice({ sessions, titleOf, onStopLab }: KeptLabsNoticeProps) {
   const kept = sessions.filter((s) => s.state === 'kept');
   if (kept.length === 0) return null;
   return (
@@ -172,7 +174,7 @@ export function KeptLabsNotice({ sessions, packTitle, onStopLab }: KeptLabsNotic
         {kept.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {packTitle(s.packId)}{' '}
+              {titleOf(s)}{' '}
               <span className="font-mono-tabular opacity-75">
                 · {s.profile} · {new Date(s.createdAt).toLocaleString()}
               </span>

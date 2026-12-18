@@ -131,7 +131,7 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 	if len(kept) > 0 {
 		fmt.Fprintf(out, "\nNotice: %d lab(s) you chose to keep may still be running:\n", len(kept))
 		for _, rec := range kept {
-			fmt.Fprintf(out, "  - %s (pack=%s, driver=%s)\n", rec.ID, rec.PackID, rec.Driver)
+			fmt.Fprintf(out, "  - %s (scenario=%s, driver=%s)\n", rec.ID, scenarioLabel(rec.PackID, rec.ScenarioID), rec.Driver)
 		}
 		fmt.Fprintln(out, "Select Stop lab in the Library to remove them, or run:")
 		fmt.Fprintln(out, "  urumi cleanup --include-kept")
@@ -139,7 +139,7 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 	if len(inUse) > 0 {
 		fmt.Fprintf(out, "\nNotice: %d session(s) are in progress in another Urumi window:\n", len(inUse))
 		for _, rec := range inUse {
-			fmt.Fprintf(out, "  - %s (pack=%s, state=%s, process=%d)\n", rec.ID, rec.PackID, rec.State, rec.OwnerPID)
+			fmt.Fprintf(out, "  - %s (scenario=%s, state=%s, process=%d)\n", rec.ID, scenarioLabel(rec.PackID, rec.ScenarioID), rec.State, rec.OwnerPID)
 		}
 	}
 	if len(unfinished) == 0 {
@@ -148,7 +148,7 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 
 	fmt.Fprintf(out, "\nNotice: found %d unfinished session(s) in the database (left untouched):\n", len(unfinished))
 	for _, rec := range unfinished {
-		fmt.Fprintf(out, "  - %s (pack=%s, driver=%s, state=%s)\n", rec.ID, rec.PackID, rec.Driver, rec.State)
+		fmt.Fprintf(out, "  - %s (scenario=%s, driver=%s, state=%s)\n", rec.ID, scenarioLabel(rec.PackID, rec.ScenarioID), rec.Driver, rec.State)
 	}
 	fmt.Fprintln(out, "Submit them or remove their labs in the Library, or clean them up with:")
 	fmt.Fprintln(out, "  urumi cleanup --dry-run")

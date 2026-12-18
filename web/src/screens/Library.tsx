@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient, APIError } from '../api/client';
+import { keyOfScenario, keyOfSession } from '../api/scenarioKey';
 import { isSafeHttpHref } from '../components/workbench/MarkdownView';
 import type {
   CatalogPackEntry,
@@ -74,7 +75,7 @@ export function Library({
 }: LibraryProps) {
   const [search, setSearch] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string>('All');
-  const [selectedId, setSelectedId] = useState<string>(() => packs[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState<string>(() => (packs[0] ? keyOfScenario(packs[0]) : ''));
   const [chosenProfile, setChosenProfile] = useState<string>('');
 
   const [preflight, setPreflight] = useState<PreflightReport | null>(null);
@@ -117,8 +118,8 @@ export function Library({
   }, []);
 
   useEffect(() => {
-    if (packs.length > 0 && !packs.some((p) => p.id === selectedId)) {
-      setSelectedId(packs[0].id);
+    if (packs.length > 0 && !packs.some((p) => keyOfScenario(p) === selectedId)) {
+      setSelectedId(keyOfScenario(packs[0]));
     }
   }, [packs, selectedId]);
 
@@ -135,6 +136,7 @@ export function Library({
       const haystack = [
         p.title,
         p.id,
+        p.packTitle ?? '',
         p.summary ?? '',
         ...(p.tags ?? []),
         ...Object.values(p.profiles).map((pr) => pr.driver),
@@ -146,9 +148,10 @@ export function Library({
   }, [packs, search, selectedTrack]);
 
   const selectedPack = useMemo(
-    () => packs.find((p) => p.id === selectedId) ?? filteredPacks[0] ?? null,
+    () => packs.find((p) => keyOfScenario(p) === selectedId) ?? filteredPacks[0] ?? null,
     [packs, filteredPacks, selectedId],
   );
+  const selectedKey = selectedPack ? keyOfScenario(selectedPack) : '';
 
   // The chosen profile may belong to another scenario, so fall back to this scenario's default.
   const selectedProfile = !selectedPack
@@ -159,14 +162,14 @@ export function Library({
 
   const preflightSeq = useRef(0);
 
-  const runPreflight = async (packId: string, profile: string) => {
+  const runPreflight = async (scenario: PackSummary, profile: string) => {
     // Only the newest check counts: an answer about another scenario may arrive late.
     const seq = ++preflightSeq.current;
     setPreflight(null);
     setPreflightLoading(true);
     setPreflightError(null);
     try {
-      const report = await apiClient.preflightPack(packId, profile);
+      const report = await apiClient.preflightScenario(scenario.packId || scenario.id, scenario.id, profile);
       if (seq === preflightSeq.current) setPreflight(report);
     } catch (err) {
       if (seq === preflightSeq.current) {
@@ -180,8 +183,8 @@ export function Library({
   useEffect(() => {
     if (!selectedPack || !selectedProfile) return;
     setLaunchError(null);
-    void runPreflight(selectedPack.id, selectedProfile);
-  }, [selectedPack?.id, selectedProfile]);
+    void runPreflight(selectedPack, selectedProfile);
+  }, [selectedKey, selectedProfile]);
 
   const installPack = async (
     source: string,
@@ -348,7 +351,7 @@ export function Library({
     setPackManageBusy(true);
     setPackManageError(null);
     try {
-      await updatePackById(selectedPack.id);
+      await updatePackById(selectedPack.packId || selectedPack.id);
     } catch (err) {
       setPackManageError(err instanceof Error ? err.message : 'Pack update failed');
     } finally {
@@ -361,7 +364,7 @@ export function Library({
     setPackManageBusy(true);
     setPackManageError(null);
     try {
-      await removePackById(selectedPack.id);
+      await removePackById(selectedPack.packId || selectedPack.id);
     } catch (err) {
       setPackManageError(err instanceof Error ? err.message : 'Pack removal failed');
     } finally {
@@ -407,18 +410,22 @@ export function Library({
   const packAttempts = useMemo(() => {
     if (!selectedPack) return [];
     return sessions
-      .filter((s) => s.packId === selectedPack.id)
+      .filter((s) => keyOfSession(s) === selectedKey)
       .slice(0, 10)
       .reverse();
-  }, [sessions, selectedPack]);
+  }, [sessions, selectedPack, selectedKey]);
+
+  // A session's title is its scenario's, or its ID when the scenario is no longer in the Library.
+  const titleOfSession = (sess: SessionRecord) =>
+    packs.find((p) => keyOfScenario(p) === keyOfSession(sess))?.title ?? sess.scenarioId ?? sess.packId;
 
   const activeProfileBrief = selectedPack ? selectedPack.profiles[selectedProfile] : undefined;
   const strictEnabled = selectedPack?.settings.modes?.strict?.enabled ?? true;
   const practiceEnabled = selectedPack?.settings.modes?.practice?.enabled ?? true;
   // The chosen mode resets to the scenario's default when another scenario is selected.
-  const [modeChoice, setModeChoice] = useState<{ packId: string; mode: SessionMode } | null>(null);
+  const [modeChoice, setModeChoice] = useState<{ key: string; mode: SessionMode } | null>(null);
   const chosenMode: SessionMode =
-    modeChoice && modeChoice.packId === selectedPack?.id ? modeChoice.mode : defaultMode(practiceEnabled, strictEnabled);
+    modeChoice && modeChoice.key === selectedKey ? modeChoice.mode : defaultMode(practiceEnabled, strictEnabled);
   const chosenModeEnabled = chosenMode === 'strict' ? strictEnabled : practiceEnabled;
   const preflightReady = preflight?.ready ?? false;
   // A scenario whose commands need the sandbox can't start where the sandbox can't run. The server refuses it too.
@@ -657,7 +664,7 @@ export function Library({
             </div>
           ) : (
             filteredPacks.map((pack) => {
-              const isSelected = selectedPack?.id === pack.id;
+              const isSelected = selectedKey === keyOfScenario(pack);
               const defaultReview = pack.profiles[pack.defaultProfile]?.review;
               const drvName =
                 pack.profiles[pack.defaultProfile]?.driver ??
@@ -665,9 +672,10 @@ export function Library({
                 'exec';
               return (
                 <button
-                  key={pack.id}
+                  key={keyOfScenario(pack)}
                   type="button"
-                  onClick={() => setSelectedId(pack.id)}
+                  onClick={() => setSelectedId(keyOfScenario(pack))}
+                  aria-pressed={isSelected}
                   className={`w-full text-left px-5 py-4 transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--fill)] text-[var(--onfill)]'
@@ -758,7 +766,7 @@ export function Library({
           <div className="empty:hidden mb-6 max-w-4xl mx-auto">
             <InterruptedSessionsNotice
               sessions={sessions}
-              packTitle={(id) => packs.find((p) => p.id === id)?.title ?? id}
+              titleOf={titleOfSession}
               onSubmit={onSubmitInterrupted}
               onRemoveLab={onStopLab}
             />
@@ -892,7 +900,7 @@ export function Library({
 
                   <KeptLabsNotice
                     sessions={sessions}
-                    packTitle={(id) => packs.find((p) => p.id === id)?.title ?? id}
+                    titleOf={titleOfSession}
                     onStopLab={onStopLab}
                   />
 
@@ -900,7 +908,7 @@ export function Library({
                   <div className="space-y-3 pt-1">
                     <ModeSwitch
                       value={chosenMode}
-                      onChange={(mode) => selectedPack && setModeChoice({ packId: selectedPack.id, mode })}
+                      onChange={(mode) => selectedPack && setModeChoice({ key: selectedKey, mode })}
                       practiceEnabled={practiceEnabled}
                       strictEnabled={strictEnabled}
                       disabled={launchingMode !== null}
@@ -971,7 +979,7 @@ export function Library({
                   variant="secondary"
                   size="sm"
                   disabled={preflightLoading}
-                  onClick={() => selectedPack && void runPreflight(selectedPack.id, selectedProfile)}
+                  onClick={() => selectedPack && void runPreflight(selectedPack, selectedProfile)}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${preflightLoading ? 'animate-spin' : ''}`} />
                   Re-check
@@ -1230,8 +1238,7 @@ export function Library({
                 [...sessions]
                   .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
                   .map((sess) => {
-                    const packTitle =
-                      packs.find((p) => p.id === sess.packId)?.title ?? sess.packId;
+                    const packTitle = titleOfSession(sess);
                     return (
                       <div key={sess.id} className="px-5 py-4 space-y-2">
                         <div className="flex items-start justify-between gap-2">

@@ -38,7 +38,7 @@ func ExportMarkdown(rep *grader.Report) ([]byte, error) {
 		verdict = "PASSED"
 	}
 
-	fmt.Fprintf(&b, "# Urumi Score Report — %s\n\n", rep.PackTitle)
+	fmt.Fprintf(&b, "# Urumi Score Report — %s\n\n", rep.ScenarioTitle)
 	fmt.Fprintf(&b, "**Verdict:** %s (%.1f%% · %.1f / %.1f points · Pass threshold %.1f%%)\n\n",
 		verdict, rep.Percentage, rep.Score, rep.MaxScore, rep.PassingScore)
 	if incomplete {
@@ -50,7 +50,11 @@ func ExportMarkdown(rep *grader.Report) ([]byte, error) {
 	if rep.SessionID != "" {
 		fmt.Fprintf(&b, "| Session ID | `%s` |\n", rep.SessionID)
 	}
-	fmt.Fprintf(&b, "| Pack ID | `%s` |\n", rep.PackID)
+	fmt.Fprintf(&b, "| Pack | `%s` |\n", rep.PackID)
+	fmt.Fprintf(&b, "| Scenario | `%s` |\n", rep.ScenarioID)
+	if rep.ScenarioVersion != "" {
+		fmt.Fprintf(&b, "| Scenario version | `%s` |\n", rep.ScenarioVersion)
+	}
 	if rep.Mode != "" {
 		fmt.Fprintf(&b, "| Mode | `%s` |\n", rep.Mode)
 	}
@@ -163,7 +167,7 @@ func ExportPDF(rep *grader.Report) ([]byte, error) {
 		pdf.SetY(-14)
 		pdf.SetFont("Helvetica", "", 8)
 		pdfInk3.text(pdf)
-		footer := sanitizePDFText(fmt.Sprintf("Urumi Score Report · %s · %s", rep.PackID, rep.SchemaVersion))
+		footer := sanitizePDFText(fmt.Sprintf("Urumi Score Report · %s/%s · %s", rep.PackID, rep.ScenarioID, rep.SchemaVersion))
 		pdf.CellFormat(145, 4.5, footer, "", 0, "L", false, 0, "")
 		pdf.CellFormat(35, 4.5, fmt.Sprintf("Page %d / {nb}", pdf.PageNo()), "", 1, "R", false, 0, "")
 		pdf.SetXY(15, -9.5)
@@ -218,7 +222,7 @@ func ExportPDF(rep *grader.Report) ([]byte, error) {
 	pdfWhite.text(pdf)
 	pdf.SetFont("Helvetica", "B", 16)
 	pdf.SetXY(heroX+6, heroY+14)
-	pdf.CellFormat(heroW-56, 8, sanitizePDFText(rep.PackTitle), "", 0, "L", false, 0, "")
+	pdf.CellFormat(heroW-56, 8, sanitizePDFText(rep.ScenarioTitle), "", 0, "L", false, 0, "")
 
 	pdf.SetFont("Helvetica", "B", 22)
 	pdf.SetXY(heroX+heroW-48, heroY+14)

@@ -316,6 +316,7 @@ func (r *Reaper) Cleanup(ctx context.Context, targets []StrandedLab, dryRun bool
 		packDir := lab.PackDir
 		profile := lab.Profile
 		packID := lab.PackID
+		scenarioID := ""
 		var topo storedTopology
 		if r.store != nil && lab.SessionID != "" {
 			if rec, err := r.store.GetSession(ctx, lab.SessionID); err == nil {
@@ -328,6 +329,7 @@ func (r *Reaper) Cleanup(ctx context.Context, targets []StrandedLab, dryRun bool
 				if packID == "" {
 					packID = rec.PackID
 				}
+				scenarioID = rec.ScenarioID
 				if rec.TopologyJSON != "" && rec.TopologyJSON != "{}" {
 					_ = json.Unmarshal([]byte(rec.TopologyJSON), &topo)
 				}
@@ -361,13 +363,14 @@ func (r *Reaper) Cleanup(ctx context.Context, targets []StrandedLab, dryRun bool
 		}
 
 		sessCtx := driver.SessionContext{
-			SessionID: lab.SessionID,
-			PackID:    packID,
-			PackDir:   packDir,
-			Profile:   profile,
-			StateDir:  stateDir,
-			Env:       topo.SessionEnv,
-			CleanEnv:  topo.CleanEnv,
+			SessionID:  lab.SessionID,
+			PackID:     packID,
+			ScenarioID: scenarioID,
+			PackDir:    packDir,
+			Profile:    profile,
+			StateDir:   stateDir,
+			Env:        topo.SessionEnv,
+			CleanEnv:   topo.CleanEnv,
 		}
 		err := TeardownLab(ctx, TeardownOptions{
 			SessionID:        lab.SessionID,

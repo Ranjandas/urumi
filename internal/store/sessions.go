@@ -17,10 +17,14 @@ var ErrStateChanged = errors.New("session state changed concurrently")
 
 // SessionRecord stores persisted state for a scenario or practice session.
 type SessionRecord struct {
-	ID          string `json:"id"`
-	PackID      string `json:"packId"`
-	PackVersion string `json:"packVersion"`
-	PackDir     string `json:"packDir"`
+	ID string `json:"id"`
+	// PackID and PackVersion are the installed pack's. A scenario is known by PackID and ScenarioID together.
+	PackID          string `json:"packId"`
+	PackVersion     string `json:"packVersion"`
+	ScenarioID      string `json:"scenarioId"`
+	ScenarioVersion string `json:"scenarioVersion"`
+	// PackDir is the scenario's folder.
+	PackDir string `json:"packDir"`
 	// PackHash identifies the pack's files when the session started.
 	PackHash              string     `json:"packHash,omitempty"`
 	Profile               string     `json:"profile"`
@@ -134,12 +138,13 @@ func (s *Store) CreateSession(ctx context.Context, rec *SessionRecord) error {
 		INSERT INTO sessions (
 			id, pack_id, pack_version, pack_dir, profile, driver, mode, state,
 			duration_seconds, remaining_seconds, breaks_used, max_breaks, break_remaining_seconds,
-			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash, scenario_id, scenario_version
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rec.ID, rec.PackID, rec.PackVersion, rec.PackDir, rec.Profile, rec.Driver, rec.Mode, rec.State,
 		rec.DurationSeconds, rec.RemainingSeconds, rec.BreaksUsed, rec.MaxBreaks, rec.BreakRemainingSeconds,
 		rec.TopologyJSON, rec.ErrorMessage, formatNullTime(rec.StartedAt), formatNullTime(rec.FinishedAt),
 		formatTime(rec.CreatedAt), formatTime(rec.UpdatedAt), rec.OwnerPID, rec.OwnerStartTime, rec.PackHash,
+		rec.ScenarioID, rec.ScenarioVersion,
 	)
 	if err != nil {
 		return fmt.Errorf("insert session: %w", err)
@@ -152,7 +157,7 @@ func (s *Store) GetSession(ctx context.Context, id string) (*SessionRecord, erro
 	row := s.db.QueryRowContext(ctx, `
 		SELECT id, pack_id, pack_version, pack_dir, profile, driver, mode, state,
 			duration_seconds, remaining_seconds, breaks_used, max_breaks, break_remaining_seconds,
-			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash
+			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash, scenario_id, scenario_version
 		FROM sessions WHERE id = ?`, id)
 	return scanSession(row)
 }
@@ -162,7 +167,7 @@ func (s *Store) ListSessions(ctx context.Context) ([]SessionRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, pack_id, pack_version, pack_dir, profile, driver, mode, state,
 			duration_seconds, remaining_seconds, breaks_used, max_breaks, break_remaining_seconds,
-			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash
+			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash, scenario_id, scenario_version
 		FROM sessions ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
@@ -177,7 +182,7 @@ func (s *Store) ListActiveOrOrphanedSessions(ctx context.Context) ([]SessionReco
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, pack_id, pack_version, pack_dir, profile, driver, mode, state,
 			duration_seconds, remaining_seconds, breaks_used, max_breaks, break_remaining_seconds,
-			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash
+			topology_json, error_message, started_at, finished_at, created_at, updated_at, owner_pid, owner_start_time, pack_hash, scenario_id, scenario_version
 		FROM sessions
 		WHERE state IN ('provisioning', 'active', 'paused', 'grading', 'cleaning_up', 'orphaned', 'kept')
 		ORDER BY created_at DESC`)
@@ -602,8 +607,12 @@ func scanSession(row scannable) (*SessionRecord, error) {
 		&r.ID, &r.PackID, &r.PackVersion, &r.PackDir, &r.Profile, &r.Driver, &r.Mode, &r.State,
 		&r.DurationSeconds, &r.RemainingSeconds, &r.BreaksUsed, &r.MaxBreaks, &r.BreakRemainingSeconds,
 		&r.TopologyJSON, &r.ErrorMessage, &started, &finished, &createdRaw, &updatedRaw, &r.OwnerPID, &r.OwnerStartTime, &r.PackHash,
+		&r.ScenarioID, &r.ScenarioVersion,
 	)
 	r.Mode = NormalizeMode(r.Mode)
+	if r.ScenarioID == "" {
+		r.ScenarioID = r.PackID
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

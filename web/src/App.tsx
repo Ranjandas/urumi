@@ -8,6 +8,7 @@ import {
   type AuthBootstrapStatus,
 } from './api/auth';
 import { APIError, apiClient } from './api/client';
+import { keyOfScenario, scenarioKey } from './api/scenarioKey';
 import type { PackProblem, PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
 import { AboutDialog } from './components/AboutDialog';
 import { StoryDialog } from './components/StoryDialog';
@@ -285,7 +286,8 @@ function AppShell() {
 
   const handleLaunch = async (pack: PackSummary, profile: string, mode: SessionMode) => {
     const res = await createSession({
-      packId: pack.id,
+      packId: pack.packId || pack.id,
+      scenarioId: pack.id,
       profile,
       mode,
       async: true,
@@ -295,11 +297,12 @@ function AppShell() {
   };
 
   const handlePracticeQuestion = useCallback(
-    async (packId: string, questionId: string) => {
-      const targetPack = packs.find((p) => p.id === packId);
+    async (packId: string, scenarioId: string, questionId: string) => {
+      const targetPack = packs.find((p) => keyOfScenario(p) === scenarioKey(packId, scenarioId));
       const profile = targetPack?.defaultProfile ?? '';
       const res = await createSession({
         packId,
+        scenarioId,
         profile,
         mode: 'practice',
         async: true,
@@ -312,7 +315,7 @@ function AppShell() {
       setRoute({
         view: 'building',
         session: res.session,
-        packTitle: targetPack?.title ?? packId,
+        packTitle: targetPack?.title ?? scenarioId,
       });
     },
     [packs, createSession],

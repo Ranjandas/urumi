@@ -474,7 +474,7 @@ func TestPackPreflightAndInstall(t *testing.T) {
 	}
 
 	// Preflight exec profile succeeds cleanly.
-	status, raw = doJSON(http.MethodGet, "/api/packs/smoke-local/preflight?profile=exec", nil)
+	status, raw = doJSON(http.MethodGet, "/api/packs/smoke-local/scenarios/smoke-local/preflight?profile=exec", nil)
 	if status != http.StatusOK {
 		t.Fatalf("expected 200 on exec preflight, got %d: %s", status, string(raw))
 	}
@@ -489,7 +489,7 @@ func TestPackPreflightAndInstall(t *testing.T) {
 	}
 
 	// Preflight docker profile reports blocked cleanly when docker driver is not registered on test server.
-	status, raw = doJSON(http.MethodGet, "/api/packs/smoke-local/preflight?profile=docker", nil)
+	status, raw = doJSON(http.MethodGet, "/api/packs/smoke-local/scenarios/smoke-local/preflight?profile=docker", nil)
 	if status != http.StatusOK {
 		t.Fatalf("expected 200 on unregistered driver preflight, got %d: %s", status, string(raw))
 	}

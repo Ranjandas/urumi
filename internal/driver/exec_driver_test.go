@@ -429,3 +429,16 @@ func TestLocalCleanEnvIsolation(t *testing.T) {
 		t.Fatalf("expected EXPLICIT=pty-value and default TERM in CleanEnv PTY, got %q", out)
 	}
 }
+
+func TestScriptsGetTheScenarioID(t *testing.T) {
+	if got := scenarioIDOf(driver.SessionContext{PackID: "ops", ScenarioID: "disk-full"}); got != "disk-full" {
+		t.Errorf("scenario in a pack: %q", got)
+	}
+	if got := scenarioIDOf(driver.SessionContext{PackID: "solo"}); got != "solo" {
+		t.Errorf("a scenario that is its own pack: %q, want solo", got)
+	}
+	rec := persistedExecSession{PackID: "ops", ScenarioID: "disk-full"}
+	if got := mergeSessionFromRecord(driver.SessionContext{}, rec); got.ScenarioID != "disk-full" || got.PackID != "ops" {
+		t.Errorf("merged session = %+v", got)
+	}
+}

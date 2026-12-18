@@ -109,10 +109,15 @@ type DomainScore struct {
 type Report struct {
 	SchemaVersion string `json:"schemaVersion"`
 	SessionID     string `json:"sessionId,omitempty"`
-	PackID        string `json:"packId"`
-	PackTitle     string `json:"packTitle"`
-	// PackHash identifies the pack files that the scenario started with.
-	PackHash     string           `json:"packHash,omitempty"`
+	// PackID is the installed pack. A scenario is known by PackID and ScenarioID together.
+	PackID    string `json:"packId"`
+	PackTitle string `json:"packTitle,omitempty"`
+	// ScenarioID, ScenarioTitle and ScenarioVersion are the scenario's, from its urumi.yaml.
+	ScenarioID      string `json:"scenarioId"`
+	ScenarioTitle   string `json:"scenarioTitle"`
+	ScenarioVersion string `json:"scenarioVersion,omitempty"`
+	// ScenarioHash identifies the scenario's files when the session started.
+	ScenarioHash string           `json:"scenarioHash,omitempty"`
 	Mode         string           `json:"mode,omitempty"`
 	PassingScore float64          `json:"passingScore"`
 	Passed       bool             `json:"passed"`
@@ -162,5 +167,13 @@ func DecodeReport(data []byte) (Report, error) {
 		return Report{}, err
 	}
 	rep.Mode = store.NormalizeMode(rep.Mode)
+	// A report saved before scenarios had their own ID: its pack was the scenario.
+	if rep.ScenarioID == "" {
+		var old struct {
+			PackHash string `json:"packHash"`
+		}
+		_ = json.Unmarshal(data, &old)
+		rep.ScenarioID, rep.ScenarioTitle, rep.ScenarioHash = rep.PackID, rep.PackTitle, old.PackHash
+	}
 	return rep, nil
 }

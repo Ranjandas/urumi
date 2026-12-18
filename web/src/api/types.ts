@@ -96,9 +96,14 @@ export interface PackProblem {
 }
 
 export interface PackSummary {
+  /** The scenario's ID. It is unique within its pack. */
   id: string;
   title: string;
   version: string;
+  /** The pack the scenario belongs to. A scenario that is its own pack has its own ID here. */
+  packId?: string;
+  packTitle?: string;
+  packVersion?: string;
   minAppVersion?: string;
   difficulty?: string;
   authors?: PackAuthor[];
@@ -172,6 +177,9 @@ export interface SessionRecord {
   id: string;
   packId: string;
   packVersion: string;
+  /** The scenario in the pack. Older sessions don't have it, and their scenario is the pack. */
+  scenarioId?: string;
+  scenarioVersion?: string;
   packDir: string;
   profile: string;
   driver: string;
@@ -411,7 +419,11 @@ export interface Report {
   schemaVersion: string;
   sessionId?: string;
   packId: string;
-  packTitle: string;
+  packTitle?: string;
+  scenarioId: string;
+  scenarioTitle: string;
+  scenarioVersion?: string;
+  scenarioHash?: string;
   mode?: SessionMode | string;
   passingScore: number;
   passed: boolean;

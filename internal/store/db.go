@@ -124,6 +124,11 @@ var migrations = []string{
 		granted_at TEXT NOT NULL,
 		PRIMARY KEY (source, pack_id, profile)
 	);`,
+	// A scenario is known by its pack and its own ID together. Until now each installed pack was one scenario,
+	// so an old session's scenario is its pack_id, and its pack_version was the scenario's version.
+	`ALTER TABLE sessions ADD COLUMN scenario_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE sessions ADD COLUMN scenario_version TEXT NOT NULL DEFAULT '';
+	UPDATE sessions SET scenario_id = pack_id, scenario_version = pack_version;`,
 }
 
 // appVersionMigration is the first migration that records which Urumi version applied it.
