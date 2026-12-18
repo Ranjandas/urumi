@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -181,7 +182,7 @@ func (p Policy) resolve() (resolved, error) {
 		return r, err
 	}
 	for _, dir := range []string{r.Workspace, r.Home, r.Tmp, r.PackDir} {
-		if dir == r.RealHome || dir == "/" {
+		if dir == r.RealHome || filepath.Dir(dir) == dir {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
 	}
@@ -198,23 +199,34 @@ func sandboxEnv(r resolved, env []string) []string {
 	homeSet := false
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
-		switch k {
+		switch envKey(k) {
 		case "TMPDIR":
 			continue
 		case "PATH":
-			kv = "PATH=" + visiblePath(r, v)
+			kv = k + "=" + visiblePath(r, v)
 		case "HOME":
 			if v == "" || filepath.Clean(v) == r.RealHome || filepath.Clean(v) == filepath.Clean(os.Getenv("HOME")) {
 				continue
 			}
 			homeSet = true
 		}
+		if dropEnv(envKey(k)) {
+			continue
+		}
 		out = append(out, kv)
 	}
 	if !homeSet {
 		out = append(out, "HOME="+r.Home)
 	}
-	return append(out, "TMPDIR="+r.Tmp)
+	return append(append(out, "TMPDIR="+r.Tmp), platformEnv(r)...)
+}
+
+// envKey is k as the system compares it: Windows ignores case in environment variable names.
+func envKey(k string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToUpper(k)
+	}
+	return k
 }
 
 // visiblePath returns path without the folders the sandbox hides, except the session's own.

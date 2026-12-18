@@ -137,6 +137,41 @@ jobs:
       - name: Test supervisor & terminals
         run: go test -v ./internal/supervisor/... ./internal/runcmd ./internal/terminal ./pkg/driver
 
+  sandbox-windows:
+    name: Sandbox Tests (Windows 11)
+    # MXC's process container needs Windows 11 24H2 or later; GitHub's Windows Server runners can't run it.
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The sh in Git for Windows can run in the sandbox from version 2.98.
+      - name: Install Git for Windows 2.98
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/git-for-windows/git/releases/download/v2.98.0-rc1.windows.1/PortableGit-2.98.0-rc1-arm64.7z.exe'
+          $want = 'efbf45dba9489e241184469cf57d7819387a1af0ffa06cbf3c9ed12e8b5681ed'
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\pg.7z.exe"
+          $got = (Get-FileHash "$env:RUNNER_TEMP\pg.7z.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $want) { throw "PortableGit has SHA-256 $got, want $want" }
+          Start-Process "$env:RUNNER_TEMP\pg.7z.exe" -ArgumentList '-oC:\git298', '-y' -Wait
+          "C:\git298\cmd" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          "C:\git298\usr\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Download MXC
+        run: go run ./scripts/mxc -out build/mxc
+      - name: Vet
+        run: go vet ./internal/sandbox/...
+      - name: Test the sandbox
+        shell: pwsh
+        env:
+          URUMI_SANDBOX_REQUIRED: "1"
+        run: |
+          $env:URUMI_WXC_EXEC = "$env:GITHUB_WORKSPACE\build\mxc\arm64\wxc-exec.exe"
+          sh --version | Select-Object -First 1
+          go test -v ./internal/sandbox/...
+
   trial-release:
     name: Trial Release
     runs-on: ubuntu-latest

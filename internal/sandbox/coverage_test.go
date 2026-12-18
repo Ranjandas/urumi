@@ -40,6 +40,7 @@ var unsandboxed = map[string]string{
 	// Pending.
 	// The sandbox itself.
 	"internal/sandbox/sandbox_linux.go:*":        "the sandbox's own stages, which start the command locked in",
+	"internal/sandbox/sandbox_windows.go:*":      "starts the command in MXC's process container, and checks that MXC and sh can run",
 	"internal/packtest/runner.go:runSolveScript": "pending: solution scripts often use Docker, so they move into the sandbox with its permissions in step 4 of #16",
 }
 
