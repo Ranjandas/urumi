@@ -28,6 +28,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
 	"github.com/Ranjandas/urumi/internal/report"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/internal/webui"
@@ -1391,6 +1392,17 @@ func (s *Server) teardownFailedLab(ctx context.Context, rec *store.SessionRecord
 	return nil
 }
 
+// withSandbox returns ctx with the sandbox policy of the session, so that its commands on this
+// computer run in the sandbox when it is on. Without the session's record, ctx has no policy, and
+// sandboxed commands are refused rather than run without limits.
+func (s *Server) withSandbox(ctx context.Context, sessionID string) context.Context {
+	rec, err := s.store.GetSession(context.WithoutCancel(ctx), sessionID)
+	if err != nil || rec.PackDir == "" {
+		return ctx
+	}
+	return sandbox.WithPolicy(ctx, sandbox.ForSession(filepath.Join(s.stateDir, sessionID), rec.PackDir))
+}
+
 func (s *Server) provisionSession(
 	ctx context.Context,
 	sessionID string,
@@ -1399,6 +1411,7 @@ func (s *Server) provisionSession(
 	ls *liveSession,
 	breakDurSec int,
 ) error {
+	ctx = s.withSandbox(ctx, sessionID)
 	logSink := func(line string) {
 		s.recordBuildEvent(ls, sessionID, "log", "", map[string]any{
 			"sessionId": sessionID,
@@ -1954,6 +1967,7 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 		ansMap[a.QuestionID] = a
 	}
 
+	ctx = s.withSandbox(ctx, rec.ID)
 	report := grader.GradeExam(ctx, grader.ExamOptions{
 		SessionID: rec.ID,
 		PackDir:   rec.PackDir,
@@ -2046,15 +2060,16 @@ func (s *Server) handleCheckQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	gradeCtx := s.withSandbox(r.Context(), sessionID)
 	targetsMap := topo.TargetMap()
 	scrubber := grader.NewScrubber()
 	var examEnv map[string]string
 	var examEnvErr error
 	if p.Grading != nil && len(p.Grading.EnvFrom) > 0 {
-		examEnv, examEnvErr = grader.ResolveEnvFromWithOptions(r.Context(), p.Grading.EnvFrom, rc, nil, topo.SessionEnv, topo.CleanEnv, drv, targetsMap, scrubber)
+		examEnv, examEnvErr = grader.ResolveEnvFromWithOptions(gradeCtx, p.Grading.EnvFrom, rc, nil, topo.SessionEnv, topo.CleanEnv, drv, targetsMap, scrubber)
 	}
 
-	qRes := grader.GradeQuestion(r.Context(), grader.QuestionOptions{
+	qRes := grader.GradeQuestion(gradeCtx, grader.QuestionOptions{
 		PackDir:     rec.PackDir,
 		Question:    *targetQuestion,
 		Answer:      currentAns,

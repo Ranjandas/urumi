@@ -1,0 +1,59 @@
+(version 1)
+
+; Urumi's sandbox for a pack's commands on macOS. Everything is denied unless allowed below. Only allow
+; rules are used, so a folder allowed later, such as the session's, is added to what is allowed.
+
+(deny default)
+
+; Programs: run programs, and signal and inspect only those in this sandbox.
+(allow process-exec process-fork)
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
+(allow sysctl-read)
+
+; Files. Sizes and dates of files stay visible everywhere; contents don't.
+(allow file-read-metadata)
+; Read the system, but not the person's home folder, other users' folders, other disks, or the shared
+; and per-user temporary folders, where other programs keep their files.
+(allow file-read*
+  (require-all
+    (require-not (subpath (param "HOME")))
+    (require-not (subpath "/Users"))
+    (require-not (subpath "/Volumes"))
+    (require-not (subpath "/private/var/folders"))
+    (require-not (subpath "/private/tmp"))
+    (require-not (subpath "/private/var/tmp"))))
+; The pack may be read; the session's folders may be read and written.
+(allow file-read* (subpath (param "PACK")))
+(allow file-read* file-write*
+  (subpath (param "WORKSPACE"))
+  (subpath (param "SESSION_HOME"))
+  (subpath (param "SESSION_TMP")))
+; /bin/sh here-documents and mktemp ignore TMPDIR and use these. Allow only their own files.
+(allow file-read* file-write*
+  (regex #"^/private/(tmp|var/tmp|var/folders/[^/]+/[^/]+/T)/(sh-thd|tmp\.)[^/]*$"))
+(allow file-write* (literal "/private/var/tmp"))
+
+; Terminals and standard devices.
+(allow file-read* file-write*
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx")
+  (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))
+(allow file-ioctl
+  (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))
+(allow pseudo-tty)
+
+; Network: this computer only. Incoming and outgoing need their own rules. Unix sockets, such as
+; Docker's and the SSH agent's, are not allowed.
+(allow network-bind network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+
+; Shared memory and semaphores, which some languages' standard libraries use.
+(allow ipc-posix-sem ipc-posix-shm-read*)
+
+; System services that ordinary programs need: user and group names, logging, and certificate checks.
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.trustd.agent"))

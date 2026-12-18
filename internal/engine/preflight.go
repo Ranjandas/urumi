@@ -125,11 +125,20 @@ func binaryVersion(ctx context.Context, bin schema.BinaryReq, path string) (stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, versionCheckTimeout)
 	defer cancel()
+	// Run it in an empty folder. A version check runs before the person trusts the pack, and an argument
+	// such as "version" would otherwise make python3 or node run a file of that name from the folder
+	// Urumi was started in, which may be the pack.
+	emptyDir, err := os.MkdirTemp("", "urumi-version-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(emptyDir)
 	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Dir = emptyDir
 	cmd.WaitDelay = time.Second
 	out := &versionOutput{stop: cancel}
 	cmd.Stdout, cmd.Stderr = out, out
-	err := cmd.Run()
+	err = cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "", errors.New("the version command timed out")
 	}

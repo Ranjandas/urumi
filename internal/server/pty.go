@@ -223,7 +223,8 @@ func (h *PTYHub) GetOrCreate(
 	h.mu.Unlock()
 
 	// Use a detached lifecycle context so HTTP request completion does not kill long-lived PTY processes.
-	ptyCtx, ptyCancel := context.WithCancel(context.Background())
+	// It keeps ctx's values, such as the sandbox policy, but not its end.
+	ptyCtx, ptyCancel := context.WithCancel(context.WithoutCancel(ctx))
 	sess, err := drv.OpenPTY(ptyCtx, target, opts)
 	if err != nil {
 		ptyCancel()
@@ -391,7 +392,7 @@ func (s *Server) handleCreateTerminal(w http.ResponseWriter, r *http.Request) {
 		ptyOpts.CleanEnv = topo.CleanEnv
 	}
 
-	m, err := s.ptys.GetOrCreate(r.Context(), drv, target, sessionID, targetID, termID, ptyOpts)
+	m, err := s.ptys.GetOrCreate(s.withSandbox(r.Context(), sessionID), drv, target, sessionID, targetID, termID, ptyOpts)
 	if writeHostKeyError(w, err) {
 		return
 	}
@@ -474,7 +475,7 @@ func (s *Server) handlePTYWebSocket(w http.ResponseWriter, r *http.Request) {
 		ptyOpts.CleanEnv = topo.CleanEnv
 	}
 
-	m, err := s.ptys.GetOrCreate(r.Context(), drv, target, sessionID, targetID, termID, ptyOpts)
+	m, err := s.ptys.GetOrCreate(s.withSandbox(r.Context(), sessionID), drv, target, sessionID, targetID, termID, ptyOpts)
 	if writeHostKeyError(w, err) {
 		return
 	}

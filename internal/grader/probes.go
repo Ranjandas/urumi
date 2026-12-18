@@ -22,6 +22,7 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -1436,6 +1437,9 @@ func execCommandRaw(
 		}
 		if env.CleanEnv || len(hostMerged) > 0 {
 			cmd.Env = driver.BuildEnv(base, nil, hostMerged)
+		}
+		if err := sandbox.Wrap(ctx, cmd); err != nil {
+			return "", "", 1, time.Since(start).Milliseconds(), err
 		}
 		out, runErr := runcmd.Run(ctx, cmd, runcmd.Options{})
 		code := 0

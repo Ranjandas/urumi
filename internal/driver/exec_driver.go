@@ -15,6 +15,7 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
 
@@ -412,6 +413,9 @@ func (d *ExecDriver) runPackScript(ctx context.Context, session driver.SessionCo
 		base = os.Environ()
 	}
 	cmd.Env = driver.BuildEnv(base, nil, session.Env, extra)
+	if err := sandbox.WrapWith(cmd, sandbox.ForSession(session.StateDir, absPack)); err != nil {
+		return "", err
+	}
 
 	out, err := runcmd.Run(ctx, cmd, runcmd.Options{OnStderrLine: log})
 	if err != nil {

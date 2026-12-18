@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/pack"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -46,6 +47,11 @@ type TargetPortBinding struct {
 	Target     string
 	PortName   string
 	PortNumber int
+}
+
+// sandboxPolicy is what the session's programs may reach when the sandbox is on.
+func (m *Manager) sandboxPolicy() sandbox.Policy {
+	return sandbox.ForSession(m.opts.StateDir, m.opts.PackDir)
 }
 
 // StartOptions configures supervised process startup for one session.
@@ -431,6 +437,12 @@ func (m *Manager) startSingleWithRetry(
 			hcCmd[0] = resolvedHC
 		}
 
+		// The supervisor's helper starts exactly this command, so the sandbox goes on here.
+		startCmd, startEnv, sbErr := sandbox.Command(m.sandboxPolicy(), renderedCmd, cmdEnv)
+		if sbErr != nil {
+			return nil, nil, fmt.Errorf("process %q: %w", proc.Name, sbErr)
+		}
+
 		logPath := ""
 		if m.opts.StateDir != "" {
 			logPath = filepath.Join(m.opts.StateDir, "logs", proc.Name+".log")
@@ -467,9 +479,9 @@ func (m *Manager) startSingleWithRetry(
 		if err := m.sendCmd(supervisorCmd{
 			Type:          "start",
 			Name:          proc.Name,
-			Command:       renderedCmd,
+			Command:       startCmd,
 			Workdir:       workdir,
-			Env:           cmdEnv,
+			Env:           startEnv,
 			LogPath:       logPath,
 			StopSignal:    stopSig,
 			StopTimeoutMs: stopTimeoutMs,
@@ -622,6 +634,9 @@ func (m *Manager) waitForHealth(
 				cmd.Dir = workdir
 			}
 			cmd.Env = cmdEnv
+			if err := sandbox.WrapWith(cmd, m.sandboxPolicy()); err != nil {
+				return err
+			}
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				return fmt.Errorf("%v (%s)", err, strings.TrimSpace(string(out)))

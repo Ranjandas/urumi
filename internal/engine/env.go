@@ -123,12 +123,21 @@ func RepairStateTreePermissions(rootDir string) error {
 	})
 }
 
-// RemoveSessionDirs deletes the session workspace and home directories.
+// SessionTmpDir returns the session's temporary folder. The sandbox gives
+// commands this folder as TMPDIR.
+func SessionTmpDir(stateDir string) string {
+	if strings.TrimSpace(stateDir) == "" {
+		return ""
+	}
+	return filepath.Join(stateDir, "tmp")
+}
+
+// RemoveSessionDirs deletes the session workspace, home and temporary directories.
 func RemoveSessionDirs(stateDir string) error {
 	if strings.TrimSpace(stateDir) == "" {
 		return nil
 	}
-	for _, dir := range []string{SessionWorkspaceDir(stateDir), SessionHomeDir(stateDir)} {
+	for _, dir := range []string{SessionWorkspaceDir(stateDir), SessionHomeDir(stateDir), SessionTmpDir(stateDir)} {
 		if dir == "" {
 			continue
 		}

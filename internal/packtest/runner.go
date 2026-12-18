@@ -18,6 +18,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/grader"
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
@@ -135,6 +136,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		return report, err
 	}
 	report.StateDir = stateDir
+	// The pack's commands on this computer run in the sandbox when it is on. The solution scripts don't
+	// yet: they often use Docker, which needs the permissions that come with the sandbox settings.
+	ctx = sandbox.WithPolicy(ctx, sandbox.ForSession(stateDir, absPack))
 
 	envState, err := engine.PrepareSessionEnvPass1(stateDir, sessionID, p.Metadata.ID, absPack, profName, p.Settings.Duration, profSpec)
 	if err != nil {
