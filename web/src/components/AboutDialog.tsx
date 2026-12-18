@@ -119,13 +119,13 @@ export function AboutDialog({ open, onOpenChange, versionInfo, onOpenStory }: Ab
 
             <div className="border-t border-[var(--line)] pt-4 flex items-center justify-between text-xs">
               <a
-                href="https://ranjandas.github.io/urumi/"
+                href="https://ranjandas.github.io/urumi/docs/"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)] hover:underline"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                User guide
+                Documentation
               </a>
               <a
                 href="https://github.com/Ranjandas/urumi/releases"

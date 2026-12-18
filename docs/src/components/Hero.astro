@@ -22,7 +22,7 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
       actions.length > 0 && (
         <div class="urumi-home-actions">
           {actions.map(({ link, text, variant }) => (
-            <a href={link} class={variant === 'primary' ? 'primary' : 'secondary'}>
+            <a href={link} class={variant === 'primary' || variant === 'minimal' ? variant : 'secondary'}>
               {text}
             </a>
           ))}
