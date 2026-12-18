@@ -115,7 +115,7 @@ Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-exa
 | `capabilities.terminal` | true or false | Allow terminals. Opt-in (default `false`); at least one target in a profile must set `true` unless all targets are `http-proxy`. |
 | `capabilities.webTab` | true or false | Allow **Open web tab**. |
 | `capabilities.editor.enabled` | true or false | Show the file tree and editor. |
-| `capabilities.editor.rootPath` | text | The folder the editor shows. Supports templates (`${{ .session.workspace }}`, `${{ .vars.NAME }}`, `${{ .outputs.NAME }}`). It can't point into `graders/` or `solutions/`. |
+| `capabilities.editor.rootPath` | text | The folder the editor shows. Supports templates (`${{ .session.workspace }}`, `${{ .vars.NAME }}`, `${{ .outputs.NAME }}`). It can't point into `graders/` or `solutions/`. Required for an editor on the person's computer, where it can't be `/`; the editor doesn't follow links out of it. |
 
 ## Processes
 

@@ -56,7 +56,7 @@ infrastructure:
 Set `default: true` on one target to choose which machine opens first in the terminal and editor. Without `default: true`, Urumi opens the first declared target that supports each capability.
 
 <Aside type="caution" title="Set rootPath carefully">
-`editor.rootPath` supports template values such as `${{ .session.workspace }}`, `${{ .vars.WORKSPACE }}`, or `${{ .outputs.workdir }}`, rendered after provisioning. If you leave it out, the editor shows the whole file system of the target. For an `exec` lab, that is the person's own computer, so `urumi pack validate` warns about it. Always scope `rootPath` to the session workspace (for example `${{ .vars.WORKSPACE }}`).
+`editor.rootPath` supports template values such as `${{ .session.workspace }}`, `${{ .vars.WORKSPACE }}`, or `${{ .outputs.workdir }}`, rendered after provisioning. An editor on the person's own computer, in an `exec` lab or on a local Terraform target, must set `rootPath` to a lab folder, such as `${{ .vars.WORKSPACE }}`. `urumi pack validate` refuses it without one, or with `/`. The editor doesn't follow links that point outside `rootPath`. On a container or machine, leaving `rootPath` out shows the target's whole file system.
 </Aside>
 
 ## Outputs
@@ -139,6 +139,8 @@ infrastructure:
 
 <Aside type="caution" title="This is not a sandbox">
 A local lab still runs as the user and can read any file the user can. `env` allowlists and per-session folders prevent accidents such as leaking personal cloud credentials or colliding across concurrent sessions—they do not contain an untrusted pack.
+
+Before a lab starts, Urumi shows the person what it does on their computer: the scripts, hooks, background programs and checks that run there, the files and environment variables it reads, and whether commands see all their environment variables, grouped by area and marked by risk. Keep that list short.
 </Aside>
 
 ### Supervised local processes
@@ -207,6 +209,8 @@ How the parts fit:
 The solution script works from outside the container:
 
 <Code code={webSolve} lang="sh" title="web-warmup/solutions/solve-all.sh" />
+
+Urumi tells people before the exam starts if a container can reach their computer: `privileged`, Docker's socket, folders from outside the pack, `network_mode`, `pid` or `ipc` set to `host`, `cap_add`, `devices`, unconfined `security_opt`, and env files, secrets or volumes from outside the pack. `urumi pack validate` warns about each one. Avoid them unless the lab can't work without them, as with a Kubernetes node.
 
 Don't mount the pack folder into a container, and don't copy `exam.yaml`, `graders/` or `solutions/` into an image. Checks reach into containers through the driver, so they don't need the files there.
 

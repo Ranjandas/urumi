@@ -31,7 +31,7 @@ It doesn't build the lab, and it doesn't check how your Markdown looks.
 urumi pack test ./my-pack
 ```
 
-The first time, it asks whether you trust the pack, because its scripts run on your computer. In scripts and CI, add `--trust`.
+The first time, it lists what the pack does on your computer and asks whether you trust it. In scripts and CI, add `--trust`: the list is still printed, so the log shows it.
 
 This runs a full attempt without the web interface:
 

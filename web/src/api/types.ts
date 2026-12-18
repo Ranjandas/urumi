@@ -68,6 +68,8 @@ export interface ProfileBrief {
   driver: string;
   targetIds: string[];
   costWarning?: string;
+  /** What the exam does on this computer with this profile. */
+  hostAccess?: HostItem[];
 }
 
 export interface PackSummary {
@@ -395,4 +397,18 @@ export interface ExamReport {
   domains: DomainScore[];
   questions: QuestionCheckResult[];
   generatedAt: string;
+}
+
+/** The boundary on the computer that an item crosses. */
+export type HostArea = 'programs' | 'files' | 'env' | 'network' | 'system';
+
+/** How much an item can expose: high can reach files, secrets or the computer. */
+export type HostLevel = 'high' | 'caution' | 'info';
+
+/** One thing an exam does on this computer, shown before the person agrees to run it. */
+export interface HostItem {
+  area: HostArea;
+  level: HostLevel;
+  text: string;
+  details?: string[];
 }

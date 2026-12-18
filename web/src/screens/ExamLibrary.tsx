@@ -35,6 +35,7 @@ import { CopyChip } from '../components/ui/CopyChip';
 import { Input } from '../components/ui/Input';
 import { useConfirm } from '../components/ui/useConfirm';
 import { ThemeMenu } from '../theme/ThemeMenu';
+import { HostAccessPanel } from '../components/HostAccessPanel';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
@@ -849,6 +850,10 @@ export function ExamLibrary({
                       <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--herowarn)] mt-0.5" />
                       <span>{activeProfileBrief.costWarning}</span>
                     </div>
+                  )}
+
+                  {activeProfileBrief?.hostAccess && activeProfileBrief.hostAccess.length > 0 && (
+                    <HostAccessPanel items={activeProfileBrief.hostAccess} />
                   )}
 
                   <KeptLabsNotice

@@ -115,6 +115,15 @@ func newPackTestCmd() *cobra.Command {
 				return err
 			}
 			dataDir := filepath.Dir(dbPath)
+			solutions := pack.HostItem{Area: pack.AreaPrograms, Level: pack.LevelCaution, Text: "pack test also runs the pack's solution scripts as you."}
+			if trust {
+				// --trust skips the question, but the log still says what the pack does.
+				var access []pack.HostItem
+				if p, err := pack.Load(args[0]); err == nil {
+					access = pack.HostAccess(args[0], p, profile)
+				}
+				writeHostAccess(cmd.ErrOrStderr(), append(access, solutions))
+			}
 			var st *store.Store
 			if keepOnFail || !trust {
 				opened, err := store.Open(dbPath)
@@ -123,7 +132,7 @@ func newPackTestCmd() *cobra.Command {
 				}
 				defer opened.Close()
 				if !trust {
-					if err := confirmTrust(cmd, opened, filepath.Join(dataDir, "packs"), args[0]); err != nil {
+					if err := confirmTrust(cmd, opened, filepath.Join(dataDir, "packs"), args[0], profile, solutions); err != nil {
 						return err
 					}
 				}

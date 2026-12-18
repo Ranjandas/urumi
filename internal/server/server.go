@@ -612,6 +612,8 @@ type profileBrief struct {
 	Driver      string   `json:"driver"`
 	TargetIDs   []string `json:"targetIds"`
 	CostWarning string   `json:"costWarning,omitempty"`
+	// HostAccess lists what the exam does on this computer with this profile.
+	HostAccess []pack.HostItem `json:"hostAccess,omitempty"`
 }
 
 func (s *Server) discoverPacks(ctx context.Context) ([]packSummary, map[string]string, error) {
@@ -691,6 +693,7 @@ func summarizePack(p *schema.ExamPack, absDir, sourceType string) packSummary {
 			Driver:      prof.Driver,
 			TargetIDs:   ids,
 			CostWarning: costWarn,
+			HostAccess:  pack.HostAccess(absDir, p, name),
 		}
 	}
 	domainWeights := make(map[string]float64, len(p.Domains))
@@ -1208,7 +1211,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Nothing from a pack may run before this point.
-	if !s.requireTrust(w, r, absPackDir, req.TrustSource) {
+	if !s.requireTrust(w, r, absPackDir, req.TrustSource, pack.HostAccess(absPackDir, p, profileName)) {
 		return
 	}
 	packHash, err := pack.ContentHash(absPackDir)
