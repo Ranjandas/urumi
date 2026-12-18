@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -286,6 +290,14 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 	if !valid() {
 		return 0, unix.ENOENT
 	}
+	if n.Data.Nr != unix.SYS_LISTEN && binary.LittleEndian.Uint16(addr[:2]) == unix.AF_UNIX {
+		if path := unixPath(addr); path != "" && !(n.Data.Nr == unix.SYS_CONNECT && connectAllowed(addr, r)) {
+			if !valid() {
+				return 0, unix.ENOENT
+			}
+			return sessionSocketCall(uintptr(n.Data.Nr), sock, path, int(n.Pid), r)
+		}
+	}
 	switch n.Data.Nr {
 	case unix.SYS_CONNECT:
 		if !connectAllowed(addr, r) {
@@ -345,7 +357,8 @@ func sockAddr(b []byte) (family uint16, ip netip.Addr, port uint16, ok bool) {
 
 // connectAllowed allows connections to this computer's loopback address, except DNS, which could carry
 // what a command read out through the computer's resolver. Connecting to 0.0.0.0 or :: also reaches this
-// computer. AF_UNSPEC drops a connection. Unix sockets are refused, because Docker's, the SSH agent and
+// computer. AF_UNSPEC drops a connection. Unix sockets elsewhere than the session's folders (see
+// sessionSocketCall) are refused, because Docker's, the SSH agent and
 // the desktop's all live there, except Docker's when the person agreed to it. With internet, every
 // address is allowed, and so is systemd-resolved's socket, through which many systems look up names.
 func connectAllowed(b []byte, r resolved) bool {
@@ -383,6 +396,62 @@ func unixPath(b []byte) string {
 		path = path[:i]
 	}
 	return string(path)
+}
+
+// sessionSocketCall binds or connects sock to a Unix socket in the session's own writable folders, which
+// programs such as Terraform's providers use to talk to each other. The broker finds the socket itself,
+// under one of those folders and without following links, and then reaches it through its own open
+// folder, so that a link there can't lead to a socket outside, such as Docker's or the SSH agent's.
+func sessionSocketCall(nr uintptr, sock int, path string, pid int, r resolved) (int64, unix.Errno) {
+	if !filepath.IsAbs(path) {
+		cwd, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+		if err != nil {
+			return 0, unix.EACCES
+		}
+		path = filepath.Join(cwd, path)
+	}
+	path = filepath.Clean(path)
+	for _, root := range r.writable() {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+			continue
+		}
+		open := rel
+		if nr == unix.SYS_BIND {
+			// The socket doesn't exist yet: open the folder it goes in.
+			open = filepath.Dir(rel)
+		}
+		fd, err := openBeneath(root, open)
+		if err != nil {
+			return 0, errnoOf(err)
+		}
+		defer unix.Close(fd)
+		target := "/proc/self/fd/" + strconv.Itoa(fd)
+		if nr == unix.SYS_BIND {
+			target += "/" + filepath.Base(rel)
+		}
+		if len(target) >= len(unix.RawSockaddrUnix{}.Path) {
+			return 0, unix.ENAMETOOLONG
+		}
+		addr := make([]byte, 2+len(target)+1)
+		binary.LittleEndian.PutUint16(addr, unix.AF_UNIX)
+		copy(addr[2:], target)
+		return rawSockCall(nr, sock, addr)
+	}
+	return 0, unix.EACCES
+}
+
+// openBeneath opens rel under root without following links or leaving root.
+func openBeneath(root, rel string) (int, error) {
+	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	defer unix.Close(rootFD)
+	return unix.Openat2(rootFD, rel, &unix.OpenHow{
+		Flags:   unix.O_PATH | unix.O_CLOEXEC,
+		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+	})
 }
 
 // bindAllowed allows binding to the loopback address only, so nothing outside this computer can

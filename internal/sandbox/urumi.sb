@@ -42,10 +42,16 @@
   (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$"))
 (allow pseudo-tty)
 
-; Network: this computer only. Incoming and outgoing need their own rules. Unix sockets, such as
-; Docker's and the SSH agent's, are not allowed.
+; Network: this computer only. Incoming and outgoing need their own rules. Unix sockets outside the
+; session's folders, such as Docker's and the SSH agent's, are not allowed.
 (allow network-bind network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*"))
+; Unix sockets in the session's folders, through which programs such as Terraform's providers talk to
+; each other. Seatbelt checks the socket's real path, so a link there can't reach a socket outside.
+(allow network-bind network-inbound
+  (local unix-socket (subpath (param "WORKSPACE")) (subpath (param "SESSION_HOME")) (subpath (param "SESSION_TMP"))))
+(allow network-outbound
+  (remote unix-socket (subpath (param "WORKSPACE")) (subpath (param "SESSION_HOME")) (subpath (param "SESSION_TMP"))))
 
 ; Shared memory and semaphores, which some languages' standard libraries use.
 (allow ipc-posix-sem ipc-posix-shm-read*)

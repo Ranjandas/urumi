@@ -145,7 +145,7 @@ Before a lab starts, Urumi shows the person what it does on their computer: the 
 
 ### The sandbox
 
-Everything a pack runs on the person's computer runs in Urumi's sandbox, on macOS, Linux and Windows 11: `exec` scripts, host hooks, supervised processes, host checks, terminals, and the `solutions/solve-all.sh` of `exec` labs in `urumi pack test`. The sandbox is on by default. Test your pack with it, as people will run it:
+Everything a pack runs on the person's computer runs in Urumi's sandbox, on macOS, Linux and Windows 11: `exec` scripts, host hooks, supervised processes, host checks, terminals, Terraform and OpenTofu, and the `solutions/solve-all.sh` of `exec` labs in `urumi pack test`. The sandbox is on by default. Test your pack with it, as people will run it:
 
 ```bash
 urumi pack test ./my-pack --profile local
@@ -157,7 +157,7 @@ What commands can reach in the sandbox:
 | --- | --- | --- |
 | Files | Read and write the session's `workspace`, `home` and `tmp` folders. Read the pack's folder and system programs. | The person's home folder, other users' folders, other disks, and shared temporary folders. On Linux also `/run/user`, `/dev/shm`, mail and logs. On Windows also `ProgramData`. |
 | Environment | `HOME` is the session's home folder and `TMPDIR` is its `tmp` folder. On Windows `USERPROFILE` is the session's home folder too. `PATH` keeps only folders outside the home folder. | Programs installed in the home folder, such as `~/.local/bin`, a Homebrew under `/home` on Linux, or programs installed for one user on Windows. |
-| Network | Connections to this computer, such as `127.0.0.1` and `localhost`. | The internet and other computers. Unix sockets, which include Docker's. |
+| Network | Connections to this computer, such as `127.0.0.1` and `localhost`. Unix sockets in the session's folders, which programs such as Terraform use to talk to their plugins. | The internet and other computers. Other Unix sockets, such as Docker's and the SSH agent's, even through a link in the session's folders. |
 | Programs | Starting programs, and signals to programs in the same sandbox. | Signals to the person's other programs, and changing system settings. On Windows also the registry, the clipboard, and other programs' windows. |
 
 Programs a script leaves running keep these limits. On macOS and Linux they can still connect to this computer after the script ends. On Windows they end when the script ends, so run long-lived programs as [supervised processes](#supervised-local-processes).
@@ -198,7 +198,7 @@ To make a pack work in the sandbox:
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
-Docker Compose and Terraform run outside the sandbox for now, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. A `terraform` profile is shown to the person as high risk.
+Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs.
 
 #### Ask for more
 
@@ -317,6 +317,26 @@ outputMapping:
 - Urumi remembers each target's SSH host key on the first connection. If your Terraform creates the key, map its public half (`ssh-ed25519 AAAA...`) to `sshHostKey`, and the first connection is checked too. If the key changes later, for example because a task rebuilds the machine, the terminal and editor stop and ask the person whether to trust the new one.
 - Urumi passes no variables. Terraform reads the person's own environment, such as `TF_VAR_` variables and cloud credentials. With `env.inherit: allowlist` it gets only the variables you allow or set, so list the credentials it needs. Workspaces (`TF_WORKSPACE`) and extra arguments (`TF_CLI_ARGS`) never apply.
 - Urumi remembers which program built a lab and removes the lab with the same one.
+
+### Terraform in the sandbox
+
+Terraform and OpenTofu run in [the sandbox](#the-sandbox), with their providers and any `local-exec` commands. Only they can write their working folder, which holds the lab's state; the person's terminal and the pack's other commands can't see it. Without more, they can reach only this computer, and can't read the person's home folder. Most profiles ask for some of these:
+
+```yaml
+profiles:
+  cloud:
+    driver: terraform
+    sandbox:
+      network: internet               # download providers, reach the cloud
+      read: ["~/.aws/config", "~/.aws/credentials"]
+      # docker: true                  # for the Docker provider
+```
+
+- Without `network: internet`, `init` can't download providers.
+- Credentials in environment variables, such as `AWS_ACCESS_KEY_ID`, reach Terraform as before. Credential files, `~/.terraformrc` and a plugin cache in the home folder are hidden unless the profile asks to `read` them.
+- A `tofu` or `terraform` installed in the home folder, for example with `asdf` or `tenv`, can't run in the sandbox. Install it where the system keeps programs, such as with Homebrew or a package manager.
+
+Reading credentials together with the internet is shown to the person as high risk, because what Terraform reads could leave the computer.
 
 Cloud labs cost money and use the person's own account. Say so with `settings.preflight.costWarning`, and list the credentials needed in `settings.preflight.envVars`, so the exam page shows a machine check for each.
 
