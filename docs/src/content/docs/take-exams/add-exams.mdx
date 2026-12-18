@@ -178,7 +178,7 @@ With the sandbox off, Urumi says so at the top of the library and when it starts
 - Commands can use as much processor time, memory and disk space as they like.
 - Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the exam starts.
 - Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the exam starts.
-- On macOS, a program can listen on every address, and the macOS firewall decides whether other computers can connect.
+- On macOS, a program can listen on every address, and other computers on the same network, such as a phone on your wifi, can then connect to it. The macOS sandbox has no rule that limits this. Turning on the macOS firewall (System Settings › Network › Firewall) blocks it.
 - The sandbox is built on the operating system's own (Seatbelt on macOS, Landlock and seccomp on Linux, MXC on Windows). A flaw in it could let a command out, so the trust question still matters.
 
 ## Next

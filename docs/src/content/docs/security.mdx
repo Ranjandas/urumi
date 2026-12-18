@@ -58,6 +58,7 @@ On Windows, MXC sends Microsoft the [required diagnostic data](https://github.co
 - Commands can do anything in the lab's own folders, including deleting your work there.
 - Commands can connect to programs on this computer, such as a local database. A program that listens without a password is open to them.
 - Commands see your environment variables unless the exam lists the ones it needs.
+- On macOS, a program can listen on every address, and other computers on the same network can then connect to it. The macOS sandbox has no rule that limits this; the macOS firewall can block it. Linux and Windows don't let other computers in.
 - Commands can use as much processor time, memory and disk space as they like.
 - Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the exam starts. Docker Compose itself, and the `solve-all.sh` scripts that `urumi pack test` runs for container labs, run outside the sandbox: they work through Docker, which the sandbox can't hold back.
 - Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the exam starts.

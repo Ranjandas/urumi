@@ -162,7 +162,7 @@ What commands can reach in the sandbox:
 
 Programs a script leaves running keep these limits. On macOS and Linux they can still connect to this computer after the script ends. On Windows they end when the script ends, so run long-lived programs as [supervised processes](#supervised-local-processes).
 
-On Linux the sandbox is also stricter about the network: a program can only listen on `127.0.0.1` or `::1`, not on every address; it can't use UDP; and it can't reach DNS on this computer, which could carry what it read out through the computer's resolver. On Windows a program can listen on every address, but other computers can't connect to it, and it can't use DNS or reach the internet over UDP. On macOS a program can listen on every address, and the macOS firewall decides whether other computers can connect.
+On Linux the sandbox is also stricter about the network: a program can only listen on `127.0.0.1` or `::1`, not on every address; it can't use UDP; and it can't reach DNS on this computer, which could carry what it read out through the computer's resolver. On Windows a program can listen on every address, but other computers can't connect to it, and it can't use DNS or reach the internet over UDP. On macOS a program can listen on every address, and other computers on the same network can then connect to it. The macOS sandbox has no rule that limits this, so only the macOS firewall can stop it. Have servers listen on `127.0.0.1` so they work the same everywhere.
 
 The sandbox needs:
 
