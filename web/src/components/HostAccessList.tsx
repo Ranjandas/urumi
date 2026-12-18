@@ -64,11 +64,11 @@ export interface HostAreaGroup extends AreaInfo {
 /** Groups a review's items by area, riskiest first within each, and drops areas the exam doesn't touch. */
 export function groupHostAccess(review: HostReview): HostAreaGroup[] {
   return HOST_AREAS.flatMap((area) => {
-    const inArea = review.items
+    const inArea = (review.items ?? [])
       .filter((it) => it.area === area.id)
       .sort((a, b) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level]);
     if (inArea.length === 0) return [];
-    const grant = review.areas.find((a) => a.area === area.id)?.grant;
+    const grant = review.areas?.find((a) => a.area === area.id)?.grant;
     return [{ ...area, items: inArea, level: inArea[0].level, grant }];
   });
 }

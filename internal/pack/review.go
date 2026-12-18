@@ -162,7 +162,8 @@ func Review(packDir string, p *schema.ExamPack, profileName string, sandboxOn bo
 		}
 	}
 
-	rv.Items = SortHostItems(items)
+	// An exam that touches nothing on the computer still sends an empty list, never null.
+	rv.Items = append([]HostItem{}, SortHostItems(items)...)
 	riskiest := map[string]string{}
 	for _, it := range rv.Items {
 		if cur, ok := riskiest[it.Area]; !ok || levelRank[it.Level] < levelRank[cur] {
