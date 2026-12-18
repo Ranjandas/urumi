@@ -114,6 +114,16 @@ var migrations = []string{
 		source TEXT PRIMARY KEY,
 		trusted_at TEXT NOT NULL
 	);`,
+	// What the person let each profile reach beyond the sandbox's defaults, so that Urumi asks again
+	// when an update asks for more.
+	`CREATE TABLE sandbox_grants (
+		source TEXT NOT NULL,
+		pack_id TEXT NOT NULL,
+		profile TEXT NOT NULL,
+		grant_json TEXT NOT NULL,
+		granted_at TEXT NOT NULL,
+		PRIMARY KEY (source, pack_id, profile)
+	);`,
 }
 
 // appVersionMigration is the first migration that records which Urumi version applied it.

@@ -76,6 +76,9 @@ infrastructure:
             timeout: "15s"
     docker:
       driver: docker-compose
+      # The post_start hook runs on this computer and uses docker compose exec, so it asks for Docker.
+      sandbox:
+        docker: true
       config:
         file: "./infra/docker-compose.yaml"
         pullPolicy: missing

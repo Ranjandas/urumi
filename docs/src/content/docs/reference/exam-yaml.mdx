@@ -85,6 +85,7 @@ Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-exa
 | `env.inherit` | text | Environment inheritance for local processes: `all` (default) or `allowlist`. `allowlist` starts empty and copies only `env.allow`. |
 | `env.allow` | list of text | Host variable names copied when `env.inherit` is `allowlist` (commonly includes `PATH`, `LANG`, `TERM`, `TMPDIR`). |
 | `env.set` | map | Variables added to local processes, terminals, hooks, checks, and `solve-all.sh`. Values may be templates (`${{ .session.home }}`, `${{ .outputs.NAME }}`). |
+| `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/urumi/write-exams/lab/#ask-for-more). |
 | `processes` | list of [processes](#processes) | Foreground local lab processes started and supervised by Urumi. |
 | `outputs` | list of text | The outputs that templates may use. |
 | `outputMapping` | map | For `terraform`: set target fields from outputs, such as `targets.server.host: server_ip`. |

@@ -20,7 +20,8 @@ import { ExamLibrary } from './screens/ExamLibrary';
 import { ScoreReport } from './screens/ScoreReport';
 import { Workbench } from './screens/Workbench';
 import { ThemeProvider } from './theme/ThemeProvider';
-import { HostAccessList } from './components/HostAccessList';
+import { ShieldOff } from 'lucide-react';
+import { ContainmentBanner, HostAccessList } from './components/HostAccessList';
 
 type ActiveRoute =
   | { view: 'library' }
@@ -220,32 +221,61 @@ function AppShell() {
     await loadCatalog();
   };
 
-  // The first start from a source asks, because a pack can run commands on this computer.
+  // A start asks first when the person hasn't trusted the source, or the exam asks for more than they agreed to. An
+  // exam that turns the sandbox off is asked about a second time.
   const createSession = useCallback(
     async (payload: Parameters<typeof apiClient.createSession>[0]) => {
       try {
         return await apiClient.createSession(payload);
       } catch (err) {
         if (!(err instanceof APIError) || err.details.code !== 'trust_required') throw err;
+        const { review, source, trusted, unsandboxed } = err.details;
+        const state = review?.state ?? 'unsandboxed';
         const agreed = await confirm({
-          title: 'Do you trust this exam?',
+          title: trusted ? 'This exam now asks for more' : 'Do you trust this exam?',
           body: (
             <>
               <p className="text-[var(--ink2)]">
-                Exams can run commands on your computer as you. Read what this one does, and start it only if you
-                trust where it came from.
+                {trusted
+                  ? 'You trust where this exam comes from, but it now asks for more than you agreed to. Read what it does, and start it only if that is what you expect.'
+                  : 'Exams can run commands on your computer. Read what this one does, and start it only if you trust where it came from.'}
               </p>
+              {review && <ContainmentBanner review={review} />}
               <div className="rounded-md border border-[var(--line)] bg-[var(--well)] px-3 py-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink3)]">Source</div>
-                <div className="break-all font-mono-tabular text-xs text-[var(--ink)]">{err.details.source}</div>
+                <div className="break-all font-mono-tabular text-xs text-[var(--ink)]">{source}</div>
               </div>
-              <HostAccessList items={err.details.access ?? []} />
+              {review && <HostAccessList review={review} />}
             </>
           ),
-          confirmLabel: 'Trust and start',
+          confirmLabel: unsandboxed ? 'Continue' : state === 'more' ? 'Allow and start' : 'Trust and start',
           maxWidthClass: 'max-w-2xl',
         });
-        return agreed ? apiClient.createSession({ ...payload, trustSource: true }) : null;
+        if (!agreed) return null;
+        if (unsandboxed) {
+          const sure = await confirm({
+            title: 'Run this exam without the sandbox?',
+            body: (
+              <>
+                <div className="flex items-start gap-3 rounded-lg border border-[var(--fail)]/35 bg-[var(--failt)] px-3.5 py-3 text-[var(--fail)]">
+                  <ShieldOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+                  <p className="font-medium">
+                    This exam turns Urumi’s sandbox off. Its commands will run as you, with nothing to stop them reading
+                    or changing your files, using your keys and tokens, or sending them over the internet.
+                  </p>
+                </div>
+                <p className="text-[var(--ink2)]">
+                  Only continue if you wrote this exam, or you know its author and why it needs this. Urumi won’t ask again
+                  for this exam unless it changes what it asks for.
+                </p>
+              </>
+            ),
+            confirmLabel: 'Run without the sandbox',
+            danger: true,
+          });
+          if (!sure) return null;
+        }
+        return apiClient.createSession({ ...payload, trustSource: true, allowUnsandboxed: unsandboxed });
       }
     },
     [confirm],

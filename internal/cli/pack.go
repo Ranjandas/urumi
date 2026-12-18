@@ -12,6 +12,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
 	"github.com/Ranjandas/urumi/internal/packtest"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/spf13/cobra"
 )
@@ -98,6 +99,7 @@ func newPackTestCmd() *cobra.Command {
 	var keepOnFail bool
 	var asJSON bool
 	var trust bool
+	var allowUnsandboxed bool
 
 	cmd := &cobra.Command{
 		Use:   "test <path>",
@@ -117,12 +119,21 @@ func newPackTestCmd() *cobra.Command {
 			dataDir := filepath.Dir(dbPath)
 			solutions := pack.HostItem{Area: pack.AreaPrograms, Level: pack.LevelCaution, Text: "pack test also runs the pack's solution scripts as you."}
 			if trust {
-				// --trust skips the question, but the log still says what the pack does.
-				var access []pack.HostItem
-				if p, err := pack.Load(args[0]); err == nil {
-					access = pack.HostAccess(args[0], p, profile)
+				// --trust skips the question, but the log still says what the pack does. An exam that
+				// turns the sandbox off also needs --allow-unsandboxed.
+				p, err := pack.Load(args[0])
+				if err != nil {
+					return err
 				}
-				writeHostAccess(cmd.ErrOrStderr(), append(access, solutions))
+				name := profile
+				if name == "" {
+					name = p.Infrastructure.DefaultProfile
+				}
+				rv := pack.Review(args[0], p, name, sandbox.Enabled())
+				writeReview(cmd.ErrOrStderr(), rv, solutions)
+				if rv.State == pack.StateUnsandboxed && rv.Why == pack.WhyPack && !allowUnsandboxed {
+					return errors.New("this exam turns the sandbox off. To run it anyway, add --allow-unsandboxed")
+				}
 			}
 			var st *store.Store
 			if keepOnFail || !trust {
@@ -204,6 +215,7 @@ func newPackTestCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&profile, "profile", "", "Infrastructure profile to test (defaults to pack defaultProfile)")
 	cmd.Flags().BoolVar(&trust, "trust", false, "Run the pack's commands on this computer without asking")
+	cmd.Flags().BoolVar(&allowUnsandboxed, "allow-unsandboxed", false, "With --trust, run an exam that turns the sandbox off")
 	cmd.Flags().BoolVar(&keepOnFail, "keep-on-fail", false, "Preserve provisioned environment on failure for debugging")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output test report as JSON")
 	return cmd

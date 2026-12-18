@@ -128,9 +128,36 @@ Or select the pack and then **Remove**. Your past attempts and score reports sta
 
 You can't update or remove a pack while one of its exams runs or has a lab you kept. Urumi uses a folder on your computer directly, so don't edit its pack during an exam: the new files would be used for scoring.
 
-<Aside type="caution">
-A pack can run scripts on your computer when its lab starts, and some labs run directly on your computer. Nothing in a pack runs before you start it, and Urumi asks once per source whether you trust it. The question lists what the exam does on your computer, grouped by area: programs, files, environment variables, network, and Docker and system access. Each item is marked **High risk**, **Caution** or **Limited**. The start panel shows the areas every time, and **Review permissions** opens the full list. Only say yes for people you trust, the same as you would with any script you download. [How exam packs work](/urumi/write-exams/how-packs-work/#where-the-lab-runs) explains what each kind of lab can do.
-</Aside>
+## Before an exam runs
+
+A pack can run scripts on your computer when its lab starts, and some labs run directly on your computer. Nothing in a pack runs before you start it. [How exam packs work](/urumi/write-exams/how-packs-work/#where-the-lab-runs) explains what each kind of lab can do.
+
+Each exam shows how contained it is, in the library list and on the start panel:
+
+| State | What it means |
+| --- | --- |
+| **Contained** (green) | The exam runs only in containers or machines, or its commands on your computer run in Urumi's sandbox with its defaults: they can change only the lab's own folders, can't read your home folder, and can connect only to this computer. |
+| **Asks for more** (amber) | The exam asks for more than the sandbox's defaults, such as the internet, a file like `~/.kube/config`, or Docker, or it does something high risk, such as giving its containers extra access to your computer. It says what. |
+| **Unsandboxed** (red) | The exam's commands run as you, with nothing to stop them: the exam turns the sandbox off, or the sandbox is off on this computer. |
+
+The start panel also shows each area the exam uses, with how much of it the exam can reach: **Allowed**, **Limited** or **Blocked**. The areas are programs, files, environment variables, network, and Docker and system access. **Review permissions** opens the full list, where each item is marked **High risk**, **Caution** or **Note**.
+
+The first time you start an exam from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to. An exam that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download.
+
+The sandbox is off by default while it's tested. See [The sandbox](/urumi/write-exams/lab/#the-sandbox-experimental) to turn it on.
+
+### What the sandbox doesn't stop
+
+**Contained** means the exam's commands are kept away from your files and the internet. It doesn't mean nothing can go wrong:
+
+- Commands can do anything they like in the lab's own folders, including deleting your work in the workspace.
+- Commands can connect to programs on this computer, such as a local database or a development server. A program that listens without a password is open to them.
+- Commands see your environment variables unless the exam lists the ones it needs. In the sandbox they can't send them off this computer, but they can use them against programs on it.
+- Commands can use as much processor time, memory and disk space as they like.
+- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the exam starts.
+- Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the exam starts.
+- On macOS, a program can listen on every address, and the macOS firewall decides whether other computers can connect.
+- The sandbox is built on the operating system's own (Seatbelt on macOS, Landlock and seccomp on Linux, MXC on Windows). A flaw in it could let a command out, so the trust question still matters.
 
 ## Next
 

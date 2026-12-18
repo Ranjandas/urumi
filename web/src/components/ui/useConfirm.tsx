@@ -8,6 +8,8 @@ export interface ConfirmOptions {
   confirmLabel: string;
   /** A wider dialog, such as 'max-w-2xl'. */
   maxWidthClass?: string;
+  /** The confirm button is red, for answers that remove a protection. */
+  danger?: boolean;
 }
 
 /** Asks a question in a dialog. Render the returned element, and await confirm() for the answer. */
@@ -44,7 +46,7 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
           <Button variant="secondary" size="sm" onClick={() => answer(false)}>
             Cancel
           </Button>
-          <Button variant="primary" size="sm" onClick={() => answer(true)}>
+          <Button variant={options.danger ? 'danger' : 'primary'} size="sm" onClick={() => answer(true)}>
             {options.confirmLabel}
           </Button>
         </div>

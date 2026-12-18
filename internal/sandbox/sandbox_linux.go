@@ -113,9 +113,12 @@ func brokerCallsWork() error {
 		return fmt.Errorf("process_vm_readv (%v)", err)
 	}
 	runtime.KeepAlive(&src)
-	pidfd, err := unix.PidfdOpen(os.Getpid(), 0)
+	// The broker opens the thread that made a call, which may not be the first one: try it on this one.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pidfd, err := unix.PidfdOpen(unix.Gettid(), pidfdThread)
 	if err != nil {
-		return fmt.Errorf("pidfd_open (%v)", err)
+		return fmt.Errorf("pidfd_open of a thread (%v)", err)
 	}
 	defer unix.Close(pidfd)
 	fd, err := unix.PidfdGetfd(pidfd, pidfd, 0)
@@ -236,7 +239,7 @@ func runOuter(args []string) int {
 // runBroker starts the locked-in command, answers its network calls, and reaps whatever it leaves
 // behind. It exits when nothing in the sandbox is left.
 func runBroker(args []string) int {
-	_, argv, err := splitArgs(args)
+	r, argv, err := splitArgs(args)
 	if err != nil {
 		return stageFail(125, "%v", err)
 	}
@@ -279,7 +282,7 @@ func runBroker(args []string) int {
 	signal.Ignore(syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU, syscall.SIGPIPE)
 
 	if listener, err := receiveFD(pair[0]); err == nil {
-		go serveNotifications(listener)
+		go serveNotifications(listener, r)
 	}
 	unix.Close(pair[0])
 
@@ -337,7 +340,7 @@ func runInner(args []string) int {
 	if err := landlockRestrict(landlockRules(r), abi); err != nil {
 		return stageFail(126, "Landlock: %v", err)
 	}
-	listener, err := installFilter()
+	listener, err := installFilter(r.Allow.Internet)
 	if err != nil {
 		return stageFail(126, "seccomp: %v", err)
 	}

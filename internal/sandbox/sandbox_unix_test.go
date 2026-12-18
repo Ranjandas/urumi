@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,6 +45,20 @@ func helper(mode string) int {
 		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err == nil {
 			ln.Close()
 		}
+	case "connect-thread":
+		// Connect from a thread that isn't the program's first, as name lookups in a thread of their own do.
+		// main holds the first thread, so the goroutine gets another.
+		runtime.LockOSThread()
+		done := make(chan error)
+		go func() {
+			runtime.LockOSThread()
+			c, err := net.Dial("tcp", os.Getenv("URUMI_SANDBOX_TEST_ADDR"))
+			if err == nil {
+				c.Close()
+			}
+			done <- err
+		}()
+		err = <-done
 	case "udp":
 		var c net.Conn
 		if c, err = net.Dial("udp", "1.1.1.1:53"); err == nil {
@@ -221,6 +236,7 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"look up its own user name", "id -un >/dev/null && echo ok", "ok"},
 		{"PATH skips folders in the home folder", `echo "$PATH"`, "/usr/bin:/bin"},
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + l.helper, "ok"},
+		{"connect from a second thread", fmt.Sprintf("%s=connect-thread URUMI_SANDBOX_TEST_ADDR=127.0.0.1:%d %s", helperEnv, l.port, l.helper), "ok"},
 		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
 	}
 	for _, c := range allowed {
@@ -372,5 +388,99 @@ func TestSandboxedTerminal(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "answer=42") || !strings.Contains(out, "stopped") || !strings.Contains(out, "/dev/") {
 		t.Fatalf("the terminal didn't work in the sandbox:\n%s", out)
+	}
+}
+
+// TestPermissionsWidenOnlyWhatWasAgreed gives commands each permission a pack can ask for, and checks that
+// it opens that, and nothing next to it.
+func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
+	l := newLab(t)
+	other := filepath.Join(l.home, ".aws", "credentials")
+	must(t, os.MkdirAll(filepath.Dir(other), 0o700))
+	must(t, os.WriteFile(other, []byte("OTHER-SECRET\n"), 0o600))
+	otherSock := filepath.Join(filepath.Dir(l.socket), "other")
+	uln, err := net.Listen("unix", otherSock)
+	must(t, err)
+	t.Cleanup(func() { _ = uln.Close() })
+	go func() {
+		for {
+			c, err := uln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	t.Setenv("DOCKER_HOST", "unix://"+l.socket)
+	resetDocker := func() { dockerMu.Lock(); dockerFound, dockerHostIs = "", ""; dockerMu.Unlock() }
+	resetDocker()
+	t.Cleanup(resetDocker)
+
+	type step struct {
+		name, script string
+		ok           bool
+	}
+	cases := []struct {
+		name  string
+		allow Permissions
+		steps []step
+	}{
+		{"read", Permissions{Read: []string{l.secret}}, []step{
+			{"read the agreed file", "cat " + l.secret, true},
+			{"read another file in the home folder", "cat " + other, false},
+			{"write the agreed file", "echo x >> " + l.secret, false},
+			{"connect to the internet", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", false},
+		}},
+		{"internet", Permissions{Internet: true}, []step{
+			{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", true},
+			{"connect to the internet by name", "curl -sS -o /dev/null --max-time 8 http://example.com/", true},
+			{"send UDP to the internet", helperEnv + "=udp " + l.helper, true},
+			{"read a file in the home folder", "cat " + l.secret, false},
+			{"connect to a Unix socket", "curl -sf --max-time 5 --unix-socket " + l.socket + " http://x/", false},
+		}},
+		{"docker", Permissions{Docker: true}, []step{
+			{"connect to Docker's socket", `curl -sf --max-time 5 --unix-socket "${DOCKER_HOST#unix://}" http://x/`, true},
+			// The server hangs up at once; curl exits 7 only when it can't connect at all.
+			{"connect to another Unix socket", "curl -s --max-time 5 --unix-socket " + otherSock + " http://x/; [ $? -ne 7 ]", false},
+			{"connect to the internet", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", false},
+		}},
+		{"off", Permissions{Off: true}, []step{
+			{"read a file in the home folder", "cat " + l.secret, true},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := l
+			must(t, Record(filepath.Dir(l.policy.Workspace), c.allow))
+			t.Cleanup(func() { _ = os.Remove(filepath.Join(filepath.Dir(l.policy.Workspace), permissionsFile)) })
+			l.policy = ForSession(filepath.Dir(l.policy.Workspace), l.policy.PackDir)
+			for _, s := range c.steps {
+				t.Run(s.name, func(t *testing.T) {
+					if out, ok := l.run(t, false, s.script); !ok {
+						if strings.Contains(s.name, "internet") {
+							t.Skip("no internet here, so this can't be tested")
+						}
+						t.Fatalf("without the sandbox it failed too, so the test proves nothing: %s", out)
+					}
+					out, ok := l.run(t, true, s.script)
+					if ok != s.ok {
+						t.Errorf("succeeded = %v, want %v: %s", ok, s.ok, out)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestABadPermissionsRecordRunsNothing(t *testing.T) {
+	if err := Available(); err != nil {
+		t.Skipf("the sandbox can't run here: %v", err)
+	}
+	t.Setenv(EnvVar, "on")
+	state := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(state, permissionsFile), []byte("{not json"), 0o600))
+	cmd := exec.Command("true")
+	if err := WrapWith(cmd, ForSession(state, t.TempDir())); err == nil {
+		t.Fatal("Wrap ran a command whose permissions couldn't be read")
 	}
 }

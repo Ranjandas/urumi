@@ -68,8 +68,8 @@ export interface ProfileBrief {
   driver: string;
   targetIds: string[];
   costWarning?: string;
-  /** What the exam does on this computer with this profile. */
-  hostAccess?: HostItem[];
+  /** What the exam does on this computer with this profile, and how contained it is. */
+  review?: HostReview;
 }
 
 export interface PackSummary {
@@ -404,6 +404,32 @@ export type HostArea = 'programs' | 'files' | 'env' | 'network' | 'system';
 
 /** How much an item can expose: high can reach files, secrets or the computer. */
 export type HostLevel = 'high' | 'caution' | 'info';
+
+/**
+ * How contained an exam is: contained (sandboxed with the defaults, or containers only), more (asks for more than the
+ * sandbox's defaults, or does something high risk) or unsandboxed.
+ */
+export type HostState = 'contained' | 'more' | 'unsandboxed';
+
+/** How much of an area the exam can reach. */
+export type HostGrant = 'allowed' | 'limited' | 'blocked';
+
+export interface AreaGrant {
+  area: HostArea;
+  grant: HostGrant;
+  level: HostLevel;
+}
+
+/** What a person reads before an exam runs on their computer. */
+export interface HostReview {
+  state: HostState;
+  /** containers or sandbox for contained; pack (the exam turns the sandbox off) or computer for unsandboxed. */
+  why?: 'containers' | 'sandbox' | 'pack' | 'computer';
+  /** What the exam asks for beyond the sandbox's defaults, in a few words each, such as "use the internet". */
+  asks?: string[];
+  areas: AreaGrant[];
+  items: HostItem[];
+}
 
 /** One thing an exam does on this computer, shown before the person agrees to run it. */
 export interface HostItem {

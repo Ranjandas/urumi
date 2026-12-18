@@ -50,25 +50,17 @@ type HostItem struct {
 	Text string `json:"text"`
 	// Details lists the commands, files or settings, if any.
 	Details []string `json:"details,omitempty"`
+	// ask is what a high-risk item asks for, in a few words, for the sentence that sums the exam up.
+	ask string
 }
 
 // maxDetail limits how much of one command is shown.
 const maxDetail = 120
 
-// HostAccess lists what the exam does on the person's computer with the given profile. It reads
-// exam.yaml and the Compose file; it runs nothing. An empty list means the exam only runs in
-// containers or machines and reaches nothing on the computer that it can name.
-func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostItem {
-	if p == nil {
-		return nil
-	}
-	if profileName == "" {
-		profileName = p.Infrastructure.DefaultProfile
-	}
-	prof, ok := p.Infrastructure.Profiles[profileName]
-	if !ok {
-		return nil
-	}
+// hostItems lists what the profile does on the person's computer that exam.yaml and the Compose file
+// name, and whether it runs commands there. What the sandbox lets those commands reach is added by
+// Review.
+func hostItems(packDir string, p *schema.ExamPack, prof schema.ProfileSpec) ([]HostItem, bool) {
 	isHost := func(targetID string) bool {
 		if targetID == "" {
 			return true
@@ -101,6 +93,7 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 		add(AreaPrograms, LevelCaution, "Builds and removes the lab with scripts that run as you.", scripts...)
 	case "terraform":
 		add(AreaPrograms, LevelHigh, "Runs Terraform or OpenTofu as you. Its providers and any local-exec commands run as you too.")
+		items[len(items)-1].ask = "run Terraform or OpenTofu and their providers"
 	case "docker-compose":
 		if file, _ := prof.Config["file"].(string); file != "" {
 			items = append(items, composeHostItems(packDir, file)...)
@@ -202,6 +195,7 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 	}
 	if len(credCmds) > 0 {
 		add(AreaPrograms, LevelHigh, "Runs commands as you to get values for grading, such as tokens.", credCmds...)
+		items[len(items)-1].ask = "run commands to get values for grading"
 	}
 	if files = uniq(files); len(files) > 0 {
 		var inLab, elsewhere []string
@@ -214,6 +208,7 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 		}
 		if len(elsewhere) > 0 {
 			add(AreaFiles, LevelHigh, "Reads files outside the lab's folders.", elsewhere...)
+			items[len(items)-1].ask = "read files outside the lab to grade it"
 		}
 		if len(inLab) > 0 {
 			add(AreaFiles, LevelCaution, "Reads files in the lab's folders.", inLab...)
@@ -221,20 +216,10 @@ func HostAccess(packDir string, p *schema.ExamPack, profileName string) []HostIt
 	}
 	if envNames = uniq(envNames); len(envNames) > 0 {
 		add(AreaEnv, LevelHigh, "Reads these environment variables.", envNames...)
+		items[len(items)-1].ask = "read some of your environment variables"
 	}
 
-	if runsCommands {
-		// Until commands run in a sandbox, they can do anything the person can. Say so.
-		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. Urumi doesn't limit this yet.")
-		// With files open to them, an open network is how anything they read could leave the computer.
-		add(AreaNetwork, LevelHigh, "Commands can connect to the internet and to other programs on your computer, so they could send out what they read. Urumi doesn't limit this yet.")
-		if prof.Env != nil && prof.Env.Inherit == "allowlist" {
-			add(AreaEnv, LevelInfo, "Commands see only these of your environment variables.", uniq(append([]string(nil), prof.Env.Allow...))...)
-		} else {
-			add(AreaEnv, LevelHigh, "Commands see all your environment variables, which can include passwords and tokens.")
-		}
-	}
-	return SortHostItems(items)
+	return items, runsCommands
 }
 
 // SortHostItems orders items by area, as in Areas, and puts the riskiest first within an area.
@@ -243,7 +228,6 @@ func SortHostItems(items []HostItem) []HostItem {
 	for i, a := range Areas {
 		areaRank[a.ID] = i
 	}
-	levelRank := map[string]int{LevelHigh: 0, LevelCaution: 1, LevelInfo: 2}
 	slices.SortStableFunc(items, func(a, b HostItem) int {
 		if d := areaRank[a.Area] - areaRank[b.Area]; d != 0 {
 			return d
@@ -304,13 +288,13 @@ func composeHostItems(packDir, file string) []HostItem {
 	}
 	var items []HostItem
 	if len(system) > 0 {
-		items = append(items, HostItem{Area: AreaSystem, Level: LevelHigh, Text: "Containers get extra access to Docker or your computer.", Details: system})
+		items = append(items, HostItem{Area: AreaSystem, Level: LevelHigh, Text: "Containers get extra access to Docker or your computer.", Details: system, ask: "give its containers extra access to Docker or your computer"})
 	}
 	if len(files) > 0 {
-		items = append(items, HostItem{Area: AreaFiles, Level: LevelHigh, Text: "Containers can use files and folders from your computer.", Details: files})
+		items = append(items, HostItem{Area: AreaFiles, Level: LevelHigh, Text: "Containers can use files and folders from your computer.", Details: files, ask: "let its containers use files from your computer"})
 	}
 	if len(network) > 0 {
-		items = append(items, HostItem{Area: AreaNetwork, Level: LevelHigh, Text: "A container shares your computer's network.", Details: network})
+		items = append(items, HostItem{Area: AreaNetwork, Level: LevelHigh, Text: "A container shares your computer's network.", Details: network, ask: "let a container share your computer's network"})
 	}
 	return items
 }

@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // sandboxExec is macOS's program that runs a command under a sandbox profile. Apple marks it as
@@ -23,15 +25,46 @@ func available() error {
 	return nil
 }
 
+// Rules for what the person agreed to beyond the defaults. Paths are parameters here too.
+const (
+	// Look up names through mDNSResponder, and connect anywhere by address. Unix sockets stay closed.
+	internetRules = `
+(allow network-outbound (remote ip "*:*"))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+(allow mach-lookup (global-name "com.apple.dnssd.service"))
+`
+	dockerRules = `
+(allow network-outbound (remote unix-socket (path-literal (param "DOCKER_SOCK"))))
+(allow file-read* file-write* (literal (param "DOCKER_SOCK")))
+`
+)
+
 func wrapArgv(r resolved, argv []string) ([]string, error) {
+	text := profile
+	var params []string
+	if r.Allow.Internet {
+		text += internetRules
+	}
+	if r.DockerSocket != "" {
+		text += dockerRules
+		params = append(params, "-D", "DOCKER_SOCK="+r.DockerSocket)
+	}
+	var reads strings.Builder
+	for i, path := range r.Read {
+		name := "READ_" + strconv.Itoa(i)
+		fmt.Fprintf(&reads, "(allow file-read* (subpath (param %q)))\n", name)
+		params = append(params, "-D", name+"="+path)
+	}
+	text += reads.String()
 	out := []string{
-		sandboxExec, "-p", profile,
+		sandboxExec, "-p", text,
 		"-D", "WORKSPACE=" + r.Workspace,
 		"-D", "SESSION_HOME=" + r.Home,
 		"-D", "SESSION_TMP=" + r.Tmp,
 		"-D", "PACK=" + r.PackDir,
 		"-D", "HOME=" + r.RealHome,
 	}
+	out = append(out, params...)
 	return append(out, argv...), nil
 }
 
