@@ -269,6 +269,10 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
 		{"use a Unix socket in the workspace", helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=s.sock " + l.helper, "ok"},
 		{"use a Unix socket in a folder of the workspace", "mkdir -p d && " + helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=d/s.sock " + l.helper, "ok"},
+		// Terraform's and OpenTofu's providers make their socket in TMPDIR, the session's tmp folder. The
+		// path is relative, because test folders are longer than a Unix socket's path may be on macOS.
+		{"use a Unix socket in TMPDIR, as providers do", `cd "$TMPDIR" && ` + helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=s.sock " + l.helper, "ok"},
+		{"use a Unix socket in the session's home folder", `cd "$HOME" && ` + helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=s.sock " + l.helper, "ok"},
 	}
 	for _, c := range allowed {
 		t.Run(c.name, func(t *testing.T) {

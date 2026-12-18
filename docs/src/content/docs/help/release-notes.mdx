@@ -5,6 +5,12 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/urumi/help/known-issues/).
 
+## 0.2.1
+
+A fix for the sandbox on macOS. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+
+- OpenTofu and Terraform work in labs that run on your computer, and in their terminals. On macOS the sandbox let programs make Unix sockets only in the lab's workspace, so providers, which make theirs in the lab's temporary folder, couldn't start.
+
 ## 0.2.0
 
 A preview that adds the official catalog. Nothing breaks: packs, sessions and reports from 0.1.0 work as before. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).

@@ -48,10 +48,16 @@
 (allow network-outbound (remote ip "localhost:*"))
 ; Unix sockets in the session's folders, through which programs such as Terraform's providers talk to
 ; each other. Seatbelt checks the socket's real path, so a link there can't reach a socket outside.
+; Each folder needs its own (local unix-socket ...) or (remote unix-socket ...): Seatbelt reads only the
+; first path in one, and ignores the rest without a word.
 (allow network-bind network-inbound
-  (local unix-socket (subpath (param "WORKSPACE")) (subpath (param "SESSION_HOME")) (subpath (param "SESSION_TMP"))))
+  (local unix-socket (subpath (param "WORKSPACE")))
+  (local unix-socket (subpath (param "SESSION_HOME")))
+  (local unix-socket (subpath (param "SESSION_TMP"))))
 (allow network-outbound
-  (remote unix-socket (subpath (param "WORKSPACE")) (subpath (param "SESSION_HOME")) (subpath (param "SESSION_TMP"))))
+  (remote unix-socket (subpath (param "WORKSPACE")))
+  (remote unix-socket (subpath (param "SESSION_HOME")))
+  (remote unix-socket (subpath (param "SESSION_TMP"))))
 
 ; Shared memory and semaphores, which some languages' standard libraries use.
 (allow ipc-posix-sem ipc-posix-shm-read*)
