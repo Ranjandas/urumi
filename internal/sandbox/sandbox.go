@@ -137,6 +137,15 @@ func Command(p Policy, argv, env []string) ([]string, []string, error) {
 	return wrapped, sandboxEnv(r, env), nil
 }
 
+// CheckTerminal returns an error if prog can't run as an interactive shell in the sandbox on this
+// system, so that a terminal can say why instead of hanging. It returns nil when the sandbox is off.
+func CheckTerminal(prog string) error {
+	if !Enabled() {
+		return nil
+	}
+	return checkTerminal(prog)
+}
+
 // resolved is a policy with real, absolute paths, because the operating system checks real paths.
 type resolved struct {
 	Policy

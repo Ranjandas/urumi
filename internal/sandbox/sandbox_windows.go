@@ -211,6 +211,15 @@ func isMSYSShell(prog string) bool {
 	return name == "sh" || name == "bash"
 }
 
+// checkTerminal refuses Git for Windows' sh as a sandboxed terminal: its MSYS2 runtime reads the console
+// with objects that MXC's process container can't create yet, so it answers one line and then stops.
+func checkTerminal(prog string) error {
+	if isMSYSShell(prog) {
+		return fmt.Errorf("a terminal with %s can't run in the Windows sandbox yet: Git for Windows' sh stops reading the terminal after one line there. Scripts, checks and hooks still run in the sandbox. Turn the sandbox off to use this terminal", filepath.Base(prog))
+	}
+	return nil
+}
+
 var (
 	shellMu     sync.Mutex
 	shellChecks = map[string]error{}

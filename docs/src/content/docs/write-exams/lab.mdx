@@ -177,6 +177,11 @@ The sandbox needs:
 - **Linux**: Linux 6.12 or later on amd64 or arm64, with Landlock turned on (`landlock` is listed in `/sys/kernel/security/lsm`) and `kernel.yama.ptrace_scope` at 1 or less. Inside a container, Docker's default seccomp profile blocks calls the sandbox needs, so run Urumi on the computer itself.
 - **Windows**: Windows 11 24H2 or later with the September 2026 update (build 26100.9550 or 26200.9550 or later), on amd64 or arm64. Windows Server can't run it. Scripts need Git for Windows 2.98 or later: the `sh` in earlier versions can't start in the sandbox. The sandbox is Microsoft's [MXC](https://github.com/microsoft/mxc) process container, and its program, `wxc-exec.exe`, comes in Urumi's Windows download next to `urumi.exe`. Urumi only runs the copy it was released with. MXC sends Microsoft the [required diagnostic data](https://github.com/microsoft/mxc/blob/main/docs/telemetry.md) it describes; by Microsoft's account, it doesn't include command lines, environment values or complete file paths.
 
+  Two things work differently in the Windows sandbox for now:
+
+  - A terminal can't run Git for Windows' `sh`, because `sh` stops reading the terminal after its first line there ([microsoft/mxc#2015](https://github.com/microsoft/mxc/issues/2015)). Urumi says so instead of opening the terminal. Scripts, hooks and checks run in `sh` as usual.
+  - A script can empty the workspace but can't remove the workspace folder itself.
+
 When the sandbox is on and the computer can't run it, Urumi says why and doesn't run the pack's commands.
 
 To make a pack work in the sandbox:

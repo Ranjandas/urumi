@@ -480,6 +480,26 @@ func (tm *term) send(t *testing.T, line string) {
 	_, _ = tm.s.Write([]byte(line + "\r"))
 }
 
+// knownTerminalLimit is why an interactive sh can't yet run in a sandboxed terminal: the MSYS2 runtime
+// reads the console with objects a process container can't create.
+const knownTerminalLimit = "known limit: Git for Windows' sh stops reading a sandboxed terminal after its first line (https://github.com/microsoft/mxc/issues/2015)"
+
+func TestTerminalRefusesShWhileItCantWork(t *testing.T) {
+	t.Setenv(EnvVar, "on")
+	if err := CheckTerminal(`C:\Program Files\Git\usr\bin\sh.exe`); err == nil {
+		t.Fatal("CheckTerminal allowed sh")
+	}
+	if err := CheckTerminal(`C:\Windows\System32\cmd.exe`); err != nil {
+		t.Fatalf("CheckTerminal refused cmd.exe: %v", err)
+	}
+	t.Setenv(EnvVar, "")
+	if err := CheckTerminal(`C:\Program Files\Git\usr\bin\sh.exe`); err != nil {
+		t.Fatalf("with the sandbox off, CheckTerminal refused sh: %v", err)
+	}
+}
+
+// TestSandboxedTerminal runs sh in a sandboxed terminal directly, past CheckTerminal, to notice when the
+// MSYS2 limit is fixed and CheckTerminal can go.
 func TestSandboxedTerminal(t *testing.T) {
 	l := newLab(t)
 	tm := l.terminal(t)
@@ -487,9 +507,13 @@ func TestSandboxedTerminal(t *testing.T) {
 	if !tm.waitFor("answer=42") {
 		t.Fatalf("the terminal didn't run a command:\n%s", tm.output())
 	}
+	_, _ = tm.s.Write([]byte("/usr/bin/true && echo second=$((40+2))\r"))
+	if !tm.waitFor("second=42") {
+		t.Skipf("%s:\n%s", knownTerminalLimit, tm.output())
+	}
 	tm.send(t, "cd .. ; cd workspace && sleep 20 & kill $! && echo stopped")
 	if !tm.waitFor("stopped") {
-		t.Fatalf("the terminal didn't run a second command:\n%s", tm.output())
+		t.Fatalf("the terminal didn't run a background job:\n%s", tm.output())
 	}
 	tm.send(t, "exit")
 	select {
@@ -506,6 +530,10 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 	if !tm.waitFor("ready") {
 		t.Fatalf("the terminal didn't start:\n%s", tm.output())
 	}
+	_, _ = tm.s.Write([]byte("/usr/bin/true && echo second=$((40+2))\r"))
+	if !tm.waitFor("second=42") {
+		t.Skipf("%s:\n%s", knownTerminalLimit, tm.output())
+	}
 	tm.send(t, "sleep 30")
 	time.Sleep(2 * time.Second)
 	_, _ = tm.s.Write([]byte{3})
@@ -518,69 +546,5 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 		default:
 		}
 		t.Fatalf("the terminal didn't answer after Ctrl+C:\n%s", tm.output())
-	}
-}
-
-// TestTerminalVariants shows how an interactive sh behaves in a pseudoconsole, with and without the
-// sandbox, when it starts other programs.
-func TestTerminalVariants(t *testing.T) {
-	l := newLab(t)
-	variants := []struct {
-		name      string
-		sandboxed bool
-		env       []string
-	}{
-		{"no sandbox", false, nil},
-		{"no sandbox, disable_pcon", false, []string{"MSYS=disable_pcon"}},
-		{"sandbox", true, nil},
-		{"sandbox, pcon on", true, []string{"MSYS=enable_pcon"}},
-	}
-	for _, v := range variants {
-		t.Run(v.name, func(t *testing.T) {
-			if v.sandboxed {
-				needSandbox(t)
-				t.Setenv(EnvVar, "on")
-			} else {
-				t.Setenv(EnvVar, "")
-			}
-			must(t, os.MkdirAll(l.policy.Workspace, 0o700))
-			cmd := exec.Command("sh")
-			cmd.Dir = l.policy.Workspace
-			cmd.Env = append(os.Environ(), v.env...)
-			must(t, Wrap(WithPolicy(context.Background(), l.policy), cmd))
-			if v.sandboxed && len(v.env) > 0 {
-				// Wrap appends its own MSYS; put the variant's last so it wins.
-				cmd.Env = append(cmd.Env, v.env...)
-			}
-			s, err := terminal.Start(context.Background(), cmd, 24, 80)
-			must(t, err)
-			defer s.Close()
-			var mu sync.Mutex
-			var buf strings.Builder
-			go func() {
-				b := make([]byte, 4096)
-				for {
-					n, err := s.Read(b)
-					mu.Lock()
-					buf.Write(b[:n])
-					mu.Unlock()
-					if err != nil {
-						return
-					}
-				}
-			}()
-			for _, line := range []string{"echo one", "/usr/bin/true; echo two", "cmd //c echo three", "sleep 20"} {
-				time.Sleep(3 * time.Second)
-				_, _ = s.Write([]byte(line + "\r"))
-			}
-			time.Sleep(2 * time.Second)
-			_, _ = s.Write([]byte{3})
-			time.Sleep(2 * time.Second)
-			_, _ = s.Write([]byte("echo after-ctrl-c\r"))
-			time.Sleep(3 * time.Second)
-			mu.Lock()
-			t.Logf("output:\n%s", strings.ReplaceAll(buf.String(), "\x1b", "^["))
-			mu.Unlock()
-		})
 	}
 }
