@@ -4,11 +4,14 @@ import { Button } from './ui/Button';
 import { Dialog } from './ui/Dialog';
 import { HostAccessList, LEVEL_LABEL, groupHostAccess } from './HostAccessList';
 
-/** Chip colours on the dark start panel. */
-const HERO_TONE: Record<HostLevel, string> = {
-  high: 'bg-[var(--herofailt)] text-[var(--herofail2)] border-[var(--herofail)]/50',
-  caution: 'bg-[var(--heroflagt)] text-[var(--heroflag)] border-[var(--herowarn)]/60',
-  info: 'bg-on-hero/10 text-on-hero border-on-hero/25',
+/**
+ * On the start panel, chips look like the profile buttons beside them: a faint fill and a light border. Only the icon
+ * carries the level, in the hero's own warning colours, which each palette sets.
+ */
+const HERO_ICON: Record<HostLevel, string> = {
+  high: 'text-[var(--herofail)]',
+  caution: 'text-[var(--herowarn)]',
+  info: 'text-on-hero/60',
 };
 
 /**
@@ -39,9 +42,10 @@ export function HostAccessPanel({ items }: { items: HostItem[] }) {
             {groups.map(({ id, title, Icon, level }) => (
               <li
                 key={id}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${HERO_TONE[level]}`}
+                title={LEVEL_LABEL[level]}
+                className="inline-flex items-center gap-1.5 rounded-md border border-on-hero/25 bg-on-hero/10 px-2.5 py-1 text-xs font-medium text-on-hero"
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden />
+                <Icon className={`h-3.5 w-3.5 ${HERO_ICON[level]}`} aria-hidden />
                 {title}
                 <span className="sr-only">: {LEVEL_LABEL[level]}</span>
               </li>
