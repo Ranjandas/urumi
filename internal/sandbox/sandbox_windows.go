@@ -483,7 +483,7 @@ func longPath(path string) string {
 // person's LOCALAPPDATA, with a temp folder inside, and points these variables at them.
 func dropEnv(k string) bool {
 	switch k {
-	case "USERPROFILE", "APPDATA", "SHELLOPTS", "HOMEDRIVE", "HOMEPATH", "HOMESHARE",
+	case "USERPROFILE", "APPDATA", "SHELLOPTS", "MSYS", "HOMEDRIVE", "HOMEPATH", "HOMESHARE",
 		"ONEDRIVE", "ONEDRIVECONSUMER", "ONEDRIVECOMMERCIAL":
 		return true
 	}
@@ -494,11 +494,20 @@ func dropEnv(k string) bool {
 // like cd -P. A plain cd checks every folder from the drive's root down, and the sandbox can't look at
 // the root or at the folders above the session, so it fails with "Not a directory". Granting the root
 // would expose every folder on the drive.
+//
+// MSYS=disable_pcon stops the MSYS2 runtime from setting up its own pseudoconsole in a terminal, which
+// uses named pipes a process container can't open: without it, a program started from a sandboxed
+// terminal hangs.
 func platformEnv(r resolved) []string {
+	msys := "disable_pcon"
+	if v := os.Getenv("MSYS"); v != "" {
+		msys = v + " " + msys
+	}
 	env := []string{
 		"USERPROFILE=" + r.Home,
 		"APPDATA=" + filepath.Join(r.Home, "AppData", "Roaming"),
 		"SHELLOPTS=physical",
+		"MSYS=" + msys,
 	}
 	if os.Getenv("LOCALAPPDATA") == "" {
 		if dir, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil {
