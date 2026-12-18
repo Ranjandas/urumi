@@ -417,14 +417,15 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 		}},
 		{"internet", Permissions{Internet: true}, []step{
 			{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", true},
-			{"connect to the internet by name", "curl -s -o /dev/null --max-time 8 http://example.com/", true},
+			{"connect to the internet by name", "getent ahosts example.com >/dev/null 2>&1 || echo 'getent: no answer'; curl -sS -o /dev/null --max-time 8 http://example.com/", true},
 			{"send UDP to the internet", helperEnv + "=udp " + l.helper, true},
 			{"read a file in the home folder", "cat " + l.secret, false},
 			{"connect to a Unix socket", "curl -sf --max-time 5 --unix-socket " + l.socket + " http://x/", false},
 		}},
 		{"docker", Permissions{Docker: true}, []step{
 			{"connect to Docker's socket", `curl -sf --max-time 5 --unix-socket "${DOCKER_HOST#unix://}" http://x/`, true},
-			{"connect to another Unix socket", "curl -s --max-time 5 --unix-socket " + otherSock + " http://x/; [ $? -eq 52 ]", false},
+			// The server hangs up at once; curl exits 7 only when it can't connect at all.
+			{"connect to another Unix socket", "curl -s --max-time 5 --unix-socket " + otherSock + " http://x/; [ $? -ne 7 ]", false},
 			{"connect to the internet", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", false},
 		}},
 		{"off", Permissions{Off: true}, []step{
