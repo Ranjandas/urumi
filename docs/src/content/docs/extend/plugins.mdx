@@ -8,7 +8,7 @@ import { Aside } from '@astrojs/starlight/components';
 This page is for developers who want Urumi to build labs on a platform it doesn't support yet. A plugin is a separate program that Urumi starts and talks to with the `driver.v0` protocol. You don't need to change Urumi.
 
 <Aside type="caution">
-Plugins are experimental. The protocol is `driver.v0`: any release may change it, and a plugin must be rebuilt for the Urumi release it runs with. The `exam.yaml` format, the built-in drivers and the report format are stable, and don't depend on it.
+Plugins are experimental. The protocol is `driver.v0`: any release may change it, and a plugin must be rebuilt for the Urumi release it runs with. The `urumi.yaml` format, the built-in drivers and the report format are stable, and don't depend on it.
 </Aside>
 
 ## How Urumi finds plugins
@@ -28,7 +28,7 @@ urumi version
 
 The plugin is listed under **Drivers**, marked `(plugin)`. It is also in **About Urumi** in the app.
 
-Urumi only starts a plugin when an exam or an unfinished attempt uses its driver. `urumi version` and `urumi cleanup` start every plugin they find.
+Urumi only starts a plugin when a scenario or an unfinished attempt uses its driver. `urumi version` and `urumi cleanup` start every plugin they find.
 
 ## Write a plugin in Go
 
@@ -47,7 +47,7 @@ func main() {
 | Method | What it must do |
 | --- | --- |
 | `Metadata` | Return the driver's name, version, and optional `capabilities` (such as `clean_env`). |
-| `Preflight` | Check the computer, and return a result for each thing the lab needs. These are the machine checks on the exam page. |
+| `Preflight` | Check the computer, and return a result for each thing the lab needs. These are the machine checks on the scenario page. |
 | `Provision` | Build the lab for one attempt, and return its targets and outputs. Write progress to the log. |
 | `Status` | Say whether the lab is ready. |
 | `Targets` | Return the lab's targets. |
@@ -78,5 +78,5 @@ When a pack declares `env.inherit: allowlist`, Urumi checks the driver's metadat
 The protocol is gRPC, defined in [`proto/driver/v1/driver.proto`](https://github.com/Ranjandas/urumi/blob/main/proto/driver/v1/driver.proto), and uses HashiCorp's [go-plugin](https://github.com/hashicorp/go-plugin) handshake with protocol version 1 and automatic mutual TLS. Any language with gRPC can implement it.
 
 <Aside type="caution">
-A plugin runs as the person, with their files and credentials, like any program they install. Make `Teardown` and `DiscoverOrphans` thorough, so that labs never outlive the exam.
+A plugin runs as the person, with their files and credentials, like any program they install. Make `Teardown` and `DiscoverOrphans` thorough, so that labs never outlive the scenario.
 </Aside>

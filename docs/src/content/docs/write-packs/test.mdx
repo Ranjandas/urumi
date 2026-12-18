@@ -5,7 +5,7 @@ description: Check your pack's format with pack validate, and prove every lab ta
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for exam authors. Run both commands every time you change a pack, and before you share it.
+This page is for scenario authors. Run both commands every time you change a pack, and before you share it.
 
 ## Check the format
 
@@ -13,7 +13,7 @@ This page is for exam authors. Run both commands every time you change a pack, a
 urumi pack validate ./my-pack
 ```
 
-This reads `exam.yaml` and checks:
+This reads `urumi.yaml` and checks:
 
 - every field against the format, and that the required ones are there
 - that every file it names exists inside the pack folder
@@ -37,7 +37,7 @@ This runs a full attempt without the web interface:
 
 1. Validate the pack, and run the machine checks.
 2. Build the lab and run the `pre_start` and `post_start` hooks.
-3. Score the untouched lab, printing a warning for every check that already passes at baseline. The test fails if the untouched lab would pass the exam, or if it passes every lab task. This catches checks that can't fail.
+3. Score the untouched lab, printing a warning for every check that already passes at baseline. The test fails if the untouched lab would pass the scenario, or if it passes every lab task. This catches checks that can't fail.
 4. Run `solutions/solve-all.sh`.
 5. Score again, using the right answer for every choice and short answer question. The test fails unless the score is 100%.
 6. Remove the lab, whatever happened.
@@ -68,7 +68,7 @@ FAIL ./shell-warmup: solved grade did not achieve 100% (passed=false score=20.0/
 | `URUMI_PACK_DIR` | The pack folder. |
 | `URUMI_PROFILE` | The profile under test. |
 
-To work inside a Docker Compose lab, use `docker compose -p "$URUMI_OUTPUT_COMPOSE_PROJECT" exec -T <service> ...`. See the [Web Warm-up solution](/urumi/write-exams/lab/#containers-docker-compose).
+To work inside a Docker Compose lab, use `docker compose -p "$URUMI_OUTPUT_COMPOSE_PROJECT" exec -T <service> ...`. See the [Web Warm-up solution](/urumi/write-packs/lab/#containers-docker-compose).
 
 Urumi runs it with `sh`. Start it with `set -eu` so that it stops at the first error, and solve every task, even ones that seem obvious.
 

@@ -1,22 +1,22 @@
 ---
 title: Use the workbench
-description: Find your way around the exam workbench, the question pane, terminals, files, web tabs, the Environment panel and breaks.
+description: Find your way around the scenario workbench, the question pane, terminals, files, web tabs, the Environment panel and breaks.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for anyone taking an exam. The workbench opens when you select **Enter exam** or **Enter practice**, and it is where you spend the exam. It looks the same in both modes, apart from the practice tools.
+This page is for anyone doing a scenario. The workbench opens when you select **Enter strict mode** or **Enter practice**, and it is where you spend your time. It looks the same in both modes, apart from the practice tools.
 
-![The workbench in exam mode. A dark blue header shows the exam name, EXAM MODE, the clock at 14:51, and the Environment, Break and Submit buttons. The question rail is on the far left, the question in the middle and the Lab Brief and terminal on the right.](../../../assets/screenshots/exam-mode.png)
+![The workbench in strict mode. A dark blue header shows the scenario name, STRICT MODE, the clock at 14:51, and the Environment, Break and Submit buttons. The question rail is on the far left, the question in the middle and the Lab Brief and terminal on the right.](../../../assets/screenshots/strict-mode.png)
 
 ## The header
 
-- **The clock** shows the time left. It turns yellow when 15 minutes are left and red at 5 minutes. When it reaches zero, Urumi submits the exam for you and scores it.
-- **The header colour** tells you the mode. It has the theme's main colour in exam mode, and it is plain in practice mode.
+- **The clock** shows the time left. It turns yellow when 15 minutes are left and red at 5 minutes. When it reaches zero, Urumi submits the scenario for you and scores it.
+- **The header colour** tells you the mode. It has the theme's main colour in strict mode, and it is plain in practice mode.
 - **Environment** opens the list of machines in the lab. See [The Environment panel](#the-environment-panel).
-- **Break** pauses the clock, in exam mode, if the exam allows breaks. It shows how many you have left.
+- **Break** pauses the clock, in strict mode, if the scenario allows breaks. It shows how many you have left.
 - The version number opens **About Urumi**. The palette button changes the theme: Vilakku (indigo), Kasavu (cream and gold) or Kanmashi (charcoal), each in light or dark. The terminal and the editor change with it, and your shells keep running.
-- **Submit** ends the exam. See [Submit](#submit).
+- **Submit** ends the scenario. See [Submit](#submit).
 
 ## Questions
 
@@ -52,11 +52,11 @@ The bottom right of the workbench has terminal tabs. Each one is a shell on one 
 - While you are typing in a terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> go to the shell, not your browser, so they don't close the tab. <kbd>Tab</kbd> goes to the shell too. Press <kbd>F6</kbd> to leave the terminal. See [Use the keyboard](#use-the-keyboard).
 - If you reload the page, each terminal shows its recent output again.
 
-What a terminal can reach depends on the exam. In a lab that runs on your own computer, the terminal is a shell on your computer with your own files and settings.
+What a terminal can reach depends on the scenario. In a lab that runs on your own computer, the terminal is a shell on your computer with your own files and settings.
 
 ## Files and the editor
 
-The top right shows the **Lab Brief** and, if the exam allows it, the files on a machine.
+The top right shows the **Lab Brief** and, if the scenario allows it, the files on a machine.
 
 - **Lab Brief** describes the lab: the machines, addresses and anything else the author wants you to know.
 - The file tree lists the files you are allowed to edit. Use the buttons above it to create a file or folder, or to refresh the list. The button on the left of the toolbar hides and shows the tree.
@@ -87,11 +87,11 @@ Select **Environment** in the header to see the lab.
 
 ## Breaks
 
-In exam mode, if the exam allows breaks, select **Break** to pause the clock. The workbench is hidden until you come back, and a countdown shows how long the break can last.
+In strict mode, if the scenario allows breaks, select **Break** to pause the clock. The workbench is hidden until you come back, and a countdown shows how long the break can last.
 
-![The break screen. It says Exam clock paused and Your workspace is hidden during the break, with a coiled blade, a 4 minute 56 second countdown and a Resume exam button.](../../../assets/screenshots/break.png)
+![The break screen. It says Clock paused and Your workspace is hidden during the break, with a coiled blade, a 4 minute 56 second countdown and a Resume button.](../../../assets/screenshots/break.png)
 
-Select **Resume exam** to carry on. If the break time runs out, the exam continues. The lab keeps running during a break.
+Select **Resume** to carry on. If the break time runs out, the scenario continues. The lab keeps running during a break.
 
 ## Submit
 
@@ -100,9 +100,9 @@ Select **Submit** when you are done. A summary lists your questions, marks the f
 - Questions you answer in the question pane say **Answered** or **Unanswered**.
 - Lab tasks say **Visited** or **Not visited**, because Urumi only checks the lab when you submit. In practice mode, lab tasks you opened show your last check instead: **Passed**, **Failed** or **Not checked**.
 
-Select **Keep working** to go back, or **Confirm submit** to finish. Urumi scores every question, removes the lab and opens your [score report](/urumi/take-exams/score-report/).
+Select **Keep working** to go back, or **Confirm submit** to finish. Urumi scores every question, removes the lab and opens your [score report](/urumi/take-scenarios/score-report/).
 
-In practice mode, the summary also offers **Keep lab environment running after closing**. Tick it to go on using the lab from your own terminal. The lab keeps running, even after you close Urumi, until you select **Stop lab** on your score report or in the exam library. You can start another exam meanwhile, but both labs share your computer's memory and ports. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
+In practice mode, the summary also offers **Keep lab environment running after closing**. Tick it to go on using the lab from your own terminal. The lab keeps running, even after you close Urumi, until you select **Stop lab** on your score report or in the Library. You can start another scenario meanwhile, but both labs share your computer's memory and ports. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
 
 <Aside type="caution">
 If something doesn't work as described, check [Known issues](/urumi/help/known-issues/).

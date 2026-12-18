@@ -8,7 +8,7 @@
 - [ ] Bug fix
 - [ ] Schema / plugin contract change (`urumi.dev/v1`, `driver.v0`, `catalog.v1`, `report.v1`)
 - [ ] Documentation / User Guide
-- [ ] Reference Exam Pack / Agent Skill
+- [ ] Reference pack / Agent Skill
 
 ## Checklist
 

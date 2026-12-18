@@ -2,10 +2,10 @@ import { ArrowUpRight, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, type Lucide
 import type { HostReview, HostState, SandboxStatus } from '../api/types';
 
 /** Where the docs say what the sandbox keeps out, and what it doesn't. */
-export const SANDBOX_LIMITS_URL = 'https://ranjandas.github.io/urumi/take-exams/add-exams/#what-the-sandbox-doesnt-stop';
+export const SANDBOX_LIMITS_URL = 'https://ranjandas.github.io/urumi/take-scenarios/add-packs/#what-the-sandbox-doesnt-stop';
 
 /** Where the docs say what the sandbox needs, and how to turn it off. */
-export const SANDBOX_NEEDS_URL = 'https://ranjandas.github.io/urumi/take-exams/add-exams/#what-the-sandbox-needs';
+export const SANDBOX_NEEDS_URL = 'https://ranjandas.github.io/urumi/take-scenarios/add-packs/#what-the-sandbox-needs';
 
 interface StateInfo {
   label: string;

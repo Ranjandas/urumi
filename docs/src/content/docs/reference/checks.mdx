@@ -3,7 +3,7 @@ title: Checks reference
 description: Every probe, the values it produces, the parsers, the matchers and the envFrom sources.
 ---
 
-This page is for exam authors looking up how a check works. For a guided introduction with tested examples, see [Write checks](/urumi/write-exams/checks/).
+This page is for scenario authors looking up how a check works. For a guided introduction with tested examples, see [Write checks](/urumi/write-packs/checks/).
 
 ## Probes
 
@@ -137,7 +137,7 @@ These keys go directly under `assert`:
 
 ## envFrom
 
-`envFrom` loads values before checks run, from the exam, the question or the check. A check sees all three, and the closest one wins if two set the same name. Each value is passed to the check as an environment variable, and is available in templates as `${{ .vars.NAME }}`.
+`envFrom` loads values before checks run, from the scenario, the question or the check. A check sees all three, and the closest one wins if two set the same name. Each value is passed to the check as an environment variable, and is available in templates as `${{ .vars.NAME }}`.
 
 | `type` | Reads | Fields |
 | --- | --- | --- |
@@ -152,6 +152,6 @@ These keys go directly under `assert`:
 
 `file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`.
 
-Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the exam for exam `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it.
+Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it.
 
 In a command, read a secret from the environment (`"$NAME"`), not with a template. A template puts the value in the command itself, which other users of the computer can see in the process list while it runs.

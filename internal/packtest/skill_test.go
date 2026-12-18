@@ -14,7 +14,7 @@ import (
 )
 
 func TestUrumiExamAuthorSkillFiles(t *testing.T) {
-	skillRoot, err := filepath.Abs(filepath.Join("..", "..", "skills", "urumi-exam-author"))
+	skillRoot, err := filepath.Abs(filepath.Join("..", "..", "skills", "urumi-pack-author"))
 	if err != nil {
 		t.Fatalf("resolve skill root: %v", err)
 	}
@@ -40,8 +40,8 @@ func TestUrumiExamAuthorSkillFiles(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(rest[:idx]), &fm); err != nil {
 		t.Fatalf("parse SKILL.md frontmatter: %v", err)
 	}
-	if fm.Name != "urumi-exam-author" {
-		t.Fatalf("expected frontmatter name %q, got %q", "urumi-exam-author", fm.Name)
+	if fm.Name != "urumi-pack-author" {
+		t.Fatalf("expected frontmatter name %q, got %q", "urumi-pack-author", fm.Name)
 	}
 	if strings.TrimSpace(fm.Description) == "" {
 		t.Fatalf("expected non-empty SKILL.md frontmatter description")
@@ -60,7 +60,7 @@ func TestUrumiExamAuthorSkillFiles(t *testing.T) {
 }
 
 func TestSkillStarterPackEndToEnd(t *testing.T) {
-	starterDir, err := filepath.Abs(filepath.Join("..", "..", "skills", "urumi-exam-author", "references", "starter-pack"))
+	starterDir, err := filepath.Abs(filepath.Join("..", "..", "skills", "urumi-pack-author", "references", "starter-pack"))
 	if err != nil {
 		t.Fatalf("resolve starter-pack: %v", err)
 	}

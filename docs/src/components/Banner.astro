@@ -1,0 +1,32 @@
+---
+// Every page says Urumi is a preview until 1.0, so nobody is surprised when a format changes.
+// A page's own banner, set in its frontmatter, is shown instead.
+const { banner } = Astro.locals.starlightRoute.entry.data;
+---
+
+{
+  banner ? (
+    <div class="sl-banner" set:html={banner.content} />
+  ) : (
+    <div class="sl-banner urumi-preview-banner">
+      <strong>Preview.</strong> Urumi is before 1.0, so pack formats can still change.{' '}
+      <a href="/urumi/reference/versions/#previews-before-10">What this means</a>
+    </div>
+  )
+}
+
+<style>
+  .sl-banner {
+    --__sl-banner-text: var(--sl-color-banner-text, var(--sl-color-text-invert));
+    padding: var(--sl-nav-pad-y) var(--sl-nav-pad-x);
+    background-color: var(--sl-color-banner-bg, var(--sl-color-bg-accent));
+    color: var(--__sl-banner-text);
+    line-height: var(--sl-line-height-headings);
+    text-align: center;
+    text-wrap: balance;
+    box-shadow: var(--sl-shadow-sm);
+  }
+  .sl-banner :global(a) {
+    color: var(--__sl-banner-text);
+  }
+</style>

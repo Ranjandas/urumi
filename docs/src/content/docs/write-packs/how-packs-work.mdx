@@ -1,19 +1,19 @@
 ---
-title: How exam packs work
-description: The parts of an exam pack, what happens when someone starts it, and where its lab runs.
+title: How packs work
+description: The parts of a pack, what happens when someone starts it, and where its lab runs.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for exam authors who have tried [Write your first exam pack](/urumi/write-exams/first-pack/) and want to understand the whole picture before they write their own.
+This page is for scenario authors who have tried [Write your first pack](/urumi/write-packs/first-pack/) and want to understand the whole picture before they write their own.
 
 ## The parts of a pack
 
-An exam pack is a folder. Urumi finds it by its `exam.yaml` file.
+A pack is a folder. Urumi finds it by its `urumi.yaml` file.
 
 ```text
 my-pack/
-├── exam.yaml          settings, lab, topics and questions
+├── urumi.yaml          settings, lab, topics and questions
 ├── INFRA.md           the Lab Brief (any name you like)
 ├── prompts/           one Markdown file per question
 ├── infra/             whatever builds the lab: scripts, a Compose file or Terraform
@@ -22,11 +22,11 @@ my-pack/
     └── solve-all.sh   solves every lab task, for urumi pack test
 ```
 
-Only `exam.yaml` and the files it names are required. The `prompts/`, `infra/`, `graders/` and `solutions/` names are the usual layout, and the rest of this guide uses them.
+Only `urumi.yaml` and the files it names are required. The `prompts/`, `infra/`, `graders/` and `solutions/` names are the usual layout, and the rest of this guide uses them.
 
-All paths in `exam.yaml` are relative to the pack folder and start with `./`. A path that leads outside the pack folder is an error.
+All paths in `urumi.yaml` are relative to the pack folder and start with `./`. A path that leads outside the pack folder is an error.
 
-`exam.yaml` has five parts:
+`urumi.yaml` has five parts:
 
 | Part | What it holds |
 | --- | --- |
@@ -36,7 +36,7 @@ All paths in `exam.yaml` are relative to the pack folder and start with `./`. A 
 | `domains` | The topics. Every question belongs to one, and the score report shows a bar for each. |
 | `questions` | The questions, their points and, for lab tasks, the checks. |
 
-[exam.yaml reference](/urumi/reference/exam-yaml/) lists every field.
+[urumi.yaml reference](/urumi/reference/urumi-yaml/) lists every field.
 
 ## What happens during an attempt
 
@@ -63,16 +63,16 @@ The driver decides where the lab is, and so how far it is kept from the person's
 With `exec`, the lab is the person's own computer. Their terminal can read the pack folder too, including `solutions/` and `graders/`, so an exec pack can't keep answers secret. Use exec for quick packs and for tasks that really are about the person's own machine. Use Docker Compose when you want the answers out of reach, or when tasks change system settings.
 </Aside>
 
-With `docker-compose`, keep `exam.yaml`, `graders/` and `solutions/` out of the containers. Don't mount the pack folder into a container. Urumi refuses a profile `config` that points into `graders/` or `solutions/`.
+With `docker-compose`, keep `urumi.yaml`, `graders/` and `solutions/` out of the containers. Don't mount the pack folder into a container. Urumi refuses a profile `config` that points into `graders/` or `solutions/`.
 
 ## Profiles
 
-A pack can have more than one profile, for example a free `local` profile with Docker Compose and a `cloud` profile with Terraform. Each profile has its own driver, targets and outputs. `defaultProfile` names the one used unless the person picks another on the exam page.
+A pack can have more than one profile, for example a free `local` profile with Docker Compose and a `cloud` profile with Terraform. Each profile has its own driver, targets and outputs. `defaultProfile` names the one used unless the person picks another on the scenario page.
 
 Questions and checks name targets by ID, so give the same targets the same IDs in every profile. `pack validate` checks questions against the default profile only, so test each profile with `urumi pack test --profile <name>`.
 
 ## Next steps
 
-- [Write questions](/urumi/write-exams/questions/)
-- [Build the lab](/urumi/write-exams/lab/)
-- [Write checks](/urumi/write-exams/checks/)
+- [Write questions](/urumi/write-packs/questions/)
+- [Build the lab](/urumi/write-packs/lab/)
+- [Write checks](/urumi/write-packs/checks/)

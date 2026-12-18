@@ -1,23 +1,23 @@
 ---
-title: Take your first practice exam
+title: Take your first scenario
 description: Add a small practice pack, solve one lab task and one quiz question, and read your score. About 10 minutes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for you if you have just installed Urumi and want to see how an exam works. You will add a small practice exam, solve it in practice mode and read your score report. It takes about 10 minutes.
+This page is for you if you have just installed Urumi and want to see how a scenario works. You will add a small scenario, solve it in practice mode and read your score report. It takes about 10 minutes.
 
 You need:
 
 - Urumi, installed as described in [Install Urumi](/urumi/get-started/install/). Run `urumi version` to check.
-- `git`, so that Urumi can download the exam.
+- `git`, so that Urumi can download the scenario.
 - A terminal and a web browser.
 
-You don't need Docker. The practice exam runs its lab on your own computer.
+You don't need Docker. The scenario runs its lab on your own computer.
 
-## Add the practice exam
+## Add the scenario
 
-An exam comes in an **exam pack**: a folder with the questions, the instructions to build the lab and the checks that score your work. Urumi's own repository has a small pack called `smoke-local`.
+A scenario comes in an **pack**: a folder with the questions, the instructions to build the lab and the checks that score your work. Urumi's own repository has a small pack called `smoke-local`.
 
 Add it to your library:
 
@@ -40,32 +40,32 @@ Start the app:
 urumi ui
 ```
 
-Urumi opens the **Exam Library** in your browser. If no browser opens, copy the address that starts with `http://127.0.0.1` from the terminal and open it yourself. Keep the terminal open while you use Urumi. To stop Urumi, press <kbd>Ctrl</kbd>+<kbd>C</kbd> there.
+Urumi opens the **Library** in your browser. If no browser opens, copy the address that starts with `http://127.0.0.1` from the terminal and open it yourself. Keep the terminal open while you use Urumi. To stop Urumi, press <kbd>Ctrl</kbd>+<kbd>C</kbd> there.
 
 <Aside>
 The address contains a one-time key that signs your browser in. Don't share it. Urumi only accepts connections from your own computer.
 </Aside>
 
-## Choose the exam
+## Choose the scenario
 
-![The Exam Library. The Urumi CI Smoke Trial is selected on the left. On the right are its time limit, pass mark, the two profiles docker and exec, the Start exam and Practice instead buttons, and the Your machine checks, all marked Ready.](../../../assets/screenshots/library.png)
+![The Library. The Urumi CI Smoke Trial is selected on the left. On the right are its time limit, pass mark, the two profiles docker and exec, the Practice / Strict switch and the Start button, and the Your machine checks, all marked Ready.](../../../assets/screenshots/library.png)
 
 1. Select **Urumi CI Smoke Trial** in the list on the left. Its details open on the right: 15 minutes, 70% to pass.
 2. Under **Infrastructure profile**, choose **exec**. A profile is one way of building the lab. The `exec` profile runs the lab on your computer, so it needs nothing else installed. The `docker` profile builds the same lab in a container.
 3. Look at **Your machine**. Urumi checks that your computer has what the profile needs. Every row should say **Ready**. If a row is not ready, open it to see how to fix it, then select **Re-check**.
 
-You can take an exam in two modes:
+Above the **Start** button, a switch picks the mode:
 
-- **Start exam** works like the real exam: no hints, and no checks until you submit.
-- **Practice instead** lets you check each answer as you go and see hints.
+- **Practice** lets you check each answer as you go and see hints.
+- **Strict** works like the real thing: the clock runs, with no hints and no checks until you submit.
 
-Select **Practice instead**. The first time, Urumi asks whether you trust the exam, because it can run commands on your computer. It lists what the exam does there. This one runs its lab scripts, a terminal and its checks on your computer, in a folder of its own, and its commands see only a few of your environment variables. Select **Trust and start**.
+Leave it on **Practice** and select **Start**. The first time, Urumi asks whether you trust the scenario, because it can run commands on your computer. It lists what the scenario does there. This one runs its lab scripts, a terminal and its checks on your computer, in a folder of its own, and its commands see only a few of your environment variables. Select **Trust and start**.
 
 ## Wait for the lab
 
 Urumi builds the lab and shows each step. This one takes a second or two. A larger lab, such as a set of containers, can take a few minutes.
 
-![The lab build screen titled Your lab is ready. Five steps are ticked, from Verify machine pre-flight requirements to Resolve topology and exam questions. The build log on the right shows the up script and the setup hook running. The Enter practice button is at the bottom left.](../../../assets/screenshots/lab-ready.png)
+![The lab build screen titled Your lab is ready. Five steps are ticked, from Verify machine pre-flight requirements to Resolve topology and scenario questions. The build log on the right shows the up script and the setup hook running. The Enter practice button is at the bottom left.](../../../assets/screenshots/lab-ready.png)
 
 When you see **Your lab is ready**, select **Enter practice**. If you change your mind, **Cancel and clean up** removes the lab.
 
@@ -79,7 +79,7 @@ The workbench is where you work on the questions.
 - **The question pane** shows the task. Values you need, such as folder names, appear as chips with a copy button.
 - **Lab Brief**, at the top right, describes the lab. The file tree next to it shows files in the lab, and you can open them in the editor.
 - **The terminal**, at the bottom right, is a shell in the lab. For this pack, it is a shell on your own computer.
-- **The clock** counts down. It turns yellow when 15 minutes are left and red at 5 minutes. This exam is only 15 minutes long, so it starts yellow.
+- **The clock** counts down. It turns yellow when 15 minutes are left and red at 5 minutes. This scenario is only 15 minutes long, so it starts yellow.
 - **Environment** lists the machines in the lab and the values the lab produced.
 
 ## Solve the lab question
@@ -138,15 +138,15 @@ Urumi scores every question and opens the score report.
 ![The score report. A dark blue banner says Passed with 100% and Earned 100 of 100 points across 2 questions. It has the Export PDF, Export JSON and Export Markdown buttons, and a coiled blade filled to the tip. Below it are a points breakdown by topic, and the questions one by one with the time spent on each.](../../../assets/screenshots/report.png)
 
 - The banner shows whether you passed and your score.
-- **Where the points went** shows your score for each topic in the exam.
+- **Where the points went** shows your score for each topic in the scenario.
 - **Question by question** shows each question with the time you spent on it. Open a question to see its checks.
 - **Export PDF**, **Export JSON** and **Export Markdown** save a copy of the report.
 
-To see this report again later, select **History** in the Exam Library. [Read your score report](/urumi/take-exams/score-report/) explains each part.
+To see this report again later, select **History** in the Library. [Read your score report](/urumi/take-scenarios/score-report/) explains each part.
 
 ## What's next
 
-- [Find and add exams](/urumi/take-exams/add-exams/) from Git repositories and catalogs.
-- [Use the workbench](/urumi/take-exams/workbench/) to learn the editor, web tabs and breaks.
-- [Take an exam under exam conditions](/urumi/take-exams/modes/), with no checks until the end.
-- [Write your first exam pack](/urumi/write-exams/first-pack/) if you want to make your own exam.
+- [Find and add scenarios](/urumi/take-scenarios/add-packs/) from Git repositories and catalogs.
+- [Use the workbench](/urumi/take-scenarios/workbench/) to learn the editor, web tabs and breaks.
+- [Take a scenario in strict mode](/urumi/take-scenarios/modes/), with no checks until the end.
+- [Write your first pack](/urumi/write-packs/first-pack/) if you want to make your own scenario.

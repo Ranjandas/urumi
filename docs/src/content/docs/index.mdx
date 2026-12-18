@@ -1,18 +1,19 @@
 ---
 title: Urumi
-description: Practise hands-on exams on your own machine. Urumi builds a lab, times you and checks your work.
+description: Real labs. Real problems. Checked automatically. Urumi builds a hands-on lab on your computer, starts the clock and checks your work.
 template: splash
+eyebrow: Practice is your edge.
 tableOfContents: false
 pagefind: true
 hero:
-  title: Sit the exam before the exam
-  tagline: Urumi builds a practice lab on your computer, starts the clock and checks what you did. It is one program with a web interface. You don't need an account.
+  title: Real labs.<br />Real problems.<br />Checked automatically.
+  tagline: Urumi builds a hands-on lab on your computer, starts the clock and checks your work. Use it for technical challenges, workshop labs and mock exams. One program, no account.
   actions:
-    - text: Take your first practice exam
-      link: /urumi/get-started/first-exam/
+    - text: Try your first scenario
+      link: /urumi/get-started/first-scenario/
       variant: primary
-    - text: Write an exam pack
-      link: /urumi/write-exams/first-pack/
+    - text: Write a pack
+      link: /urumi/write-packs/first-pack/
       variant: secondary
     - text: Read the docs
       link: /urumi/docs/
@@ -24,16 +25,16 @@ import { Code } from '@astrojs/starlight/components';
 import library from '../../assets/screenshots/library.png';
 import labReady from '../../assets/screenshots/lab-ready.png';
 import report from '../../assets/screenshots/report.png';
-import examYaml from '../../../examples/shell-warmup/urumi.yaml?raw';
+import scenarioYaml from '../../../examples/shell-warmup/urumi.yaml?raw';
 
-export const checksExcerpt = examYaml
-  .slice(examYaml.indexOf('    grading:'), examYaml.indexOf('\n\n  - id: q02'))
+export const checksExcerpt = scenarioYaml
+  .slice(scenarioYaml.indexOf('    grading:'), scenarioYaml.indexOf('\n\n  - id: q02'))
   .split('\n')
   .map((line) => line.slice(4))
   .join('\n');
 
 export const packTestOutput = `$ urumi pack test ./shell-warmup
-[validate] validating exam pack schema and references...
+[validate] validating the scenario's schema and references...
 [preflight] running preflight checks (profile=local driver=exec)...
 [provision] provisioning lab environment...
 [baseline] OK (scored 0.0/100.0, 0.0%)
@@ -46,9 +47,9 @@ PASS shell-warmup (profile=local driver=exec score=100.0/100.0 100.0% 28ms)`;
   <h2 id="how-it-goes">How a practice run goes</h2>
   <ol>
     <li>
-      <Image src={library} widths={[480, 960]} sizes="(min-width: 50rem) 20rem, 100vw" alt="The Exam Library, with one exam selected and its details on the right." />
-      <h3>Pick an exam</h3>
-      <p>Add an exam pack from Git or a folder. The library shows how long it takes, the pass mark and whether your computer is ready.</p>
+      <Image src={library} widths={[480, 960]} sizes="(min-width: 50rem) 20rem, 100vw" alt="The Library, with one scenario selected and its details on the right." />
+      <h3>Pick a scenario</h3>
+      <p>Add a pack from Git or a folder. The Library shows how long each scenario takes, the pass mark and whether your computer is ready.</p>
     </li>
     <li>
       <Image src={labReady} widths={[480, 960]} sizes="(min-width: 50rem) 20rem, 100vw" alt="The Lab ready screen, with every build step ticked and an Enter practice button." />
@@ -64,19 +65,19 @@ PASS shell-warmup (profile=local driver=exec score=100.0/100.0 100.0% 28ms)`;
 </section>
 
 <div class="urumi-home-paths not-content">
-  <a href="/urumi/get-started/first-exam/">
-    <strong>Take exams</strong>
-    Install Urumi, add an exam pack and work through it in practice mode or under exam conditions.
+  <a href="/urumi/get-started/first-scenario/">
+    <strong>Take scenarios</strong>
+    Install Urumi, add a pack and work through a scenario in practice mode, or against the clock in strict mode.
     <span class="go">Start here</span>
   </a>
-  <a href="/urumi/write-exams/first-pack/">
-    <strong>Write exams</strong>
-    Turn your own study material into a pack: questions, a lab to build, and checks that score the result.
+  <a href="/urumi/write-packs/first-pack/">
+    <strong>Write packs</strong>
+    Turn a challenge, a workshop or your study notes into a pack: questions, a lab to build, and checks that score the result.
     <span class="go">Write a pack</span>
   </a>
-  <a href="/urumi/reference/exam-yaml/">
+  <a href="/urumi/reference/urumi-yaml/">
     <strong>Look something up</strong>
-    Every <code>exam.yaml</code> field, check type and command, in one place.
+    Every <code>urumi.yaml</code> field, check type and command, in one place.
     <span class="go">Reference</span>
   </a>
 </div>
@@ -84,12 +85,12 @@ PASS shell-warmup (profile=local driver=exec score=100.0/100.0 100.0% 28ms)`;
 <section class="urumi-home-band not-content" aria-labelledby="own-questions">
   <div class="urumi-home-band-text">
     <h2 id="own-questions">Bring your own questions</h2>
-    <p>An exam pack is a folder with an <code>exam.yaml</code>, your questions and a script that builds the lab. Each lab task says what a finished answer looks like, and Urumi checks it.</p>
+    <p>A scenario is a folder with an <code>urumi.yaml</code>, your questions and a script that builds the lab. Each lab task says what a finished answer looks like, and Urumi checks it.</p>
     <p>Before you share a pack, <code>urumi pack test</code> builds the lab, makes sure an untouched lab fails, runs your solution and makes sure it scores 100%.</p>
-    <a href="/urumi/write-exams/first-pack/">Write your first pack</a>
+    <a href="/urumi/write-packs/first-pack/">Write your first pack</a>
   </div>
   <div class="urumi-home-band-code">
-    <Code code={checksExcerpt} lang="yaml" title="shell-warmup/exam.yaml" />
+    <Code code={checksExcerpt} lang="yaml" title="shell-warmup/urumi.yaml" />
     <Code code={packTestOutput} lang="sh" frame="terminal" title="Terminal" />
   </div>
 </section>
@@ -101,7 +102,7 @@ PASS shell-warmup (profile=local driver=exec score=100.0/100.0 100.0% 28ms)`;
   </div>
   <div>
     <h2>It runs where you choose</h2>
-    <p>Labs can be Docker Compose services, Terraform or OpenTofu resources, or shell scripts on your own machine. Plugins add others, such as kind clusters.</p>
+    <p>Labs can be Docker Compose services, OpenTofu resources, or shell scripts on your own machine. Plugins add others, such as kind clusters.</p>
   </div>
   <div>
     <h2>Your work stays with you</h2>

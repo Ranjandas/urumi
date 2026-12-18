@@ -27,19 +27,19 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 
 | Command | What it does |
 | --- | --- |
-| `urumi pack add <source>` | Add a pack from a Git address, a folder or a catalog pack ID. See [Find and add exams](/urumi/take-exams/add-exams/). |
+| `urumi pack add <source>` | Add a pack from a Git address, a folder or a catalog pack ID. See [Find and add scenarios](/urumi/take-scenarios/add-packs/). |
 | `urumi pack list` | List your packs. |
 | `urumi pack update [pack-id]` | Fetch the latest version of a pack from Git, or of every pack if you give no ID. |
 | `urumi pack remove <pack-id>` | Remove a pack from your library. A local folder is left where it is. |
-| `urumi pack validate <folder>` | Check a pack's format. See [Test your pack](/urumi/write-exams/test/). |
+| `urumi pack validate <folder>` | Check a pack's format. See [Test your pack](/urumi/write-packs/test/). |
 | `urumi pack test <folder>` | Build the lab, check it fails untouched and passes when solved, then remove it. |
 
 | Option | For | What it does |
 | --- | --- | --- |
-| `--subpath <folder>` | `add` | The folder inside the repository that holds `exam.yaml`. |
+| `--subpath <folder>` | `add` | The folder inside the repository that holds `urumi.yaml`. |
 | `--ref <ref>` | `add` | The branch, tag or commit. You can also add `#<ref>` to the address. |
 | `--commit <id>` | `add` | Install exactly this commit. |
-| `--all` | `add` | Add every exam in the source's subfolders. Without it, Urumi lists them. |
+| `--all` | `add` | Add every scenario in the source's subfolders. Without it, Urumi lists them. |
 | `--replace` | `add` | Replace a pack with the same ID from another source. |
 | `--yes` | `update` | Apply updates without showing the changed files first. |
 | `--trust` | `test` | Don't ask whether you trust the pack. Use this in scripts. |
@@ -79,7 +79,7 @@ Attempts that are not finished, or whose lab may still exist, are never deleted.
 
 ## urumi cleanup
 
-Find labs that were left running, such as after Urumi stopped during an exam, and remove them.
+Find labs that were left running, such as after Urumi stopped during a scenario, and remove them.
 
 ```sh
 urumi cleanup --dry-run
@@ -90,10 +90,10 @@ urumi cleanup --dry-run
 | `--dry-run` | List what would be removed, without removing it. |
 | `--yes` | Remove without asking. |
 | `--include-kept` | Also remove labs you chose to keep after a practice run. Without it, they are listed separately and left running. |
-| `--force` | Also destroy exams that a running Urumi process is using. |
+| `--force` | Also destroy scenarios that a running Urumi process is using. |
 | `--json` | Print the result as JSON. |
 
-It finds attempts that are still unfinished or `orphaned`, as well as Docker Compose and Terraform labs from what they left behind, and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for recorded `exec` sessions). Exams currently running in another Urumi window are left alone unless you pass `--force`. It can't find programs that a lab's scripts started in the background: remove those yourself. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
+It finds attempts that are still unfinished or `orphaned`, as well as Docker Compose and Terraform labs from what they left behind, and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for recorded `exec` sessions). Scenarios currently running in another Urumi window are left alone unless you pass `--force`. It can't find programs that a lab's scripts started in the background: remove those yourself. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
 
 ## urumi version
 

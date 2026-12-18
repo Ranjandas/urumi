@@ -440,6 +440,16 @@ starlight-tabs [role='tab'][aria-selected='true'] {
   outline-color: white;
 }
 
+.urumi-home-hero .urumi-home-eyebrow {
+  margin: 0 0 -0.75rem;
+  font-family: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, white 78%, transparent);
+}
+
 .urumi-home-hero h1 {
   margin: 0;
   color: white;
@@ -927,7 +937,7 @@ starlight-tabs [role='tab'][aria-selected='true'] {
   }
 }
 
-/* The dark band for exam authors. */
+/* The dark band for scenario authors. */
 .urumi-home-band {
   margin-top: 3.5rem;
   padding: clamp(1.75rem, 5vw, 3rem);
