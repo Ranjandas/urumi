@@ -148,8 +148,8 @@ Supervised local lab processes under `infrastructure.profiles.<name>.processes`.
 | Field | Type | What it does |
 | --- | --- | --- |
 | `name` | text | **Required.** Shown while the lab is built. |
-| `run` | text | **Required.** A file in the pack starting with `./`, or a shell command. |
-| `where` | text | `host` (default) or `target`. |
+| `run` | text | **Required.** A file in the pack starting with `./`, or a shell command. A target hook's `run` runs in the target. |
+| `where` | text | `host` (default) or `target`. Both kinds can set variables in `$URUMI_ENV_FILE` and outputs in `$URUMI_OUTPUT_FILE`. |
 | `target` | text | The target, when `where` is `target`. |
 | `timeout` | duration | Default `60s`. |
 | `retries` | number | Extra tries after a failure. Default 0. |

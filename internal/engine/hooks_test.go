@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -65,6 +66,10 @@ printf 'HOOK_VAR=ok\n' >> "$URUMI_ENV_FILE"
 		{Name: "optional-fail", Run: "exit 42", Where: "host", ContinueOnError: true, Timeout: "5s"},
 		{Name: "target-step", Run: "echo hi-target", Where: "target", Target: "ws", Timeout: "5s"},
 	}, nil, nil, func(_ context.Context, targetID, cmd string, env map[string]string) (string, string, int, error) {
+		if sep := regexp.MustCompile(`--urumi-[0-9a-f]+--`).FindString(cmd); sep != "" && strings.HasPrefix(cmd, `d="${TMPDIR`) && strings.Contains(cmd, "rm -f") {
+			// Urumi reading back the hook's output and variable files, which this hook leaves empty.
+			return "\n" + sep + "\n", "", 0, nil
+		}
 		targetCalled = true
 		if targetID != "ws" || env["HOOK_VAR"] != "ok" || env["URUMI_OUTPUT_VPC_ID"] != "vpc-999" {
 			t.Fatalf("unexpected target hook args: target=%s env=%+v", targetID, env)

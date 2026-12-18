@@ -76,9 +76,6 @@ infrastructure:
             timeout: "15s"
     docker:
       driver: docker-compose
-      # The post_start hook runs on this computer and uses docker compose exec, so it asks for Docker.
-      sandbox:
-        docker: true
       config:
         file: "./infra/docker-compose.yaml"
         pullPolicy: missing
@@ -102,9 +99,14 @@ infrastructure:
               rootPath: "${{ .vars.WORKSPACE }}"
       hooks:
         post_start:
+          # Runs in the container and reports its outputs from there, so the profile needs nothing
+          # from this computer.
           - name: "Seed container workspace"
-            run: "./hooks/post-start-docker.sh"
-            where: host
+            where: target
+            target: workstation
+            run: |
+              mkdir -p "$WORKSPACE" && printf 'Urumi smoke workspace ready.\n' > "$WORKSPACE/README.txt"
+              printf 'workdir=%s\nexpected_marker=urumi-smoke-verified\n' "$WORKSPACE" >> "$URUMI_OUTPUT_FILE"
             timeout: "30s"
 
 domains:

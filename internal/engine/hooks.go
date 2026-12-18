@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -164,22 +166,7 @@ func executeHookAttempt(
 	}
 
 	if h.Where == "target" {
-		if opts.TargetExec == nil {
-			return fmt.Errorf("target hook %q requires targetExec", h.Name)
-		}
-		targetEnv := driver.BuildEnvMap(nil, nil, opts.ProfileVars, envMap)
-		stdout, stderr, exitCode, err := opts.TargetExec(ctx, h.Target, h.Run, targetEnv)
-		if opts.LogSink != nil {
-			emitLines(opts.LogSink, stdout)
-			emitLines(opts.LogSink, stderr)
-		}
-		if err != nil {
-			return err
-		}
-		if exitCode != 0 {
-			return fmt.Errorf("target hook exited with status %d", exitCode)
-		}
-		return nil
+		return executeTargetHook(ctx, opts, h, envMap, acc)
 	}
 
 	policy, hasPolicy := hookPolicy(ctx, opts, packDir)
@@ -252,6 +239,57 @@ func executeHookAttempt(
 	return nil
 }
 
+// executeTargetHook runs a hook in a target. Like a host hook, it can set variables for later hooks in
+// $URUMI_ENV_FILE and outputs in $URUMI_OUTPUT_FILE: both are new files in the target's temporary
+// folder, which Urumi reads back and removes after the hook.
+func executeTargetHook(ctx context.Context, opts HookRunOptions, h schema.HookSpec, envMap map[string]string, acc *HookOutputs) error {
+	if opts.TargetExec == nil {
+		return fmt.Errorf("target hook %q requires targetExec", h.Name)
+	}
+	nonce := make([]byte, 8)
+	if _, err := rand.Read(nonce); err != nil {
+		return err
+	}
+	id := hex.EncodeToString(nonce)
+	files := `d="${TMPDIR:-/tmp}"; URUMI_OUTPUT_FILE="$d/urumi-out-` + id + `"; URUMI_ENV_FILE="$d/urumi-env-` + id + `"; `
+	prelude := files + `export URUMI_OUTPUT_FILE URUMI_ENV_FILE; : > "$URUMI_OUTPUT_FILE" && : > "$URUMI_ENV_FILE" || exit 1` + "\n"
+	separator := "--urumi-" + id + "--"
+	collect := files + `cat "$URUMI_OUTPUT_FILE" 2>/dev/null; echo; echo '` + separator + `'; cat "$URUMI_ENV_FILE" 2>/dev/null; rm -f "$URUMI_OUTPUT_FILE" "$URUMI_ENV_FILE"`
+
+	targetEnv := driver.BuildEnvMap(nil, nil, opts.ProfileVars, envMap)
+	stdout, stderr, exitCode, err := opts.TargetExec(ctx, h.Target, prelude+h.Run, targetEnv)
+	if opts.LogSink != nil {
+		emitLines(opts.LogSink, stdout)
+		emitLines(opts.LogSink, stderr)
+	}
+	// Read the files back, and remove them, whether or not the hook worked.
+	reply, _, collectExit, collectErr := opts.TargetExec(ctx, h.Target, collect, targetEnv)
+	if err != nil {
+		return err
+	}
+	if exitCode != 0 {
+		return fmt.Errorf("target hook exited with status %d", exitCode)
+	}
+	if collectErr != nil || collectExit != 0 {
+		return fmt.Errorf("read the target hook's outputs: exit %d %v", collectExit, collectErr)
+	}
+	out, env, ok := strings.Cut(reply, "\n"+separator+"\n")
+	if !ok {
+		return fmt.Errorf("read the target hook's outputs: unexpected reply")
+	}
+	parsedEnv, err := parseKeyValue([]byte(env))
+	if err != nil {
+		return fmt.Errorf("parse URUMI_ENV_FILE: %w", err)
+	}
+	parsedOut, err := parseOutputs([]byte(out))
+	if err != nil {
+		return fmt.Errorf("parse URUMI_OUTPUT_FILE: %w", err)
+	}
+	maps.Copy(acc.Env, parsedEnv)
+	maps.Copy(acc.Outputs, parsedOut)
+	return nil
+}
+
 // hookPolicy returns the sandbox policy for a host hook: the one in ctx, or one made from the
 // session's folders.
 func hookPolicy(ctx context.Context, opts HookRunOptions, packDir string) (sandbox.Policy, bool) {
@@ -282,6 +320,10 @@ func parseKeyValueFile(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseKeyValue(raw)
+}
+
+func parseKeyValue(raw []byte) (map[string]string, error) {
 	res := make(map[string]string)
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	for sc.Scan() {
@@ -305,6 +347,10 @@ func parseOutputsFile(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseOutputs(raw)
+}
+
+func parseOutputs(raw []byte) (map[string]any, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return map[string]any{}, nil
@@ -316,7 +362,7 @@ func parseOutputsFile(path string) (map[string]any, error) {
 		}
 		return obj, nil
 	}
-	kv, err := parseKeyValueFile(path)
+	kv, err := parseKeyValue(raw)
 	if err != nil {
 		return nil, err
 	}

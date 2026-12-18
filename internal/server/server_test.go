@@ -1407,10 +1407,13 @@ func TestFinalizeAndCancelAfterRestartWithoutLiveSession(t *testing.T) {
 	)
 	patchedExam = strings.Replace(
 		patchedExam,
-		"        post_start:\n          - name: \"Seed container workspace\"\n            run: \"./hooks/post-start-docker.sh\"\n            where: host\n            timeout: \"30s\"\n",
-		"        post_start:\n          - name: \"Seed container workspace\"\n            run: \"./hooks/post-start-docker.sh\"\n            where: host\n            timeout: \"30s\"\n        pre_stop:\n          - name: \"Pre stop marker\"\n            run: \"./hooks/pre-stop.sh\"\n            where: host\n            timeout: \"15s\"\n        post_stop:\n          - name: \"Post stop marker\"\n            run: \"./hooks/post-stop.sh\"\n            where: host\n            timeout: \"15s\"\n",
+		"            timeout: \"30s\"\n",
+		"            timeout: \"30s\"\n        pre_stop:\n          - name: \"Pre stop marker\"\n            run: \"./hooks/pre-stop.sh\"\n            where: host\n            timeout: \"15s\"\n        post_stop:\n          - name: \"Post stop marker\"\n            run: \"./hooks/post-stop.sh\"\n            where: host\n            timeout: \"15s\"\n",
 		1,
 	)
+	if n := strings.Count(patchedExam, "Pre stop marker"); n != 2 {
+		t.Fatalf("patched %d of smoke-local's 2 profiles; update this test's patches to match exam.yaml", n)
+	}
 	if err := os.WriteFile(examPath, []byte(patchedExam), 0o644); err != nil {
 		t.Fatalf("patch exam.yaml: %v", err)
 	}
