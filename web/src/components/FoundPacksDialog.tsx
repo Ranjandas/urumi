@@ -5,7 +5,7 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Dialog } from './ui/Dialog';
 
-/** The scenarios in the subfolders of one repository or folder. */
+/** The packs, and the scenarios outside packs, in the subfolders of one repository or folder. */
 export interface FoundPacks {
   source: string;
   commit: string;
@@ -15,7 +15,7 @@ export interface FoundPacks {
 
 export interface FoundPacksDialogProps {
   found: FoundPacks;
-  /** Called after scenarios were added, with the first new scenario's ID. */
+  /** Called after packs or scenarios were added, with the first new pack's ID. */
   onAdded: (firstId: string) => Promise<void>;
   onClose: () => void;
 }
@@ -55,7 +55,7 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
       );
       setPicked(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to add the scenarios');
+      setError(err instanceof Error ? err.message : 'Unable to add them');
     } finally {
       setAdding(false);
     }
@@ -65,15 +65,16 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
     <Dialog
       open
       onOpenChange={(open) => !open && !adding && onClose()}
-      title="Choose scenarios to add"
+      title="Choose what to add"
       maxWidthClass="max-w-xl"
     >
       <div className="flex max-h-[70vh] flex-col text-sm">
         <div className="space-y-1 px-5 pt-4 pb-3">
           <p>
-            {packs.length === 1
-              ? 'There is one scenario in this source.'
-              : `There are ${packs.length} scenarios in this source.`}
+            {(() => {
+              const what = countWords(packs);
+              return packs.length === 1 ? `There is ${what} in this source.` : `There are ${what} in this source.`;
+            })()}
           </p>
           <p className="break-all font-mono-tabular text-xs text-[var(--ink2)]">{found.source}</p>
           {found.incomplete && (
@@ -113,6 +114,11 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
                     <span className={`block font-medium ${p.problem ? 'text-[var(--ink3)]' : ''}`}>
                       {p.title || p.id || p.subpath}
                     </span>
+                    {p.kind === 'Pack' && (
+                      <span className="block text-xs text-[var(--ink2)]">
+                        Pack of {p.scenarios === 1 ? 'one scenario' : `${p.scenarios ?? 0} scenarios`}
+                      </span>
+                    )}
                     <span className="block break-all font-mono-tabular text-xs text-[var(--ink2)]">
                       {p.subpath}
                       {p.version && ` · v${p.version}`}
@@ -148,7 +154,7 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
                   ? 'Adding...'
                   : picked.size === 0
                     ? 'Add'
-                    : `Add ${picked.size} ${picked.size === 1 ? 'scenario' : 'scenarios'}`}
+                    : `Add ${countWords(packs.filter((p) => picked.has(p.subpath)))}`}
               </Button>
             )}
           </div>
@@ -156,4 +162,14 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
       </div>
     </Dialog>
   );
+}
+
+/** countWords says how many packs and scenarios there are, as in "2 packs and 1 scenario". */
+export function countWords(items: FoundPack[]): string {
+  const packs = items.filter((p) => p.kind === 'Pack').length;
+  const scenarios = items.length - packs;
+  const word = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
+  if (packs === 0) return word(scenarios, 'scenario');
+  if (scenarios === 0) return word(packs, 'pack');
+  return `${word(packs, 'pack')} and ${word(scenarios, 'scenario')}`;
 }

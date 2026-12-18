@@ -120,3 +120,65 @@ func TestScenariosAreIdentifiedByPackAndScenario(t *testing.T) {
 		t.Errorf("session runs from %s, want the loose scenario", created.Session.PackDir)
 	}
 }
+
+// copySmokeAs copies smoke-local to dir with another scenario ID.
+func copySmokeAs(t *testing.T, dir, id string) {
+	t.Helper()
+	copySmoke(t, dir)
+	file := filepath.Join(dir, pack.ManifestFileName)
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(string(raw), "id: smoke-local", "id: "+id, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A pack installs as one, its scenarios carry its ID, and trusting it for one scenario covers the others.
+func TestAnInstalledPackIsOneAndIsTrustedAsOne(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "bootcamp")
+	writePackManifest(t, dir, "bootcamp", "Ops Bootcamp")
+	copySmokeAs(t, filepath.Join(dir, "scenarios", "first"), "first")
+	copySmokeAs(t, filepath.Join(dir, "scenarios", "second"), "second")
+
+	srv, baseURL, _ := newTestServer(t, nil)
+	tok := srv.Token()
+	body, _ := json.Marshal(map[string]string{"source": dir})
+	status, raw := apiCall(t, tok, http.MethodPost, baseURL+"/api/packs/install", string(body))
+	if status != http.StatusCreated {
+		t.Fatalf("install the pack: %d %s", status, raw)
+	}
+	var installed packSummary
+	if err := json.Unmarshal(raw, &installed); err != nil {
+		t.Fatal(err)
+	}
+	if installed.PackID != "bootcamp" || installed.ID != "first" || installed.PackTitle != "Ops Bootcamp" {
+		t.Errorf("install answered %s/%s (%q), want bootcamp/first", installed.PackID, installed.ID, installed.PackTitle)
+	}
+
+	got := getPacks(t, baseURL, tok)
+	if len(got.Packs) != 2 || len(got.Problems) != 0 {
+		t.Fatalf("packs = %+v, problems = %+v, want the pack's two scenarios", got.Packs, got.Problems)
+	}
+	for _, p := range got.Packs {
+		if p.PackID != "bootcamp" || p.SourceType != "local" {
+			t.Errorf("%s belongs to %q from %q, want the installed pack bootcamp", p.ID, p.PackID, p.SourceType)
+		}
+	}
+
+	start := func(scenario string, trust bool) (int, []byte) {
+		b, _ := json.Marshal(map[string]any{"packId": "bootcamp", "scenarioId": scenario, "profile": "exec", "mode": "practice", "trustSource": trust})
+		return apiCall(t, tok, http.MethodPost, baseURL+"/api/sessions", string(b))
+	}
+	status, raw = start("first", false)
+	if status != http.StatusConflict || !strings.Contains(string(raw), "trust the pack it comes from") {
+		t.Fatalf("first start without trust: %d %s", status, raw)
+	}
+	if status, raw = start("first", true); status != http.StatusCreated {
+		t.Fatalf("start first: %d %s", status, raw)
+	}
+	if status, raw = start("second", false); status != http.StatusCreated {
+		t.Errorf("start second after trusting the pack: %d %s", status, raw)
+	}
+}

@@ -21,7 +21,7 @@ func findIn(t *testing.T, m *Manager, source string) map[string]FoundPack {
 
 func listIn(t *testing.T, m *Manager, source string) (*SeveralPacksError, error) {
 	t.Helper()
-	_, _, err := m.Add(context.Background(), AddOptions{Source: source})
+	_, err := m.Add(context.Background(), AddOptions{Source: source})
 	var several *SeveralPacksError
 	if !errors.As(err, &several) {
 		t.Fatalf("Add(%s) = %v, want a list of scenarios", source, err)
@@ -115,7 +115,7 @@ func TestFoundScenariosShowTheirProblems(t *testing.T) {
 	}
 	elsewhere := filepath.Join(tmp, "elsewhere")
 	writeSamplePack(t, elsewhere, "taken", "Taken", "1.0.0", "1.0.0")
-	if _, _, err := m.Add(ctx, AddOptions{Source: elsewhere}); err != nil {
+	if _, err := m.Add(ctx, AddOptions{Source: elsewhere}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -150,7 +150,7 @@ func TestSearchForScenariosHasLimits(t *testing.T) {
 	}
 
 	empty := t.TempDir()
-	if _, _, err := m.Add(context.Background(), AddOptions{Source: empty}); err == nil || !strings.Contains(err.Error(), "there is no urumi.yaml") {
+	if _, err := m.Add(context.Background(), AddOptions{Source: empty}); err == nil || !strings.Contains(err.Error(), "there is no urumi.yaml") {
 		t.Errorf("empty folder: %v", err)
 	}
 	if _, err := m.AddSeveral(context.Background(), root, "", []string{"../outside"}); err != nil {
@@ -184,51 +184,136 @@ func TestUnlistedScenarios(t *testing.T) {
 	if found := findIn(t, m, root); len(found) != 1 || found["normal"].ID != "normal" {
 		t.Errorf("found %+v, want only the normal scenario", found)
 	}
-	if rec, _, err := m.Add(ctx, AddOptions{Source: root, Subpath: "example"}); err != nil || rec.ID != "example" {
+	if rec, err := m.Add(ctx, AddOptions{Source: root, Subpath: "example"}); err != nil || rec.ID != "example" {
 		t.Errorf("adding an unlisted scenario by its folder: %+v, %v", rec, err)
 	}
 
 	if err := os.RemoveAll(filepath.Join(root, "normal")); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := m.Add(ctx, AddOptions{Source: root})
+	_, err := m.Add(ctx, AddOptions{Source: root})
 	if err == nil || !strings.Contains(err.Error(), "unlisted") || !strings.Contains(err.Error(), "broken, example") {
 		t.Errorf("only unlisted scenarios: %v", err)
 	}
 }
 
-// A folder whose urumi.yaml is a Pack lists the scenarios below it, even at two levels down.
-func TestPackRootListsItsScenarios(t *testing.T) {
+func writePackRoot(t *testing.T, dir, id, title string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "apiVersion: urumi.dev/v1beta1\nkind: Pack\nmetadata:\n  id: " + id + "\n  title: " + title + "\n  version: 0.1.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A folder whose urumi.yaml is a Pack is installed whole, with every scenario in it, even two levels down.
+func TestAPackIsInstalledWhole(t *testing.T) {
+	ctx := context.Background()
 	m, _, tmp := newSafetyManager(t)
 	root := filepath.Join(tmp, "bundle")
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "urumi.yaml"), []byte("apiVersion: urumi.dev/v1beta1\nkind: Pack\nmetadata:\n  id: bundle\n  title: Bundle\n  version: 0.1.0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePackRoot(t, root, "bundle", "Bundle")
 	writeSamplePack(t, filepath.Join(root, "scenarios", "one"), "one", "One", "1.0.0", "0.1.0")
 	writeSamplePack(t, filepath.Join(root, "scenarios", "two"), "two", "Two", "1.0.0", "0.1.0")
-	// A folder that still has the old exam.yaml is listed with the way to fix it.
-	old := filepath.Join(root, "scenarios", "old")
+
+	rec, err := m.Add(ctx, AddOptions{Source: root})
+	if err != nil {
+		t.Fatalf("add a pack: %v", err)
+	}
+	if rec.ID != "bundle" || rec.Title != "Bundle" || rec.Version != "0.1.0" || rec.LocalPath != root {
+		t.Errorf("record = %+v, want the pack bundle at its folder", rec)
+	}
+	if !strings.Contains(rec.ManifestJSON, `"kind":"Pack"`) {
+		t.Errorf("manifest = %s, want the pack's", rec.ManifestJSON)
+	}
+
+	// Trusting the pack's source covers each scenario in it.
+	if got := m.SourceOf(ctx, filepath.Join(root, "scenarios", "two")); got != root {
+		t.Errorf("source of a scenario in the pack = %q, want the pack's folder %q", got, root)
+	}
+	if other := filepath.Join(tmp, "bundle-other"); m.SourceOf(ctx, other) != other {
+		t.Errorf("a folder next to the pack is counted as part of it")
+	}
+
+	// One broken scenario keeps the whole pack out, and says which.
+	broken := filepath.Join(tmp, "broken")
+	writePackRoot(t, broken, "broken", "Broken")
+	writeSamplePack(t, filepath.Join(broken, "good"), "good", "Good", "1.0.0", "0.1.0")
+	old := filepath.Join(broken, "old")
 	if err := os.MkdirAll(old, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(old, "exam.yaml"), []byte("apiVersion: urumi.dev/v1\nkind: ExamPack\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-
-	found := findIn(t, m, root)
-	if len(found) != 3 {
-		t.Fatalf("found = %+v, want two scenarios and one old folder", found)
+	var invalid *ValidationError
+	if _, err := m.Add(ctx, AddOptions{Source: broken}); !errors.As(err, &invalid) || !strings.Contains(err.Error(), "Rename it to urumi.yaml") {
+		t.Errorf("a pack with an old folder: %v, want a validation error with the rename message", err)
 	}
-	for _, sub := range []string{"scenarios/one", "scenarios/two"} {
-		if p := found[sub]; p.Problem != "" || p.ID == "" {
-			t.Errorf("%s = %+v, want an installable scenario", sub, p)
+
+	// A pack that needs a newer Urumi says so before anything else.
+	newer := filepath.Join(tmp, "newer")
+	writePackRoot(t, newer, "newer", "Newer")
+	raw, _ := os.ReadFile(filepath.Join(newer, "urumi.yaml"))
+	if err := os.WriteFile(filepath.Join(newer, "urumi.yaml"), []byte(strings.Replace(string(raw), "version: 0.1.0\n", "version: 0.1.0\n  minAppVersion: 9.0.0\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeSamplePack(t, filepath.Join(newer, "one"), "n-one", "One", "1.0.0", "0.1.0")
+	var tooOld *IncompatibleVersionError
+	if _, err := m.Add(ctx, AddOptions{Source: newer}); !errors.As(err, &tooOld) {
+		t.Errorf("a pack for a newer Urumi: %v", err)
+	}
+}
+
+// A source with several packs lists each pack once, and the scenarios that are in no pack.
+func TestASourceWithSeveralPacksListsThePacks(t *testing.T) {
+	ctx := context.Background()
+	m, _, tmp := newSafetyManager(t)
+	repo := filepath.Join(tmp, "repo")
+	writePackRoot(t, filepath.Join(repo, "openbao"), "openbao", "OpenBao")
+	writeSamplePack(t, filepath.Join(repo, "openbao", "scenarios", "seal"), "seal", "Seal", "1.0.0", "0.1.0")
+	writeSamplePack(t, filepath.Join(repo, "openbao", "scenarios", "policies"), "policies", "Policies", "1.0.0", "0.1.0")
+	writePackRoot(t, filepath.Join(repo, "opentofu"), "opentofu", "OpenTofu")
+	writeSamplePack(t, filepath.Join(repo, "opentofu", "state"), "state", "State", "1.0.0", "0.1.0")
+	writeSamplePack(t, filepath.Join(repo, "loose"), "loose", "Loose", "1.0.0", "0.1.0")
+	// Same ID as a pack in this source.
+	writeSamplePack(t, filepath.Join(repo, "zz", "openbao"), "openbao", "Clash", "1.0.0", "0.1.0")
+
+	found := findIn(t, m, repo)
+	if len(found) != 4 {
+		t.Fatalf("found = %+v, want two packs and two loose scenarios", found)
+	}
+	if p := found["openbao"]; p.Kind != "Pack" || p.Scenarios != 2 || p.ID != "openbao" || p.Title != "OpenBao" || p.Problem != "" {
+		t.Errorf("openbao = %+v, want a pack with 2 scenarios", p)
+	}
+	if p := found["opentofu"]; p.Kind != "Pack" || p.Scenarios != 1 {
+		t.Errorf("opentofu = %+v, want a pack with 1 scenario", p)
+	}
+	if p := found["loose"]; p.Kind != "Scenario" || p.Problem != "" {
+		t.Errorf("loose = %+v, want an installable scenario", p)
+	}
+	if p := found["zz/openbao"]; !strings.Contains(p.Problem, "same ID as the pack in openbao") {
+		t.Errorf("clash = %+v, want the same-ID problem", p)
+	}
+	if _, ok := found["openbao/scenarios/seal"]; ok {
+		t.Error("a scenario inside a pack is listed on its own")
+	}
+
+	results, err := m.AddSeveral(ctx, repo, "", []string{"openbao", "loose"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		if r.Err != nil {
+			t.Errorf("add %s: %v", r.Subpath, r.Err)
 		}
 	}
-	if p := found["scenarios/old"]; !strings.Contains(p.Problem, "Rename it to urumi.yaml") {
-		t.Errorf("old folder = %+v, want the rename message", p)
+	if results[0].Record.ID != "openbao" || results[1].Record.ID != "loose" {
+		t.Errorf("records = %+v, %+v", results[0].Record, results[1].Record)
+	}
+	if p := findIn(t, m, repo)["openbao"]; !p.Installed {
+		t.Errorf("openbao = %+v, want it marked installed", p)
 	}
 }
 
@@ -242,7 +327,7 @@ func TestAddingAnOldFolderExplainsTheRename(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(old, "exam.yaml"), []byte("apiVersion: urumi.dev/v1\nkind: ExamPack\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := m.Add(context.Background(), AddOptions{Source: old})
+	_, err := m.Add(context.Background(), AddOptions{Source: old})
 	if err == nil || !strings.Contains(err.Error(), "Rename it to urumi.yaml") {
 		t.Fatalf("Add(old folder) = %v, want the rename message", err)
 	}
@@ -258,7 +343,7 @@ func TestAddingACollectionFolderIsRefused(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "urumi.yaml"), []byte("apiVersion: urumi.dev/v1beta1\nkind: Collection\nmetadata:\n  id: bootcamp\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := m.Add(context.Background(), AddOptions{Source: dir})
+	_, err := m.Add(context.Background(), AddOptions{Source: dir})
 	if err == nil || !strings.Contains(err.Error(), "collection") {
 		t.Fatalf("Add(collection folder) = %v, want a refusal that names the collection", err)
 	}

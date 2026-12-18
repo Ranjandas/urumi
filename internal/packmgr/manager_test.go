@@ -108,7 +108,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	localDir := filepath.Join(tmp, "local-pack")
 	writeSamplePack(t, localDir, "local-pack", "Local Pack", "1.0.0", "0.2.0")
 
-	rec, _, err := mgr.Add(ctx, AddOptions{Source: localDir})
+	rec, err := mgr.Add(ctx, AddOptions{Source: localDir})
 	if err != nil {
 		t.Fatalf("add local pack: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	runGit(t, gitSrcDir, "-c", "user.name=Urumi", "-c", "user.email=ci@urumi.dev", "commit", "-m", "v1.1.0")
 
 	gitURL := "file://" + gitSrcDir
-	gitRec, _, err := mgr.Add(ctx, AddOptions{
+	gitRec, err := mgr.Add(ctx, AddOptions{
 		Source:  gitURL,
 		Ref:     "v1.0.0",
 		Subpath: "packs/vault-mini",
@@ -156,7 +156,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	runGit(t, incompatRepo, "add", ".")
 	runGit(t, incompatRepo, "-c", "user.name=Urumi", "-c", "user.email=ci@urumi.dev", "commit", "-m", "future")
 
-	_, _, err = mgr.Add(ctx, AddOptions{Source: "file://" + incompatRepo})
+	_, err = mgr.Add(ctx, AddOptions{Source: "file://" + incompatRepo})
 	var verErr *IncompatibleVersionError
 	if !errors.As(err, &verErr) {
 		t.Fatalf("expected IncompatibleVersionError, got %v", err)
@@ -206,7 +206,7 @@ func TestManagerLocalGitCatalogAndMinAppVersion(t *testing.T) {
 	}
 
 	// Install by catalog pack ID.
-	catRec, _, err := mgr.Add(ctx, AddOptions{Source: "cat-pack"})
+	catRec, err := mgr.Add(ctx, AddOptions{Source: "cat-pack"})
 	if err != nil {
 		t.Fatalf("install pack from catalog ID: %v", err)
 	}

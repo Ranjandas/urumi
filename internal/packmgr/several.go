@@ -14,19 +14,23 @@ import (
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
-// FoundPack is a scenario in a subfolder of a source.
+// FoundPack is a pack, or a scenario that is not in a pack, in a subfolder of a source.
 type FoundPack struct {
 	Subpath string `json:"subpath"`
-	ID      string `json:"id,omitempty"`
-	Title   string `json:"title,omitempty"`
-	Version string `json:"version,omitempty"`
+	// Kind is Pack or Scenario.
+	Kind string `json:"kind"`
+	// Scenarios is how many scenarios a pack holds.
+	Scenarios int    `json:"scenarios,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Version   string `json:"version,omitempty"`
 	// Installed says that this source's scenario is in the library already.
 	Installed bool `json:"installed,omitempty"`
 	// Problem says why the scenario can't be installed.
 	Problem string `json:"problem,omitempty"`
 }
 
-// SeveralPacksError reports that a source holds scenarios in its subfolders, and which ones.
+// SeveralPacksError reports that a source holds packs or scenarios in its subfolders, and which ones.
 type SeveralPacksError struct {
 	// Source is the folder or Git address to pass to AddSeveral, with its ref.
 	Source string
@@ -39,13 +43,14 @@ type SeveralPacksError struct {
 
 func (e *SeveralPacksError) Error() string {
 	if len(e.Packs) == 1 {
-		return "there is no scenario at the top of this source, but there is one in a subfolder"
+		return "there is no pack or scenario at the top of this source, but there is one in a subfolder"
 	}
-	return fmt.Sprintf("there is no scenario at the top of this source, but there are %d in its subfolders", len(e.Packs))
+	return fmt.Sprintf("there is no pack or scenario at the top of this source, but there are %d in its subfolders", len(e.Packs))
 }
 
-// checkForSeveral returns nil if src points to a folder that is a scenario itself. For a folder that is a pack, or
-// that has scenarios in its subfolders, it returns a SeveralPacksError that lists them.
+// checkForSeveral returns nil if src points to a folder that is a scenario or a pack. For a folder that has packs or
+// scenarios in its subfolders, it returns a SeveralPacksError that lists them. A pack is listed as one: the
+// scenarios in it are installed with it.
 func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit string) error {
 	dir, err := resolveSubpath(root, src.subpath)
 	if err != nil {
@@ -53,12 +58,10 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 	}
 	head, err := pack.ReadHeader(dir)
 	switch {
-	case err == nil && head.Kind == pack.KindScenario:
+	case err == nil && (head.Kind == pack.KindScenario || head.Kind == pack.KindPack):
 		return nil
 	case err == nil && head.Kind == pack.KindCollection:
 		return errors.New("this folder is a collection. Add the pack that holds it, or one of its scenarios")
-	case err == nil:
-		// A pack: list the scenarios in it.
 	case errors.Is(err, pack.ErrNoManifest):
 		if !isDir(dir) {
 			return fmt.Errorf("there is no folder %q in this source", src.subpath)
@@ -80,9 +83,17 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 		byID[rec.ID] = rec
 	}
 	found := &SeveralPacksError{Source: src.withRef(), Commit: commit, Incomplete: res.Incomplete}
-	seen := map[string]string{}
+	seen, seenKind := map[string]string{}, map[string]string{}
 	var unlisted []string
+	packs := outermost(res.Packs)
+	var listed []string
+	listed = append(listed, packs...)
 	for _, sub := range res.Scenarios {
+		if insideAny(sub, packs) == "" {
+			listed = append(listed, sub)
+		}
+	}
+	for _, sub := range listed {
 		p, hide := m.describePack(filepath.Join(dir, sub))
 		p.Subpath = filepath.ToSlash(filepath.Join(src.subpath, sub))
 		if hide {
@@ -90,9 +101,10 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 			continue
 		}
 		if first, dup := seen[p.ID]; dup && p.ID != "" && p.Problem == "" {
-			p.Problem = fmt.Sprintf("It has the same ID as the scenario in %s.", first)
+			p.Problem = fmt.Sprintf("It has the same ID as the %s in %s.", kindWord(seenKind[p.ID]), first)
 		} else if p.ID != "" {
 			seen[p.ID] = p.Subpath
+			seenKind[p.ID] = p.Kind
 		}
 		if old, ok := byID[p.ID]; ok && p.Problem == "" {
 			from := filepath.Join(dir, sub)
@@ -102,12 +114,15 @@ func (m *Manager) checkForSeveral(ctx context.Context, src source, root, commit 
 			if recordSource(&old) == from {
 				p.Installed = true
 			} else {
-				p.Problem = fmt.Sprintf("A scenario with this ID is already installed from %s.", recordSource(&old))
+				p.Problem = fmt.Sprintf("A pack with this ID is already installed from %s.", recordSource(&old))
 			}
 		}
 		found.Packs = append(found.Packs, p)
 	}
 	for _, prob := range res.Problems {
+		if insideAny(prob.Subpath, packs) != "" {
+			continue // The pack is checked as a whole, and says what is wrong.
+		}
 		found.Packs = append(found.Packs, FoundPack{
 			Subpath: filepath.ToSlash(filepath.Join(src.subpath, prob.Subpath)),
 			Problem: sentence(prob.Err.Error()),
@@ -127,8 +142,43 @@ func sentence(s string) string {
 	return s + "."
 }
 
-// describePack also returns whether the scenario asks to be left out of lists.
+// kindWord is a kind for a sentence.
+func kindWord(kind string) string {
+	if kind == pack.KindPack {
+		return "pack"
+	}
+	return "scenario"
+}
+
+// outermost leaves out the packs that are inside another pack in the list.
+func outermost(packs []string) []string {
+	var out []string
+	for _, p := range packs {
+		if insideAny(p, packs) == "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// insideAny returns the folder in folders that holds sub, not counting sub itself, or "".
+func insideAny(sub string, folders []string) string {
+	for _, f := range folders {
+		if rel, err := filepath.Rel(f, sub); err == nil && rel != "." && filepath.IsLocal(rel) {
+			return f
+		}
+	}
+	return ""
+}
+
+// describePack describes a pack or a scenario. It also returns whether a scenario asks to be left out of lists.
 func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
+	found.Kind = pack.KindScenario
+	what := "scenario"
+	if pack.IsPack(dir) {
+		found.Kind, what = pack.KindPack, "pack"
+		found.Scenarios = len(pack.FindScenarios(dir).Scenarios)
+	}
 	// Read the name even if the rest of the file is wrong, so the user can tell which scenario it is.
 	var head struct {
 		Metadata struct {
@@ -144,14 +194,14 @@ func (m *Manager) describePack(dir string) (found FoundPack, unlisted bool) {
 	if head.Metadata.Unlisted {
 		return found, true
 	}
-	if _, err := m.checkPack(dir); err != nil {
+	if _, err := m.checkFolder(dir); err != nil {
 		var tooOld *IncompatibleVersionError
 		var invalid *ValidationError
 		switch {
 		case errors.As(err, &tooOld):
 			found.Problem = fmt.Sprintf("It needs Urumi %s or newer.", tooOld.Required)
 		case errors.As(err, &invalid) && len(invalid.Issues) > 0:
-			found.Problem = fmt.Sprintf("It isn't a valid scenario. %s: %s", invalid.Issues[0].Path, invalid.Issues[0].Message)
+			found.Problem = fmt.Sprintf("It isn't a valid %s. %s: %s", what, invalid.Issues[0].Path, invalid.Issues[0].Message)
 		default:
 			found.Problem = err.Error()
 		}
@@ -212,7 +262,7 @@ func (m *Manager) AddSeveral(ctx context.Context, rawSource, commit string, subp
 			_, result.Err = git(ctx, "", "file", "clone", "--quiet", "--", root, dir)
 		}
 		if result.Err == nil {
-			result.Record, _, result.Err = m.addFrom(ctx, one, dir, head, false)
+			result.Record, result.Err = m.addFrom(ctx, one, dir, head, false)
 		}
 		results = append(results, result)
 	}

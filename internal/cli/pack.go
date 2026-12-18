@@ -302,7 +302,7 @@ func newPackAddCmd() *cobra.Command {
 			}
 			defer closeFn()
 
-			rec, _, err := mgr.Add(cmd.Context(), packmgr.AddOptions{
+			rec, err := mgr.Add(cmd.Context(), packmgr.AddOptions{
 				Source:  args[0],
 				Ref:     ref,
 				Subpath: subpath,
@@ -319,7 +319,7 @@ func newPackAddCmd() *cobra.Command {
 					return addAllPacks(cmd, mgr, several)
 				}
 				printFoundPacks(cmd.OutOrStdout(), several)
-				return errors.New("choose a scenario with --subpath <folder>, or add every scenario with --all")
+				return errors.New("choose one with --subpath <folder>, or add them all with --all")
 			}
 			if err != nil {
 				return err
@@ -331,7 +331,7 @@ func newPackAddCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&ref, "ref", "", "Git branch, tag, or commit to check out")
 	cmd.Flags().StringVar(&commit, "commit", "", "Install exactly this commit (full ID)")
-	cmd.Flags().BoolVar(&all, "all", false, "Add every scenario in the source's subfolders")
+	cmd.Flags().BoolVar(&all, "all", false, "Add every pack and scenario in the source's subfolders")
 	cmd.Flags().BoolVar(&replace, "replace", false, "Replace a pack with the same ID from another source")
 	cmd.Flags().StringVar(&subpath, "subpath", "", "Subdirectory containing urumi.yaml inside repository")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
@@ -339,11 +339,14 @@ func newPackAddCmd() *cobra.Command {
 }
 
 func printFoundPacks(out io.Writer, several *packmgr.SeveralPacksError) {
-	fmt.Fprintf(out, "Scenarios in %s:\n\n", several.Source)
+	fmt.Fprintf(out, "Packs and scenarios in %s:\n\n", several.Source)
 	for _, p := range several.Packs {
 		title := p.Title
 		if p.Version != "" {
 			title += " v" + p.Version
+		}
+		if p.Kind == pack.KindPack {
+			title += fmt.Sprintf(" (pack, %d %s)", p.Scenarios, plural(p.Scenarios, "scenario", "scenarios"))
 		}
 		fmt.Fprintf(out, "  %s\n      %s\n", p.Subpath, title)
 		if p.Installed {
@@ -359,7 +362,7 @@ func printFoundPacks(out io.Writer, several *packmgr.SeveralPacksError) {
 	fmt.Fprintln(out)
 }
 
-// addAllPacks installs every scenario that a source offers, and skips those that are installed or can't be.
+// addAllPacks installs every pack and scenario that a source offers, and skips those that are installed or can't be.
 func addAllPacks(cmd *cobra.Command, mgr *packmgr.Manager, several *packmgr.SeveralPacksError) error {
 	out := cmd.OutOrStdout()
 	var subpaths []string
