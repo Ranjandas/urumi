@@ -545,3 +545,27 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 		t.Fatalf("the terminal didn't answer after Ctrl+C:\n%s", tm.output())
 	}
 }
+
+// TestCdDiagnostics shows how cd behaves in the sandbox, for a session in the temp folder and one in
+// the profile's root, as Urumi's own sessions are.
+func TestCdDiagnostics(t *testing.T) {
+	needSandbox(t)
+	home, _ := os.UserHomeDir()
+	inHome, err := os.MkdirTemp(home, ".urumi-cd-test-")
+	must(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(inHome) })
+	pack := t.TempDir()
+	script := shPrefix + `set -x; mkdir -p r; cd -P r && echo PHYS-OK; cd -P ..; cd r && echo LOGICAL-OK; cd ..; cd "$(pwd -W)/r" && echo ABS-OK; cd ..; stat -c '%n %F' . .. ../.. 2>&1; p=$(pwd); while [ "$p" != / ]; do stat -c '%n %F' "$p" 2>&1 | head -1; p=$(dirname "$p"); done; cd .. && echo UP-OK; echo "SHELLOPTS=$SHELLOPTS"`
+	for name, state := range map[string]string{"temp": t.TempDir(), "profile": inHome} {
+		t.Run(name, func(t *testing.T) {
+			p := ForSession(state, pack)
+			must(t, os.MkdirAll(p.Workspace, 0o700))
+			t.Setenv(EnvVar, "on")
+			cmd := exec.Command("sh", "-c", script)
+			cmd.Dir = p.Workspace
+			must(t, Wrap(WithPolicy(context.Background(), p), cmd))
+			out, err := cmd.CombinedOutput()
+			t.Logf("err=%v\n%s", err, out)
+		})
+	}
+}
