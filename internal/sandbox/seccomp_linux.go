@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -226,9 +230,13 @@ func serveNotifications(listener int, r resolved) {
 		go func(n seccompNotif) {
 			resp := seccompNotifResp{ID: n.ID}
 			val, errno := answer(listener, n, r)
-			resp.Val = val
-			if errno != 0 {
+			switch {
+			case errno == errContinue:
+				resp.Flags = seccompUserNotifFlagContinue
+			case errno != 0:
 				resp.Error = -int32(errno)
+			default:
+				resp.Val = val
 			}
 			_ = ioctlPtr(listener, unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&resp))
 		}(n)
@@ -285,6 +293,24 @@ func answer(listener int, n seccompNotif, r resolved) (int64, unix.Errno) {
 	defer unix.Close(sock)
 	if !valid() {
 		return 0, unix.ENOENT
+	}
+	if n.Data.Nr != unix.SYS_LISTEN && binary.LittleEndian.Uint16(addr[:2]) == unix.AF_UNIX && unixPath(addr) != "" {
+		switch {
+		case n.Data.Nr == unix.SYS_BIND:
+			// A Unix socket can only be bound to a Unix address, and Landlock lets the process make socket
+			// files only in the session's folders, checked by the kernel after following links. So the
+			// process binds it itself, and the socket keeps the address it asked for, which programs such
+			// as Terraform's providers pass on to whoever connects.
+			if domain, err := unix.GetsockoptInt(sock, unix.SOL_SOCKET, unix.SO_DOMAIN); err != nil || domain != unix.AF_UNIX {
+				return 0, unix.EACCES
+			}
+			return 0, errContinue
+		case !connectAllowed(addr, r):
+			if !valid() {
+				return 0, unix.ENOENT
+			}
+			return sessionSocketConnect(sock, unixPath(addr), int(n.Pid), r)
+		}
 	}
 	switch n.Data.Nr {
 	case unix.SYS_CONNECT:
@@ -345,7 +371,8 @@ func sockAddr(b []byte) (family uint16, ip netip.Addr, port uint16, ok bool) {
 
 // connectAllowed allows connections to this computer's loopback address, except DNS, which could carry
 // what a command read out through the computer's resolver. Connecting to 0.0.0.0 or :: also reaches this
-// computer. AF_UNSPEC drops a connection. Unix sockets are refused, because Docker's, the SSH agent and
+// computer. AF_UNSPEC drops a connection. Unix sockets elsewhere than the session's folders (see
+// sessionSocketCall) are refused, because Docker's, the SSH agent and
 // the desktop's all live there, except Docker's when the person agreed to it. With internet, every
 // address is allowed, and so is systemd-resolved's socket, through which many systems look up names.
 func connectAllowed(b []byte, r resolved) bool {
@@ -383,6 +410,61 @@ func unixPath(b []byte) string {
 		path = path[:i]
 	}
 	return string(path)
+}
+
+// errContinue tells the kernel to make the call as the process asked, because nothing in it can reach
+// beyond what Landlock allows.
+const errContinue = unix.Errno(^uintptr(0) >> 1)
+
+// seccompUserNotifFlagContinue is SECCOMP_USER_NOTIF_FLAG_CONTINUE.
+const seccompUserNotifFlagContinue = 1
+
+// sessionSocketConnect connects sock to a Unix socket in the session's own writable folders, which
+// programs such as Terraform's providers use to talk to each other. The broker finds the socket itself,
+// under one of those folders and without following links, and then connects through its own open copy,
+// so that a link there can't lead to a socket outside, such as Docker's or the SSH agent's.
+func sessionSocketConnect(sock int, path string, pid int, r resolved) (int64, unix.Errno) {
+	if !filepath.IsAbs(path) {
+		cwd, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+		if err != nil {
+			return 0, unix.EACCES
+		}
+		path = filepath.Join(cwd, path)
+	}
+	path = filepath.Clean(path)
+	for _, root := range r.writable() {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+			continue
+		}
+		fd, err := openBeneath(root, rel)
+		if err != nil {
+			return 0, errnoOf(err)
+		}
+		defer unix.Close(fd)
+		target := "/proc/self/fd/" + strconv.Itoa(fd)
+		if len(target) >= len(unix.RawSockaddrUnix{}.Path) {
+			return 0, unix.ENAMETOOLONG
+		}
+		addr := make([]byte, 2+len(target)+1)
+		binary.LittleEndian.PutUint16(addr, unix.AF_UNIX)
+		copy(addr[2:], target)
+		return rawSockCall(unix.SYS_CONNECT, sock, addr)
+	}
+	return 0, unix.EACCES
+}
+
+// openBeneath opens rel under root without following links or leaving root.
+func openBeneath(root, rel string) (int, error) {
+	rootFD, err := unix.Open(root, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	defer unix.Close(rootFD)
+	return unix.Openat2(rootFD, rel, &unix.OpenHow{
+		Flags:   unix.O_PATH | unix.O_CLOEXEC,
+		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+	})
 }
 
 // bindAllowed allows binding to the loopback address only, so nothing outside this computer can

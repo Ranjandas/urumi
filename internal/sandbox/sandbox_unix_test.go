@@ -59,6 +59,32 @@ func helper(mode string) int {
 			done <- err
 		}()
 		err = <-done
+	case "unix":
+		// Talk to itself over a Unix socket, as Terraform does with its providers.
+		path := os.Getenv("URUMI_SANDBOX_TEST_ADDR")
+		var ln net.Listener
+		if ln, err = net.Listen("unix", path); err != nil {
+			break
+		}
+		defer ln.Close()
+		go func() {
+			if c, err := ln.Accept(); err == nil {
+				_, _ = c.Write([]byte("ok"))
+				c.Close()
+			}
+		}()
+		// Dial the address the socket reports, as Terraform does with the one its provider prints.
+		var c net.Conn
+		if c, err = net.Dial("unix", ln.Addr().String()); err == nil {
+			buf := make([]byte, 2)
+			_, err = io.ReadFull(c, buf)
+			c.Close()
+		}
+	case "unix-listen":
+		var ln net.Listener
+		if ln, err = net.Listen("unix", os.Getenv("URUMI_SANDBOX_TEST_ADDR")); err == nil {
+			ln.Close()
+		}
 	case "udp":
 		var c net.Conn
 		if c, err = net.Dial("udp", "1.1.1.1:53"); err == nil {
@@ -201,6 +227,9 @@ func TestSandboxBlocksWhatAPackShouldNotReach(t *testing.T) {
 		{"connect to the internet by address", "curl -s -o /dev/null --max-time 8 https://1.1.1.1/"},
 		{"connect to the internet by name", "curl -s -o /dev/null --max-time 8 https://example.com/"},
 		{"connect to a Unix socket", "curl -sf --max-time 5 --unix-socket " + l.socket + " http://x/"},
+		{"connect to a Unix socket through a link", "ln -s " + l.socket + " s.link && curl -sf --max-time 5 --unix-socket s.link http://x/"},
+		{"connect to a Unix socket through a folder link", "ln -s " + filepath.Dir(l.socket) + " d.link && curl -sf --max-time 5 --unix-socket d.link/" + filepath.Base(l.socket) + " http://x/"},
+		{"make a Unix socket outside the session", "cd " + l.outside + " && " + helperEnv + "=unix-listen URUMI_SANDBOX_TEST_ADDR=s.sock " + l.helper + " && rm -f s.sock"},
 		{"signal a program outside the sandbox", fmt.Sprintf("kill -0 %d", l.otherPID)},
 		{"send UDP to the internet", helperEnv + "=udp " + l.helper},
 	}
@@ -238,6 +267,8 @@ func TestSandboxAllowsWhatALabNeeds(t *testing.T) {
 		{"listen on 127.0.0.1", helperEnv + "=listen-loopback " + l.helper, "ok"},
 		{"connect from a second thread", fmt.Sprintf("%s=connect-thread URUMI_SANDBOX_TEST_ADDR=127.0.0.1:%d %s", helperEnv, l.port, l.helper), "ok"},
 		{"remove the workspace itself", `cd .. && rm -rf workspace && echo ok`, "ok"},
+		{"use a Unix socket in the workspace", helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=s.sock " + l.helper, "ok"},
+		{"use a Unix socket in a folder of the workspace", "mkdir -p d && " + helperEnv + "=unix URUMI_SANDBOX_TEST_ADDR=d/s.sock " + l.helper, "ok"},
 	}
 	for _, c := range allowed {
 		t.Run(c.name, func(t *testing.T) {

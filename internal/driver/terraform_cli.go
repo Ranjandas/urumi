@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/runcmd"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
@@ -71,6 +72,19 @@ func (c *terraformCLI) run(ctx context.Context, log driver.LogSink, args ...stri
 	cmd := exec.CommandContext(ctx, c.Binary, args...)
 	cmd.Dir = c.workDir
 	cmd.Env = c.env
+	// Terraform runs the pack's configuration, its providers and their local-exec commands, so it runs
+	// in the session's sandbox. Only Terraform may use its work folder, which holds the lab's state.
+	if p, ok := sandbox.FromContext(ctx); ok {
+		p.Work = c.workDir
+		if err := sandbox.CheckProgram(p, c.Binary); err != nil {
+			return "", err
+		}
+		if err := sandbox.WrapWith(cmd, p); err != nil {
+			return "", err
+		}
+	} else if err := sandbox.Wrap(ctx, cmd); err != nil {
+		return "", err
+	}
 	out, err := runcmd.Run(ctx, cmd, runcmd.Options{Grace: terraformGrace, Interrupt: true, OnLine: log})
 	if err != nil {
 		return "", fmt.Errorf("%s %s failed: %w (%s)", filepath.Base(c.Binary), args[0], err, runcmd.Tail(out.Stderr))

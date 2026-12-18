@@ -373,7 +373,7 @@ func request(p outerPolicy, argv, env []string, cwd string) mxcRequest {
 	q.Process.CommandLine = commandLine(argv)
 	q.Process.Cwd = cwd
 	q.Process.Env = env
-	q.Filesystem.ReadWrite = []string{p.Workspace, p.Home, p.Tmp}
+	q.Filesystem.ReadWrite = p.writable()
 	q.Filesystem.ReadOnly = append(append([]string{p.PackDir}, readRoots(p.resolved)...), p.Read...)
 	q.Network.Egress.Default = "deny"
 	if p.Allow.Internet {

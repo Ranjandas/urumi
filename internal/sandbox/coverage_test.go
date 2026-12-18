@@ -33,7 +33,6 @@ var unsandboxed = map[string]string{
 	// containers; the Compose file's access to the computer is shown before the exam starts.
 	"internal/driver/compose_driver.go:*":   "runs docker compose",
 	"internal/driver/container_fs.go:*":     "runs docker exec and docker cp for the editor",
-	"internal/driver/terraform_cli.go:*":    "pending: Terraform and OpenTofu need Unix sockets for their providers; see #16",
 	"cmd/urumi-driver-kind/driver.go:*":     "the kind plugin runs kind, docker and kubectl",
 	"cmd/urumi-driver-minikube/driver.go:*": "the minikube plugin runs minikube",
 

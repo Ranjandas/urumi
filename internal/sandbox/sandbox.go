@@ -110,6 +110,23 @@ func Warning() string {
 	return ""
 }
 
+// CheckProgram returns an error if commands under p can't run prog, because it is in a folder the
+// sandbox hides, such as the person's home folder. It says where to install the program instead.
+func CheckProgram(p Policy, prog string) error {
+	if !Enabled() || p.Allow.Off {
+		return nil
+	}
+	r, err := p.resolve()
+	if err != nil {
+		return err
+	}
+	real := realPath(prog)
+	if within(real, hiddenRoots(r)) && !within(real, r.folders()) && !within(real, r.Read) {
+		return fmt.Errorf("%s is in %s, which Urumi's sandbox hides, so it can't run there. Install it where the system keeps programs, such as with a package manager or Homebrew", filepath.Base(prog), filepath.Dir(prog))
+	}
+	return nil
+}
+
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in
 // Urumi: the command is refused instead of running without limits.
 var ErrNoPolicy = errors.New("the sandbox is on, but this command has no sandbox policy, so it was not run")
@@ -122,6 +139,9 @@ type Policy struct {
 	Tmp       string
 	// PackDir is the pack's folder. Commands may read it.
 	PackDir string
+	// Work is one more folder the command may read and write, or "". Urumi's drivers set it for their own
+	// tools, such as Terraform's work folder, which the lab's other commands and the terminal can't see.
+	Work string
 	// Allow is what the person agreed to let commands reach beyond the defaults.
 	Allow Permissions
 	// err is why the session's permissions couldn't be read. A policy with an error runs nothing.
@@ -321,6 +341,20 @@ type resolved struct {
 	DockerHost   string
 }
 
+// folders are the session's folders, the pack, and the work folder if there is one.
+func (r resolved) folders() []string {
+	return append(r.writable(), r.PackDir)
+}
+
+// writable are the folders commands may write: the session's, and the work folder if there is one.
+func (r resolved) writable() []string {
+	out := []string{r.Workspace, r.Home, r.Tmp}
+	if r.Work != "" {
+		out = append(out, r.Work)
+	}
+	return out
+}
+
 func (p Policy) resolve() (resolved, error) {
 	var r resolved
 	if p.err != nil {
@@ -354,6 +388,11 @@ func (p Policy) resolve() (resolved, error) {
 	if r.PackDir, err = real(p.PackDir, false); err != nil {
 		return r, fmt.Errorf("sandbox: pack folder: %w", err)
 	}
+	if p.Work != "" {
+		if r.Work, err = real(p.Work, true); err != nil {
+			return r, err
+		}
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return r, fmt.Errorf("sandbox: find the home folder: %w", err)
@@ -361,7 +400,7 @@ func (p Policy) resolve() (resolved, error) {
 	if r.RealHome, err = real(home, false); err != nil {
 		return r, err
 	}
-	for _, dir := range []string{r.Workspace, r.Home, r.Tmp, r.PackDir} {
+	for _, dir := range r.folders() {
 		if dir == r.RealHome || filepath.Dir(dir) == dir {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
@@ -443,7 +482,7 @@ func envKey(k string) string {
 // visiblePath returns path without the folders the sandbox hides, except the session's own.
 func visiblePath(r resolved, path string) string {
 	hidden := append(hiddenRoots(r), os.Getenv("HOME"))
-	allowed := []string{r.Workspace, r.Home, r.Tmp, r.PackDir}
+	allowed := r.folders()
 	var keep []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {
