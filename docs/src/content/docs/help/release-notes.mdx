@@ -7,7 +7,17 @@ This page lists what changed in each version. For problems that are not fixed ye
 
 ## 0.1.0
 
-The first preview, coming soon. Formats can still change before 1.0: see [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
+The first preview. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+
+**Rules for previews**
+
+Until 1.0, every release is a preview, published on GitHub as a pre-release. Homebrew gets 1.0.
+
+- A breaking change to the format, the command line or saved data comes only in a new minor version, such as 0.2. A patch, such as 0.1.1, only fixes things.
+- Each breaking change is listed here under **Breaking changes**, with what to change. Where it can, `urumi pack validate` says what to rename.
+- Sessions and reports you saved keep working after an upgrade.
+
+See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 
 **Taking scenarios**
 
@@ -23,8 +33,9 @@ The first preview, coming soon. Formats can still change before 1.0: see [Previe
 **Adding scenarios**
 
 - Two scenarios to start with, for [Linux and Kubernetes](/urumi/take-scenarios/add-packs/#scenarios-that-come-with-urumi).
-- Packs from Git, local folders and catalogs. A repository can hold several scenarios, and you pick the ones you want.
-- Urumi asks once per source before it runs a pack, and lists what the scenario does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
+- Packs from Git, local folders and catalogs. A pack is added whole, with all its scenarios. A repository can hold several packs, and you pick the ones you want.
+- A scenario is known by its pack and its own ID, so two packs can each have a scenario with the same name.
+- Urumi asks once per pack before it runs one of its scenarios, and lists what the scenario does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
 
 **Labs**
 
@@ -38,7 +49,7 @@ The first preview, coming soon. Formats can still change before 1.0: see [Previe
 
 **Writing scenarios**
 
-- The `urumi.dev/v1` pack format, with lab tasks, single and multiple choice, and short answer questions.
+- The `urumi.dev/v1beta1` format: every manifest is an `urumi.yaml`, and `kind: Scenario` or `kind: Pack` says which it is. Scenarios have lab tasks, single and multiple choice, and short answer questions.
 - [Pictures](/urumi/write-packs/questions/#pictures) from the pack in questions, hints and the Lab Brief. Urumi shows only the pictures the text names, never loads pictures from the web, and `urumi pack validate` warns about ones that won't show.
 - Checks for commands, files, web pages, ports, DNS, services, processes, packages, users, groups and environment variables, or your own script, with parsers for JSON, YAML, TOML, HCL, INI and lines.
 - Secrets loaded with `envFrom` and hidden in results. The checks and expected answers are never sent to the browser during an attempt.

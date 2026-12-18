@@ -22,7 +22,7 @@ Hands-on scenarios in real labs, on your own computer.
 Urumi builds a lab, starts the clock and checks what you did. You work in a real terminal, and solve each task your own way. It is one program with a web interface, and you don't need an account.
 
 - **Real labs.** Containers, scripts on your computer, or machines built with OpenTofu and Terraform.
-- **Scenario or practice.** Work against the clock, or check each answer as you go and open hints.
+- **Strict or practice.** Work against the clock, or check each answer as you go and open hints.
 - **Reports that explain.** See what each check ran, what it expected and what it found. Export to PDF, JSON or Markdown.
 - **Yours.** Urumi runs on your computer, and your answers and reports stay there.
 - **Open format.** A scenario is a folder you can read, change and share with Git.
@@ -30,7 +30,11 @@ Urumi builds a lab, starts the clock and checks what you did. You work in a real
 ## Try it
 
 > [!NOTE]
-> 1.0.0 is not released yet, so the two install commands below don't work until then. To try Urumi now, [build it from source](#what-is-in-this-repository).
+> Urumi is in preview: the format may change before 1.0. Until then, Homebrew and the plain install script don't find a release. Install a preview by its version:
+>
+> ```sh
+> curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --version 0.1.0
+> ```
 
 Install it with Homebrew:
 
