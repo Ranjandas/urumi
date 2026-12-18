@@ -137,8 +137,9 @@ questions:
 
 	catPath := filepath.Join(tmp, "catalog.json")
 	_ = os.WriteFile(catPath, []byte(`{
-  "schemaVersion": "catalog.v1",
-  "name": "Local Catalog",
+  "apiVersion": "urumi.dev/v1beta1",
+  "kind": "Catalog",
+  "metadata": { "name": "Local Catalog" },
   "packs": [
     { "id": "my-cli-pack", "title": "My CLI Pack", "version": "0.2.0", "source": "`+packDir+`" }
   ]

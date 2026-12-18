@@ -51,10 +51,21 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 
 | Command | What it does |
 | --- | --- |
+| `urumi catalog build [folder]` | Validate the packs in a Git repository and write `catalog.json`. See [List your packs in a catalog](/urumi/write-packs/share/#list-your-packs-in-a-catalog). |
 | `urumi catalog add <address-or-file>` | Subscribe to a catalog. |
 | `urumi catalog list` | List your catalogs and their packs. Add `--json` for JSON. |
 | `urumi catalog sync` | Fetch the latest list from every catalog. |
 | `urumi catalog remove <address-or-file>` | Unsubscribe. Packs you installed stay. |
+
+Options for `urumi catalog build`:
+
+| Option | What it does |
+| --- | --- |
+| `--out`, `-o` | Where to write the catalog. The default is `catalog.json`; `-` prints it. |
+| `--source` | The Git address people install from. The default is the repository's `origin`. |
+| `--ref` | The tag or branch that updates follow. The default is a tag on the commit, else the current branch. |
+| `--name`, `--description` | Describe the catalog. The name defaults to the pack's title, or the repository's name. |
+| `--allow-local` | Accept a source on this computer, to try a catalog out. |
 
 ## urumi sessions
 

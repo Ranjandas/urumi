@@ -6,7 +6,7 @@
 
 - [ ] Feature / enhancement
 - [ ] Bug fix
-- [ ] Schema / plugin contract change (`urumi.dev/v1`, `driver.v0`, `catalog.v1`, `report.v1`)
+- [ ] Schema / plugin contract change (`urumi.dev/v1`, `driver.v0`, `kind: Catalog`, `report.v1`)
 - [ ] Documentation / User Guide
 - [ ] Reference pack / Agent Skill
 

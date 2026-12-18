@@ -11,7 +11,7 @@ This page is for anyone who needs to know which versions work together.
 | --- | --- | --- |
 | Urumi | `0.1.0` | The program. It follows [semantic versioning](https://semver.org/). Before 1.0, a change to the second number can break things, and its release notes say how to move on. |
 | Scenarios | `urumi.dev/v1beta1` | The format of a scenario's `urumi.yaml`, in `apiVersion`. It becomes `urumi.dev/v1` at 1.0. |
-| Catalogs | `catalog.v1` | The format of a catalog file, in `schemaVersion`. |
+| Catalogs | `urumi.dev/v1beta1` | The format of a catalog file (`kind: Catalog`), in `apiVersion`. Written by `urumi catalog build`. |
 | Score reports | `report.v1` | The format of an exported JSON report. |
 | Driver plugins | `driver.v0` | How Urumi talks to a plugin driver. |
 
@@ -48,7 +48,7 @@ Built:            2026-12-16T04:19:49Z
 Go:               go1.26.0
 Platform:         linux/amd64
 Plugin Protocol:  driver.v0
-Schemas:          scenario=urumi.dev/v1beta1, catalog=catalog.v1, report=report.v1
+Schemas:          scenario=urumi.dev/v1beta1, catalog=urumi.dev/v1beta1, report=report.v1
 Drivers:          docker-compose v0.1.0 (builtin), exec v0.1.0 (builtin), terraform v0.1.0 (builtin)
 ```
 
