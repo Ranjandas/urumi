@@ -9,6 +9,9 @@ overrides:
   # once svgo depends on 8.1.0 or later.
   css-what: "8.1.0"
   rollup: "4.70.2"
+  # monaco-editor 0.58 bundles dompurify 3.4.17, which has two advisories about SAFE_FOR_TEMPLATES. Urumi doesn't
+  # use that option, but the fixed release changes nothing else. Remove this once monaco-editor depends on 3.5.0 or later.
+  dompurify: "3.5.1"
 
 allowBuilds:
   "@tailwindcss/oxide": true
