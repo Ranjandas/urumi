@@ -16,7 +16,7 @@ const HERO_ICON: Record<HostLevel, string> = {
 };
 
 /**
- * Shows, on the start panel, how contained the exam is and which parts of the computer it uses, with a button that
+ * Shows, on the start panel, how contained the scenario is and which parts of the computer it uses, with a button that
  * opens the full list. People see it every time, not only when they first trust a source.
  */
 export function HostAccessPanel({ review }: { review: HostReview }) {
@@ -24,7 +24,7 @@ export function HostAccessPanel({ review }: { review: HostReview }) {
   const groups = groupHostAccess(review);
   return (
     <section
-      aria-label="What this exam does on your computer"
+      aria-label="What this scenario does on your computer"
       className="space-y-2.5 rounded-lg border border-on-hero/15 bg-on-hero/[0.04] px-4 py-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -42,7 +42,7 @@ export function HostAccessPanel({ review }: { review: HostReview }) {
             </p>
           </div>
           {groups.length > 0 && (
-            <ul className="flex flex-wrap gap-2" aria-label="Areas of your computer this exam uses">
+            <ul className="flex flex-wrap gap-2" aria-label="Areas of your computer this scenario uses">
               {groups.map(({ id, title, Icon, level, grant }) => (
                 <li
                   key={id}
@@ -67,8 +67,8 @@ export function HostAccessPanel({ review }: { review: HostReview }) {
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title="What this exam does on your computer"
-        description="Urumi read this from the exam's files. Nothing has run yet."
+        title="What this scenario does on your computer"
+        description="Urumi read this from the scenario's files. Nothing has run yet."
         maxWidthClass="max-w-2xl"
       >
         <div className="max-h-[70vh] space-y-3 overflow-y-auto px-5 py-4 text-sm">

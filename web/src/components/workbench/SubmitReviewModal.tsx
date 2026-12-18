@@ -60,7 +60,7 @@ export function SubmitReviewModal({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={mode === 'strict' ? 'Review & submit exam' : 'Finish practice session'}
+      title={mode === 'strict' ? 'Review & submit' : 'Finish practice session'}
       description={`${touchedCount} of ${questions.length} answered or visited • ${flaggedCount} flagged for review`}
       maxWidthClass="max-w-xl"
     >
@@ -112,7 +112,7 @@ export function SubmitReviewModal({
               <span className="block mt-1 text-[var(--ink2)]">
                 The lab keeps using memory, ports and any paid cloud resources, even after you
                 close Urumi. To remove it, select <strong>Stop lab</strong> on your score report
-                or in the exam library.
+                or in the Library.
               </span>
             </span>
           </label>

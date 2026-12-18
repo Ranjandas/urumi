@@ -162,7 +162,7 @@ describe('ExamLibrary machine checks', () => {
         />
       </ThemeProvider>,
     );
-    const start = () => screen.getByRole('button', { name: /start exam/i });
+    const start = () => screen.getByRole('button', { name: /^start$/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Docker Pack/ }));
     expect(check.mock.calls).toEqual([

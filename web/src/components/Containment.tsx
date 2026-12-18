@@ -49,17 +49,17 @@ function joinAnd(words: string[]): string {
   return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
 }
 
-/** One sentence that says how contained the exam is, and why. */
+/** One sentence that says how contained the scenario is, and why. */
 export function stateSentence(review: HostReview): string {
   switch (review.state) {
     case 'unsandboxed':
       return review.why === 'pack'
-        ? 'This exam turns Urumi’s sandbox off. Its commands can do anything you can.'
-        : 'Urumi’s sandbox is off on this computer, so this exam’s commands can do anything you can.';
+        ? 'This scenario turns Urumi’s sandbox off. Its commands can do anything you can.'
+        : 'Urumi’s sandbox is off on this computer, so this scenario’s commands can do anything you can.';
     case 'more':
       return review.asks && review.asks.length > 0
-        ? `This exam can ${joinAnd(review.asks)}.`
-        : 'Some of what this exam does can expose your computer.';
+        ? `This scenario can ${joinAnd(review.asks)}.`
+        : 'Some of what this scenario does can expose your computer.';
     default:
       return review.why === 'sandbox'
         ? 'Its commands run in Urumi’s sandbox, kept to the lab’s own files and to this computer.'
@@ -159,13 +159,13 @@ export function SandboxStatusBanner({ status }: { status?: SandboxStatus }) {
         </p>
         {off ? (
           <p className="text-[var(--ink2)]">
-            <code className="font-mono-tabular">URUMI_SANDBOX=off</code> is set, so exams’ commands can read and change
+            <code className="font-mono-tabular">URUMI_SANDBOX=off</code> is set, so scenarios’ commands can read and change
             any of your files and use the internet. Start Urumi without it to turn the sandbox back on.
           </p>
         ) : (
           <p className="text-[var(--ink2)]">
-            {status.reason ? `${status.reason.replace(/\.$/, '')}. ` : ''}Exams that run commands on your computer
-            won’t start. Exams that run only in containers or machines still work.
+            {status.reason ? `${status.reason.replace(/\.$/, '')}. ` : ''}Scenarios that run commands on your computer
+            won’t start. Scenarios that run only in containers or machines still work.
           </p>
         )}
         <DocsLink href={SANDBOX_NEEDS_URL} className={off ? 'text-[var(--fail)]' : 'text-[var(--flag)]'}>
@@ -176,7 +176,7 @@ export function SandboxStatusBanner({ status }: { status?: SandboxStatus }) {
   );
 }
 
-/** On the start panel, why an exam whose commands need the sandbox can't start on this computer. */
+/** On the start panel, why a scenario whose commands need the sandbox can't start on this computer. */
 export function SandboxUnavailableNotice({ reason }: { reason?: string }) {
   return (
     <div
@@ -185,7 +185,7 @@ export function SandboxUnavailableNotice({ reason }: { reason?: string }) {
     >
       <ShieldX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <div className="space-y-1">
-        <p className="font-semibold">This exam can’t start on this computer.</p>
+        <p className="font-semibold">This scenario can’t start on this computer.</p>
         <p>
           Its commands run in Urumi’s sandbox, which can’t run here
           {reason ? `: ${reason.replace(/\.$/, '')}` : ''}. To run it without the sandbox, at your own risk, quit Urumi

@@ -54,7 +54,7 @@ export interface InterruptedSessionsNoticeProps {
   onRemoveLab: (sessionId: string) => Promise<void>;
 }
 
-/** Lists exams that were cut short, for example by a crash, and lets people submit or remove them. */
+/** Lists sessions that were cut short, for example by a crash, and lets people submit or remove them. */
 export function InterruptedSessionsNotice({
   sessions,
   packTitle,
@@ -65,11 +65,11 @@ export function InterruptedSessionsNotice({
   if (interrupted.length === 0) return null;
   return (
     <section
-      aria-label="Unfinished exams"
+      aria-label="Unfinished sessions"
       className="rounded-md bg-[var(--heroflagt)] border border-[var(--herowarn)]/60 px-3.5 py-2.5 text-xs text-[var(--heroflag)] space-y-2"
     >
       <p>
-        Urumi stopped before {interrupted.length === 1 ? 'this exam' : 'these exams'} finished.
+        Urumi stopped before {interrupted.length === 1 ? 'this session' : 'these sessions'} finished.
         Labs may still be running. Submit to grade the lab as it is now, or remove the lab without a
         score.
       </p>

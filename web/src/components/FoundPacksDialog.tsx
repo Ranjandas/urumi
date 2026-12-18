@@ -5,7 +5,7 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { Dialog } from './ui/Dialog';
 
-/** The exams in the subfolders of one repository or folder. */
+/** The scenarios in the subfolders of one repository or folder. */
 export interface FoundPacks {
   source: string;
   commit: string;
@@ -15,7 +15,7 @@ export interface FoundPacks {
 
 export interface FoundPacksDialogProps {
   found: FoundPacks;
-  /** Called after exams were added, with the first new exam's ID. */
+  /** Called after scenarios were added, with the first new scenario's ID. */
   onAdded: (firstId: string) => Promise<void>;
   onClose: () => void;
 }
@@ -55,7 +55,7 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
       );
       setPicked(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to add the exams');
+      setError(err instanceof Error ? err.message : 'Unable to add the scenarios');
     } finally {
       setAdding(false);
     }
@@ -65,15 +65,15 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
     <Dialog
       open
       onOpenChange={(open) => !open && !adding && onClose()}
-      title="Choose exams to add"
+      title="Choose scenarios to add"
       maxWidthClass="max-w-xl"
     >
       <div className="flex max-h-[70vh] flex-col text-sm">
         <div className="space-y-1 px-5 pt-4 pb-3">
           <p>
             {packs.length === 1
-              ? 'There is one exam in this source.'
-              : `There are ${packs.length} exams in this source.`}
+              ? 'There is one scenario in this source.'
+              : `There are ${packs.length} scenarios in this source.`}
           </p>
           <p className="break-all font-mono-tabular text-xs text-[var(--ink2)]">{found.source}</p>
           {found.incomplete && (
@@ -148,7 +148,7 @@ export function FoundPacksDialog({ found, onAdded, onClose }: FoundPacksDialogPr
                   ? 'Adding...'
                   : picked.size === 0
                     ? 'Add'
-                    : `Add ${picked.size} ${picked.size === 1 ? 'exam' : 'exams'}`}
+                    : `Add ${picked.size} ${picked.size === 1 ? 'scenario' : 'scenarios'}`}
               </Button>
             )}
           </div>

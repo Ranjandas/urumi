@@ -145,7 +145,7 @@ export function ScoreReport({
           <p className="text-sm text-[var(--ink2)]">{error ?? 'Report not found'}</p>
           <Button variant="primary" onClick={onBackToLibrary}>
             <ArrowLeft className="w-4 h-4" />
-            Back to Exam Library
+            Back to Library
           </Button>
         </div>
       </div>
@@ -174,7 +174,7 @@ export function ScoreReport({
           <UrumiMark size={24} withWordmark className="text-[var(--ink)]" />
           <Button variant="secondary" size="sm" onClick={onBackToLibrary}>
             <ArrowLeft className="w-3.5 h-3.5" />
-            Exam Library
+            Library
           </Button>
         </div>
         <div className="flex items-center gap-2">

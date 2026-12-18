@@ -72,7 +72,7 @@ export interface QuestionStatus {
   tone: 'pass' | 'fail' | 'warn' | 'accent' | 'neutral';
 }
 
-/** The submit dialog's label for a question. In exam mode it never shows a check result. */
+/** The submit dialog's label for a question. In strict mode it never shows a check result. */
 export function questionStatus(
   q: RenderedQuestion,
   mode: SessionMode,

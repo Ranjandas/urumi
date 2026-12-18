@@ -23,7 +23,7 @@ const INITIAL_STEPS: BuildStep[] = [
   { key: 'pre_start', label: 'Run pre-start lifecycle hooks', status: 'pending' },
   { key: 'provision', label: 'Provision infrastructure & endpoints', status: 'pending' },
   { key: 'post_start', label: 'Seed environment & post-start hooks', status: 'pending' },
-  { key: 'render', label: 'Resolve topology & exam questions', status: 'pending' },
+  { key: 'render', label: 'Resolve topology & questions', status: 'pending' },
 ];
 
 export interface BuildingLabProps {
@@ -263,7 +263,7 @@ export function BuildingLab({
             disabled={!isReady}
             onClick={() => onEnterSession(session.id)}
           >
-            Enter {session.mode === 'strict' ? 'exam' : 'practice'}
+            Enter {session.mode === 'strict' ? 'strict mode' : 'practice'}
             <ArrowRight className="w-4 h-4" />
           </Button>
           <Button

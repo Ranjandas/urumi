@@ -3,7 +3,7 @@ kind: Scenario
 
 metadata:
   id: kubernetes-ops-mini
-  title: "Kubernetes Operations Mini-Exam"
+  title: "Kubernetes Operations"
   version: "1.0.0"
   minAppVersion: "0.1.0"
   difficulty: intermediate

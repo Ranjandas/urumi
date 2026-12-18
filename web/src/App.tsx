@@ -223,8 +223,8 @@ function AppShell() {
     await loadCatalog();
   };
 
-  // A start asks first when the person hasn't trusted the source, or the exam asks for more than they agreed to. An
-  // exam that turns the sandbox off is asked about a second time.
+  // A start asks first when the person hasn't trusted the source, or the scenario asks for more than they agreed to. A
+  // scenario that turns the sandbox off is asked about a second time.
   const createSession = useCallback(
     async (payload: Parameters<typeof apiClient.createSession>[0]) => {
       try {
@@ -234,13 +234,13 @@ function AppShell() {
         const { review, source, trusted, unsandboxed } = err.details;
         const state = review?.state ?? 'unsandboxed';
         const agreed = await confirm({
-          title: trusted ? 'This exam now asks for more' : 'Do you trust this exam?',
+          title: trusted ? 'This scenario now asks for more' : 'Do you trust this scenario?',
           body: (
             <>
               <p className="text-[var(--ink2)]">
                 {trusted
-                  ? 'You trust where this exam comes from, but it now asks for more than you agreed to. Read what it does, and start it only if that is what you expect.'
-                  : 'Exams can run commands on your computer. Read what this one does, and start it only if you trust where it came from.'}
+                  ? 'You trust where this scenario comes from, but it now asks for more than you agreed to. Read what it does, and start it only if that is what you expect.'
+                  : 'Scenarios can run commands on your computer. Read what this one does, and start it only if you trust where it came from.'}
               </p>
               {review && <ContainmentBanner review={review} />}
               <div className="rounded-md border border-[var(--line)] bg-[var(--well)] px-3 py-2">
@@ -256,19 +256,19 @@ function AppShell() {
         if (!agreed) return null;
         if (unsandboxed) {
           const sure = await confirm({
-            title: 'Run this exam without the sandbox?',
+            title: 'Run this scenario without the sandbox?',
             body: (
               <>
                 <div className="flex items-start gap-3 rounded-lg border border-[var(--fail)]/35 bg-[var(--failt)] px-3.5 py-3 text-[var(--fail)]">
                   <ShieldOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
                   <p className="font-medium">
-                    This exam turns Urumi’s sandbox off. Its commands will run as you, with nothing to stop them reading
+                    This scenario turns Urumi’s sandbox off. Its commands will run as you, with nothing to stop them reading
                     or changing your files, using your keys and tokens, or sending them over the internet.
                   </p>
                 </div>
                 <p className="text-[var(--ink2)]">
-                  Only continue if you wrote this exam, or you know its author and why it needs this. Urumi won’t ask again
-                  for this exam unless it changes what it asks for.
+                  Only continue if you wrote this scenario, or you know its author and why it needs this. Urumi won’t ask again
+                  for this scenario unless it changes what it asks for.
                 </p>
               </>
             ),
