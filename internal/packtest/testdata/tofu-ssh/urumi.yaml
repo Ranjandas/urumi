@@ -12,7 +12,7 @@ settings:
   duration: "10m"
   passingScore: 100
   modes:
-    exam: { enabled: true }
+    strict: { enabled: true }
     practice: { enabled: true }
 infrastructure:
   defaultProfile: tofu
