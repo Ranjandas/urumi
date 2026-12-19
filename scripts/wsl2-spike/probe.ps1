@@ -21,9 +21,20 @@ wsl.exe --status 2>&1 | ForEach-Object { Write-Host "  $_" }
 Section 'Install WSL if missing'
 $v = wsl.exe --version 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) {
-  $t = Measure-Command { wsl.exe --install --no-distribution 2>&1 | ForEach-Object { Write-Host "  $_" } }
+  # The inbox wsl.exe is only a stub. Try the WSL package from GitHub, and turn on the
+  # Virtual Machine Platform without restarting, to see whether a hosted runner can use it.
+  $t = Measure-Command {
+    dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart 2>&1 | Select-Object -Last 3 | ForEach-Object { Write-Host "  $_" }
+    Result 'vmpExit' $LASTEXITCODE
+    $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+    $rel = Invoke-RestMethod 'https://api.github.com/repos/microsoft/WSL/releases/latest'
+    $msi = $rel.assets | Where-Object { $_.name -like "*.$arch.msi" } | Select-Object -First 1
+    Result 'wslMsi' $msi.name
+    Invoke-WebRequest $msi.browser_download_url -OutFile "$env:RUNNER_TEMP\wsl.msi" -UseBasicParsing
+    $p = Start-Process msiexec.exe -ArgumentList '/i', "$env:RUNNER_TEMP\wsl.msi", '/qn', '/norestart' -Wait -PassThru
+    Result 'msiExit' $p.ExitCode
+  }
   Result 'installSeconds' ([int]$t.TotalSeconds)
-  Result 'installExit' $LASTEXITCODE
   wsl.exe --version 2>&1 | ForEach-Object { Write-Host "  $_" }
 }
 wsl.exe --update 2>&1 | ForEach-Object { Write-Host "  $_" }
@@ -32,12 +43,13 @@ wsl.exe --set-default-version 2 2>&1 | ForEach-Object { Write-Host "  $_" }
 Section 'Import an Alpine root file system'
 $a = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'aarch64' } else { 'x86_64' }
 $base = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$a"
-$yaml = (Invoke-WebRequest "$base/latest-releases.yaml" -UseBasicParsing).Content
+function Get-Text($u) { $c = (Invoke-WebRequest $u -UseBasicParsing).Content; if ($c -is [byte[]]) { [Text.Encoding]::UTF8.GetString($c) } else { $c } }
+$yaml = Get-Text "$base/latest-releases.yaml"
 $file = ([regex]::Matches($yaml, 'alpine-minirootfs-[0-9.]+-' + $a + '\.tar\.gz') | Select-Object -First 1).Value
 Result 'rootfs' $file
 New-Item -ItemType Directory -Force $Root | Out-Null
 Invoke-WebRequest "$base/$file" -OutFile "$Root\rootfs.tar.gz" -UseBasicParsing
-$want = ((Invoke-WebRequest "$base/$file.sha256" -UseBasicParsing).Content -split '\s+')[0]
+$want = ((Get-Text "$base/$file.sha256") -split '\s+')[0]
 $got = (Get-FileHash "$Root\rootfs.tar.gz" -Algorithm SHA256).Hash.ToLower()
 Result 'rootfsSha256Ok' ($want -eq $got)
 $t = Measure-Command { wsl.exe --import $Distro "$Root\disk" "$Root\rootfs.tar.gz" --version 2 2>&1 | ForEach-Object { Write-Host "  $_" } }
