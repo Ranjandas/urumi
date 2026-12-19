@@ -614,3 +614,65 @@ func TestValidateRejectsAnswersInNestedConfig(t *testing.T) {
 		t.Fatalf("got %+v", issues)
 	}
 }
+
+func TestValidateProfilePreflight(t *testing.T) {
+	files := map[string]string{
+		"INFRA.md":        "ok",
+		"hooks/post.sh":   "ok",
+		"questions/q1.md": "Use ${{ .outputs.bucket_name }}",
+		"questions/q2.md": "ok",
+	}
+	withPreflight := func(minApp, preflight string) string {
+		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.0.9", "minAppVersion: "+minApp)
+		return strings.ReplaceAll(m, "      driver: exec", "      driver: exec\n"+preflight)
+	}
+	binaries := "      preflight:\n        binaries:\n          - name: tofu\n            minVersion: \"1.6\"\n          - name: gopherstack\n"
+
+	t.Run("a profile can list the programs it needs", func(t *testing.T) {
+		rep, err := Validate(writePackFixture(t, withPreflight("0.3.0", binaries), files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !rep.Valid || len(rep.Warnings) != 0 {
+			t.Fatalf("want a valid pack without warnings, got issues %+v, warnings %+v", rep.Issues, rep.Warnings)
+		}
+	})
+
+	t.Run("it needs Urumi 0.3.0", func(t *testing.T) {
+		rep, err := Validate(writePackFixture(t, withPreflight("0.2.1", binaries), files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !rep.Valid {
+			t.Fatalf("a low minAppVersion is a warning, not an error: %+v", rep.Issues)
+		}
+		found := false
+		for _, w := range rep.Warnings {
+			if w.Path == "metadata.minAppVersion" && strings.Contains(w.Message, "profile preflight (>= 0.3.0)") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("want a minAppVersion warning for profile preflight, got %+v", rep.Warnings)
+		}
+	})
+
+	t.Run("only programs, and only safe version arguments", func(t *testing.T) {
+		for name, preflight := range map[string]string{
+			"envVars":        "      preflight:\n        envVars: [\"AWS_PROFILE\"]\n",
+			"a versionArg":   "      preflight:\n        binaries:\n          - name: tofu\n            versionArgs: [\"-c\", \"rm -rf ~\"]\n",
+			"a missing name": "      preflight:\n        binaries:\n          - minVersion: \"1.0\"\n",
+			"an unknown key": "      preflight:\n        binaries:\n          - name: tofu\n            path: /tmp\n",
+		} {
+			t.Run(name, func(t *testing.T) {
+				rep, err := Validate(writePackFixture(t, withPreflight("0.3.0", preflight), files))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if rep.Valid {
+					t.Errorf("want a schema error for %s", name)
+				}
+			})
+		}
+	})
+}

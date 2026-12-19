@@ -401,3 +401,27 @@ settings:
 - A missing program, a program older than `minVersion`, or a missing variable blocks the scenario. Set `required: false` on a program to show a warning instead. If Urumi can't read a program's version, it shows a warning.
 - `versionArgs` only accepts words that ask for a version, because Urumi runs these checks before the person decides to start.
 - `resources` only show warnings. Memory is the computer's total memory, or Docker's limit for `docker-compose` profiles. Disk space is what is free where Urumi keeps its sessions.
+
+### Programs for one profile
+
+A program that only one profile needs, such as `tofu` for a profile that runs on the person's computer next to a `docker` profile, goes under that profile's `preflight`. People who choose the other profile aren't asked for it:
+
+```yaml
+infrastructure:
+  profiles:
+    docker:
+      driver: docker-compose
+      # ...
+    local:
+      driver: exec
+      preflight:
+        binaries:
+          - name: tofu
+            minVersion: "1.6"
+          - name: gopherstack
+      # ...
+```
+
+It takes the same fields as `settings.preflight.binaries`. An entry with the same `name` replaces the scenario-wide one for this profile. It needs `metadata.minAppVersion` 0.3.0.
+
+For a profile whose commands run in [the sandbox](#the-sandbox) (`exec` or `terraform`), and for every supervised process, the check looks for programs the way the sandbox will. A program found only in a folder the sandbox hides, such as `~/.local/bin` or `~/go/bin`, fails the check with where it was found and where to install it instead, rather than passing and failing at **Start**.

@@ -205,6 +205,14 @@
             }
           }
         },
+        "preflight": {
+          "description": "What this profile needs on the computer, on top of settings.preflight. A program listed here replaces one with the same name in settings.preflight, for this profile.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "binaries": { "$ref": "#/properties/settings/properties/preflight/properties/binaries" }
+          }
+        },
         "sandbox": {
           "description": "What the profile's commands on the computer may reach beyond the sandbox's defaults, or off to run them without the sandbox.",
           "oneOf": [

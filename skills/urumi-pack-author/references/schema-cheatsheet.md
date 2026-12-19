@@ -81,6 +81,10 @@ infrastructure:
         network: internet    # local (default) | internet
         read: ["~/.kube/config"] # read-only paths outside the lab: ~/... or /...
         docker: true         # Docker's socket; shown as high risk. `sandbox: off` disables the sandbox (asks twice)
+      preflight:             # Optional (minAppVersion 0.3.0): programs only this profile needs, on top of settings.preflight
+        binaries:            # Same fields as settings.preflight.binaries; same name replaces the scenario-wide entry
+          - name: tofu       # In the sandbox, a program found only in ~ (e.g. ~/.local/bin) fails the check before Start
+            minVersion: "1.6"
       processes:             # Optional foreground local binaries supervised by Urumi (macOS/Linux)
         - name: api
           command: ["my-api", "--port", "${{ .ports.http }}"]

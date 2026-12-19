@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -54,6 +55,9 @@ func TestPreflightProcessesRespectsEnvPATH(t *testing.T) {
 	_ = os.WriteFile(localScript, []byte("#!/bin/sh\nexit 0\n"), 0o755)
 
 	t.Setenv("PATH", toolDir)
+	// The tool is in a temporary folder, which the sandbox hides. This test is about PATH and env;
+	// TestPreflightCatchesProgramsTheSandboxHides covers the sandbox.
+	t.Setenv(sandbox.EnvVar, "off")
 
 	// Allowlist without PATH fails command lookup for bare binary.
 	profMissingPath := schema.ProfileSpec{
