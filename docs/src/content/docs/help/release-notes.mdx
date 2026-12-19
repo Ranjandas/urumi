@@ -5,6 +5,22 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.4.0
+
+A preview in which a lab can download the programs it needs, so people who can't install them can still take it. One thing breaks: Urumi 0.3.0 can't read a catalog that lists such programs, and the official catalog will soon list them. Upgrade to 0.4.0 to keep using the **Catalog** tab. Packs, sessions and reports from 0.3 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Taking scenarios**
+
+- A scenario can ask Urumi to download a program, such as `tofu`, when your computer doesn't have a good enough copy, or has it where the sandbox can't run it. The scenario page says which programs download at **Start**, why, and their size. If an installed copy is new enough, Urumi uses that instead.
+- The trust question lists each download with its version, where it comes from and its size, and asks again when an update changes one.
+- Urumi checks each file's size and SHA-256, and keeps it read-only in `~/.urumi/tools`, so starting again works offline. `urumi cleanup --tools` removes the ones nothing uses any more.
+- The **Catalog** tab shows what a pack may download before you install it.
+
+**Writing scenarios**
+
+- A profile that runs on the person's computer can list [`tools`](/write-packs/lab/#tools-urumi-downloads): a version, the oldest installed version that will do, and a file for each computer, with its address, SHA-256 and size. `urumi pack test` downloads them too, so CI needs no install steps. It needs `metadata.minAppVersion` 0.4.0.
+- `urumi catalog build` copies each scenario's tools into the catalog. Such a catalog records `metadata.minAppVersion` 0.4.0, and Urumi refuses a catalog that needs a newer version, with a note to upgrade.
+
 ## 0.3.0
 
 A preview that catches programs the sandbox can't run before you start, and lets a profile list the programs it needs. Nothing breaks: packs, sessions and reports from 0.2 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
