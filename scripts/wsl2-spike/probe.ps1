@@ -5,7 +5,8 @@ $env:WSL_UTF8 = '1'
 $Distro = 'urumi-spike'
 $Root = 'C:\urumi-spike'
 function Result($k, $v) { Write-Host "RESULT ${k}: $v" }
-function In([string]$cmd, [string]$user = 'root') { wsl.exe -d $Distro -u $user -- sh -c $cmd 2>&1 }
+function In([string]$cmd, [string]$user = 'root') { wsl.exe -d $Distro -u $user --exec sh -c $cmd 2>&1 }
+function Put([string]$path, [string]$text) { [IO.File]::WriteAllText("\\wsl.localhost\$Distro$path", ($text -replace "`r`n", "`n")) }
 function Section($t) { Write-Host "`n===== $t =====" }
 
 Section 'Host'
@@ -68,12 +69,13 @@ Result 'default.mntC' (In 'ls /mnt/c 2>&1 | head -3 | tr "\n" " "')
 Result 'default.mounts' (In 'mount | grep -E "9p|drvfs|virtiofs" | cut -d" " -f1-5 | tr "\n" ";"')
 Result 'default.binfmt' (In 'ls /proc/sys/fs/binfmt_misc/ 2>&1 | tr "\n" " "')
 Result 'default.runCmd' (In '/mnt/c/Windows/System32/cmd.exe /c echo reached-windows 2>&1 | tr -d "\r"')
+In 'adduser -D -u 1000 lab; apk add --no-cache busybox-extras bash coreutils git curl util-linux iproute2 >/dev/null 2>&1; echo apk=$?'
+Copy-Item C:\Windows\System32\whoami.exe "\\wsl.localhost\$Distro\home\lab\whoami.exe"
+Result 'default.lab.runsPlantedExe' (In 'chmod +x /home/lab/whoami.exe; /home/lab/whoami.exe 2>&1 | tr -d "\r"; echo exit=$?' 'lab')
 
 Section 'Locked-down distro'
-In 'adduser -D -u 1000 lab' | Out-Null
-In 'apk add --no-cache busybox-extras util-linux >/dev/null 2>&1; echo apk=$?'
-In @'
-cat > /etc/wsl.conf <<'EOF'
+In 'true' | Out-Null
+Put '/etc/wsl.conf' @'
 [automount]
 enabled = false
 mountFsTab = false
@@ -82,8 +84,8 @@ enabled = false
 appendWindowsPath = false
 [user]
 default = lab
-EOF
-'@ | Out-Null
+'@
+Result 'locked.wslconf' (In 'cat /etc/wsl.conf | tr "\n" "|"')
 wsl.exe --terminate $Distro | Out-Null
 Start-Sleep 2
 Result 'locked.mntC' (In 'ls /mnt/c 2>&1 | head -3 | tr "\n" " "')
@@ -92,13 +94,15 @@ Result 'locked.mntWsl' (In 'ls -la /mnt/wsl 2>&1 | tr "\n" ";"')
 Result 'locked.binfmt' (In 'ls /proc/sys/fs/binfmt_misc/ 2>&1 | tr "\n" " "')
 Result 'locked.interopSockets' (In 'ls /run/WSL 2>&1 | tr "\n" " "; echo WSL_INTEROP=$WSL_INTEROP')
 Result 'locked.path' (In 'echo $PATH')
+Result 'locked.lab.runsPlantedExe' (In '/home/lab/whoami.exe 2>&1 | tr -d "\r"; echo exit=$?' 'lab')
+Result 'locked.root.runsPlantedExe' (In '/home/lab/whoami.exe 2>&1 | tr -d "\r"; echo exit=$?')
 foreach ($u in 'root', 'lab') {
   Result "locked.$u.mountDrvfs" (In 'mkdir -p /tmp/x && mount -t drvfs C: /tmp/x 2>&1 && ls /tmp/x | head -3 | tr "\n" " "; echo exit=$?' $u)
   Result "locked.$u.mount9p" (In 'mkdir -p /tmp/y && mount -t 9p -o trans=virtio drvfs /tmp/y 2>&1; echo exit=$?' $u)
   Result "locked.$u.reRegisterInterop" (In 'echo ":WSLInterop:M::MZ::/init:PF" > /proc/sys/fs/binfmt_misc/register 2>&1; echo exit=$?' $u)
   Result "locked.$u.wslinfoOrInit" (In 'ls -la /init /usr/bin/wslinfo 2>&1 | tr "\n" ";"' $u)
 }
-$gw = (In "ip route | awk '/default/ {print \$3}'").Trim()
+$gw = (In 'ip route | awk "/default/ {print \$3}"' | Out-String).Trim()
 Result 'locked.hostGateway' $gw
 foreach ($p in 445, 135, 3389, 5985) {
   Result "locked.lab.reachHost$p" (In "nc -z -w 2 $gw $p && echo open || echo closed" 'lab')
@@ -108,11 +112,10 @@ Result 'windows.seesDistro' (Test-Path "\\wsl$\$Distro\etc\wsl.conf")
 
 Section 'Networking (NAT)'
 function Test-Net($mode) {
-  $keep = Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '--', 'sleep', '300' -PassThru -WindowStyle Hidden
+  $keep = Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '--exec', 'sleep', '300' -PassThru -WindowStyle Hidden
   Start-Sleep 3
   In 'mkdir -p /srv && echo hello-from-wsl > /srv/index.html' | Out-Null
-  wsl.exe -d $Distro -u lab -- sh -c 'nohup busybox httpd -f -p 127.0.0.1:18080 -h /srv >/dev/null 2>&1 &' | Out-Null
-  wsl.exe -d $Distro -u lab -- sh -c 'nohup busybox httpd -f -p 0.0.0.0:18081 -h /srv >/dev/null 2>&1 &' | Out-Null
+  In 'setsid -f busybox-extras httpd -f -p 127.0.0.1:18080 -h /srv; setsid -f busybox-extras httpd -f -p 0.0.0.0:18081 -h /srv; sleep 1; netstat -ltn 2>/dev/null | grep 1808' 'lab' | ForEach-Object { Write-Host "  $_" }
   Start-Sleep 3
   Result "$mode.insideLoopback" (In 'wget -qO- http://127.0.0.1:18080/ 2>&1')
   foreach ($port in 18080, 18081) {
@@ -133,27 +136,39 @@ Section 'Networking (mirrored)'
 "[wsl2]`nnetworkingMode=mirrored`n" | Set-Content "$env:USERPROFILE\.wslconfig" -Encoding ascii
 wsl.exe --shutdown | Out-Null
 Start-Sleep 3
-Result 'mirrored.mode' (wsl.exe -d $Distro -u root -- sh -c 'ip -o addr | grep -v " lo " | head -2' 2>&1 | Out-String).Trim()
+Result 'mirrored.mode' (wsl.exe -d $Distro -u root --exec sh -c 'ip -o addr | grep -v " lo " | head -2' 2>&1 | Out-String).Trim()
 Test-Net 'mirrored'
 Remove-Item "$env:USERPROFILE\.wslconfig"
 wsl.exe --shutdown | Out-Null
 
 Section 'Start times'
-$t = Measure-Command { wsl.exe -d $Distro -u lab -- true }
+$t = Measure-Command { wsl.exe -d $Distro -u lab --exec true }
 Result 'coldVmStartMs' ([int]$t.TotalMilliseconds)
 wsl.exe --terminate $Distro | Out-Null
-$t = Measure-Command { wsl.exe -d $Distro -u lab -- true }
+$t = Measure-Command { wsl.exe -d $Distro -u lab --exec true }
 Result 'coldDistroStartMs' ([int]$t.TotalMilliseconds)
-$t = Measure-Command { wsl.exe -d $Distro -u lab -- true }
+$t = Measure-Command { wsl.exe -d $Distro -u lab --exec true }
 Result 'warmStartMs' ([int]$t.TotalMilliseconds)
 
 Section 'Reliability: sh starts'
-$keep = Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '--', 'sleep', '900' -PassThru -WindowStyle Hidden
+$keep = Start-Process wsl.exe -ArgumentList '-d', $Distro, '-u', 'root', '--exec', 'sleep', '3000' -PassThru -WindowStyle Hidden
 Start-Sleep 2
 Result 'inside.sh5000' (In 'start=$(date +%s); f=0; i=0; while [ $i -lt 5000 ]; do sh -c true || f=$((f+1)); i=$((i+1)); done; echo "failures=$f seconds=$(( $(date +%s) - start ))"' 'lab')
 $fail = 0
-$t = Measure-Command { for ($i = 0; $i -lt 300; $i++) { wsl.exe -d $Distro -u lab -- true; if ($LASTEXITCODE -ne 0) { $fail++ } } }
+$t = Measure-Command { for ($i = 0; $i -lt 300; $i++) { wsl.exe -d $Distro -u lab --exec true; if ($LASTEXITCODE -ne 0) { $fail++ } } }
 Result 'fromWindows.wsl300' "failures=$fail avgMs=$([int]($t.TotalMilliseconds / 300))"
+
+Section 'Urumi Linux sandbox inside the distro'
+$bin = "\\wsl.localhost\$Distro\home\lab\bin"
+New-Item -ItemType Directory -Force $bin | Out-Null
+Copy-Item "$env:SPIKE_BIN\*" $bin -Recurse
+Copy-Item "$env:GITHUB_WORKSPACE\packs\smoke-local" "\\wsl.localhost\$Distro\home\lab\smoke-local" -Recurse
+In 'chown -R lab:lab /home/lab; chmod +x /home/lab/bin/*' | Out-Null
+$t = Measure-Command { In 'cd /home/lab/bin && URUMI_SANDBOX_REQUIRED=1 ./sandbox.test -test.v 2>&1 | tail -40' 'lab' | ForEach-Object { Write-Host "  $_" } }
+Result 'sandboxTests.seconds' ([int]$t.TotalSeconds)
+Result 'sandboxTests.count20' (In 'cd /home/lab/bin && f=0; for i in $(seq 20); do URUMI_SANDBOX_REQUIRED=1 ./sandbox.test >/tmp/st.$i.log 2>&1 || f=$((f+1)); done; echo failures=$f; for i in $(seq 20); do grep -h -- "--- FAIL" /tmp/st.$i.log; done | sort | uniq -c' 'lab')
+In 'cd /home/lab && HOME=/home/lab ./bin/urumi pack test ./smoke-local --trust --profile exec 2>&1 | tail -25' 'lab' | ForEach-Object { Write-Host "  $_" }
+Result 'packTest.exit' $LASTEXITCODE
 Stop-Process $keep -ErrorAction SilentlyContinue
 
 Section 'Clean up'

@@ -7,15 +7,26 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: Probe WSL2 (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # windows-11-arm can't start WSL2: it needs a restart after turning on the Virtual Machine Platform.
+    name: Probe WSL2 (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build the Linux sandbox tests and urumi
+        shell: pwsh
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: |
+          go test -c -o build/spike/sandbox.test ./internal/sandbox
+          go build -o build/spike/urumi ./cmd/urumi
+          "SPIKE_BIN=$env:GITHUB_WORKSPACE\build\spike" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Probe
         shell: pwsh
         run: ./scripts/wsl2-spike/probe.ps1
