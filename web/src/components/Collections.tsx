@@ -8,21 +8,30 @@ export interface CollectionsProps {
   /** The key of the scenario open in the Library. */
   selectedKey: string;
   onOpenStep: (key: string) => void;
+  /**
+   * The keys of the scenarios that match the Library's search and tag filter, or null when nothing
+   * is filtered. While filtering, only collections with a match show, open, with only the matching steps.
+   */
+  matchKeys?: Set<string> | null;
 }
 
 /** Lists collections, each a path through the scenarios of one pack, with the person's progress and the locks. */
-export function Collections({ collections, selectedKey, onOpenStep }: CollectionsProps) {
-  if (collections.length === 0) return null;
+export function Collections({ collections, selectedKey, onOpenStep, matchKeys = null }: CollectionsProps) {
+  const shown = matchKeys
+    ? collections.filter((c) => c.steps.some((s) => matchKeys.has(scenarioKey(c.packId, s.scenarioId))))
+    : collections;
+  if (shown.length === 0) return null;
   return (
     <section aria-label="Collections" className="px-4 py-3 space-y-2 bg-[var(--ground)]">
       <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink3)]">Collections</h3>
       <ul className="space-y-2">
-        {collections.map((c) => (
+        {shown.map((c) => (
           <CollectionCard
             key={`${c.packId}/${c.id}`}
             collection={c}
             selectedKey={selectedKey}
             onOpenStep={onOpenStep}
+            matchKeys={matchKeys}
           />
         ))}
       </ul>
@@ -38,13 +47,18 @@ function CollectionCard({
   collection: c,
   selectedKey,
   onOpenStep,
+  matchKeys,
 }: {
   collection: CollectionSummary;
   selectedKey: string;
   onOpenStep: (key: string) => void;
+  matchKeys: Set<string> | null;
 }) {
   const holdsSelected = c.steps.some((s) => scenarioKey(c.packId, s.scenarioId) === selectedKey);
-  const [open, setOpen] = useState(holdsSelected);
+  const [userOpen, setOpen] = useState(holdsSelected);
+  // A filter opens every collection it matches, so the matching steps are in view.
+  const filtering = matchKeys !== null;
+  const open = filtering || userOpen;
   const listId = `collection-${c.packId}-${c.id}`;
   const pct = c.total > 0 ? Math.round((c.passed / c.total) * 100) : 0;
   return (
@@ -52,9 +66,10 @@ function CollectionCard({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        disabled={filtering}
         aria-expanded={open}
         aria-controls={listId}
-        className="w-full text-left px-3.5 py-3 cursor-pointer hover:bg-[var(--well)] transition-colors"
+        className="w-full text-left px-3.5 py-3 cursor-pointer enabled:hover:bg-[var(--well)] disabled:cursor-default transition-colors"
       >
         <div className="flex items-start gap-2.5">
           <Layers className="w-4 h-4 mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden />
@@ -94,6 +109,7 @@ function CollectionCard({
           <ol aria-label={`Steps of ${c.title}`} className="divide-y divide-[var(--line)]">
           {c.steps.map((step, i) => {
             const key = scenarioKey(c.packId, step.scenarioId);
+            if (matchKeys && !matchKeys.has(key)) return null;
             return (
               <StepRow
                 key={step.scenarioId}

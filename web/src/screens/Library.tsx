@@ -15,7 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient, APIError } from '../api/client';
-import { keyOfScenario, keyOfSession } from '../api/scenarioKey';
+import { keyOfScenario, keyOfSession, scenarioKey } from '../api/scenarioKey';
 import { isSafeHttpHref } from '../components/workbench/MarkdownView';
 import type {
   CatalogPackEntry,
@@ -66,6 +66,21 @@ export interface LibraryProps {
   onOpenStory?: () => void;
 }
 
+/**
+ * The key of the scenario at the top of the list: the first step of the first collection, as
+ * collections come first, or else the first scenario.
+ */
+export function firstListedKey(packs: PackSummary[], collections: CollectionSummary[]): string {
+  const installed = new Set(packs.map(keyOfScenario));
+  for (const c of collections) {
+    for (const step of c.steps) {
+      const key = scenarioKey(c.packId, step.scenarioId);
+      if (!step.missing && installed.has(key)) return key;
+    }
+  }
+  return packs[0] ? keyOfScenario(packs[0]) : '';
+}
+
 export function Library({
   packs,
   packProblems = [],
@@ -83,7 +98,7 @@ export function Library({
 }: LibraryProps) {
   const [search, setSearch] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string>('All');
-  const [selectedId, setSelectedId] = useState<string>(() => (packs[0] ? keyOfScenario(packs[0]) : ''));
+  const [selectedId, setSelectedId] = useState<string>(() => firstListedKey(packs, collections));
   // The selection is a scenario's key, or a pack's ID and a slash, for the first scenario in that pack.
   const isSelection = (p: PackSummary) => {
     const key = keyOfScenario(p);
@@ -132,9 +147,9 @@ export function Library({
 
   useEffect(() => {
     if (packs.length > 0 && !packs.some(isSelection)) {
-      setSelectedId(keyOfScenario(packs[0]));
+      setSelectedId(firstListedKey(packs, collections));
     }
-  }, [packs, selectedId]);
+  }, [packs, collections, selectedId]);
 
   // The filter shows the most used tags, so a library with many scenarios still has a short row of choices.
   const tracks = useMemo(() => topTags(packs), [packs]);
@@ -159,6 +174,21 @@ export function Library({
       return haystack.includes(q);
     });
   }, [packs, search, selectedTrack]);
+
+  // A scenario in a collection is listed in its collection only, so the list does not show it twice.
+  const collectedKeys = useMemo(
+    () => new Set(collections.flatMap((c) => c.steps.map((s) => scenarioKey(c.packId, s.scenarioId)))),
+    [collections],
+  );
+  const looseScenarios = useMemo(
+    () => filteredPacks.filter((p) => !collectedKeys.has(keyOfScenario(p))),
+    [filteredPacks, collectedKeys],
+  );
+  const filtering = search.trim() !== '' || selectedTrack !== 'All';
+  const matchKeys = useMemo(
+    () => (filtering ? new Set(filteredPacks.map(keyOfScenario)) : null),
+    [filtering, filteredPacks],
+  );
 
   const selectedPack = useMemo(
     () => packs.find(isSelection) ?? filteredPacks[0] ?? null,
@@ -649,7 +679,12 @@ export function Library({
 
         <div className="flex-1 overflow-y-auto divide-y divide-[var(--line)] max-lg:max-h-[60vh]">
           {!loading && (
-            <Collections collections={collections} selectedKey={selectedKey} onOpenStep={setSelectedId} />
+            <Collections
+              collections={collections}
+              selectedKey={selectedKey}
+              onOpenStep={setSelectedId}
+              matchKeys={matchKeys}
+            />
           )}
           {loading ? (
             <div className="p-6 text-sm text-[var(--ink2)]">Finding scenarios...</div>
@@ -659,7 +694,7 @@ export function Library({
               <code className="font-mono-tabular text-xs">packs/</code>.
             </div>
           ) : (
-            filteredPacks.map((pack) => {
+            looseScenarios.map((pack) => {
               const isSelected = selectedKey === keyOfScenario(pack);
               const defaultReview = pack.profiles[pack.defaultProfile]?.review;
               const drvName =

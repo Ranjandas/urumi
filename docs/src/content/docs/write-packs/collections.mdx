@@ -5,7 +5,7 @@ description: Put the scenarios of a pack in an order, and open each one only whe
 
 import { Aside } from '@astrojs/starlight/components';
 
-A collection is a path through the scenarios of one pack, such as a bootcamp that starts with the shell and ends with an outage. The Library shows it with the person's progress, such as **2 of 4 passed**, and each step's best result.
+A collection is a path through the scenarios of one pack, such as a bootcamp that starts with the shell and ends with an outage. The Library shows it with the person's progress, such as **2 of 4 passed**, and each step's best result. Its scenarios are listed inside it, not a second time in the list of scenarios, and the Library opens on the first step of the first collection.
 
 A collection can also lock steps. A locked step can still be opened to read what it covers, but it can't be started until the steps it waits for are done. Locks are optional: without them, a collection is just an order.
 
