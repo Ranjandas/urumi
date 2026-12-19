@@ -3,14 +3,14 @@ title: Troubleshooting
 description: Fix the common problems with starting scenarios, building labs, labs left running, packs and plugins.
 ---
 
-This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/urumi/help/known-issues/), then [open an issue](https://github.com/Ranjandas/urumi/issues).
+This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/help/known-issues/), then [open an issue](https://github.com/Ranjandas/urumi/issues).
 
 ## Start is greyed out
 
 The scenario page checks your computer first. Look under **Your machine**: every row must say **Ready**.
 
 - Read the message and the hint under each **Blocked** row. They say what is missing and how to fix it, such as starting Docker. Then select **Re-check**.
-- Check the profile. Each profile needs different tools, and you may have the tools for another one. See [Profiles and machine checks](/urumi/take-scenarios/profiles-and-checks/).
+- Check the profile. Each profile needs different tools, and you may have the tools for another one. See [Profiles and machine checks](/take-scenarios/profiles-and-checks/).
 - If the pack needs a newer Urumi, update it with `brew upgrade urumi`, and check with `urumi version`.
 - If one side of the **Practice / Strict** switch is greyed out, the scenario's author has turned that mode off.
 
@@ -64,7 +64,7 @@ Urumi opens your browser with a one-time link when it starts. If you closed the 
 
 - **`git` not found.** Install Git. Urumi uses it to download packs.
 - **The pack needs a newer Urumi.** Update Urumi.
-- **The pack fails validation.** The error lists the field that is wrong. Tell the pack's author, or fix it if it is yours: see [Test your pack](/urumi/write-packs/test/).
+- **The pack fails validation.** The error lists the field that is wrong. Tell the pack's author, or fix it if it is yours: see [Test your pack](/write-packs/test/).
 
 ## pack test fails
 

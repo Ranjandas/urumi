@@ -27,11 +27,11 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 
 | Command | What it does |
 | --- | --- |
-| `urumi pack add <source>` | Add a pack from a Git address, a folder or a catalog pack ID. See [Find and add scenarios](/urumi/take-scenarios/add-packs/). |
+| `urumi pack add <source>` | Add a pack from a Git address, a folder or a catalog pack ID. See [Find and add scenarios](/take-scenarios/add-packs/). |
 | `urumi pack list` | List your packs. |
 | `urumi pack update [pack-id]` | Fetch the latest version of a pack from Git, or of every pack if you give no ID. |
 | `urumi pack remove <pack-id>` | Remove a pack from your library. A local folder is left where it is. |
-| `urumi pack validate <folder>` | Check a scenario's format, or a pack's and every scenario in it. See [Test your pack](/urumi/write-packs/test/). |
+| `urumi pack validate <folder>` | Check a scenario's format, or a pack's and every scenario in it. See [Test your pack](/write-packs/test/). |
 | `urumi pack test <folder>` | Build a scenario's lab, check it fails untouched and passes when solved, then remove it. |
 
 | Option | For | What it does |
@@ -51,7 +51,7 @@ Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time 
 
 | Command | What it does |
 | --- | --- |
-| `urumi catalog build [folder]` | Validate the packs in a Git repository and write `catalog.json`. See [List your packs in a catalog](/urumi/write-packs/share/#list-your-packs-in-a-catalog). |
+| `urumi catalog build [folder]` | Validate the packs in a Git repository and write `catalog.json`. See [List your packs in a catalog](/write-packs/share/#list-your-packs-in-a-catalog). |
 | `urumi catalog add <address-or-file>` | Subscribe to a catalog. |
 | `urumi catalog list` | List your catalogs and their packs. Add `--json` for JSON. |
 | `urumi catalog sync` | Fetch the latest list from every catalog. |
@@ -104,7 +104,7 @@ urumi cleanup --dry-run
 | `--force` | Also destroy scenarios that a running Urumi process is using. |
 | `--json` | Print the result as JSON. |
 
-It finds attempts that are still unfinished or `orphaned`, as well as Docker Compose and Terraform labs from what they left behind, and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for recorded `exec` sessions). Scenarios currently running in another Urumi window are left alone unless you pass `--force`. It can't find programs that a lab's scripts started in the background: remove those yourself. See [A lab is still running](/urumi/help/troubleshooting/#a-lab-is-still-running).
+It finds attempts that are still unfinished or `orphaned`, as well as Docker Compose and Terraform labs from what they left behind, and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for recorded `exec` sessions). Scenarios currently running in another Urumi window are left alone unless you pass `--force`. It can't find programs that a lab's scripts started in the background: remove those yourself. See [A lab is still running](/help/troubleshooting/#a-lab-is-still-running).
 
 ## urumi version
 

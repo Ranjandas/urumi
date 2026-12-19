@@ -9,10 +9,10 @@ This page is for anyone setting up Urumi for the first time. Urumi is one progra
 
 ## Install a preview
 
-Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/urumi/help/release-notes/) say what changed and what to do. To install the latest preview with the script:
+Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/help/release-notes/) say what changed and what to do. To install the latest preview with the script:
 
 ```sh
-curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --version 0.2.1
+curl -fsSL https://urumi.dev/install.sh | sh -s -- --version 0.2.1
 ```
 
 Or download it, as in the **Download** tab below, with `VERSION=0.2.1`. To upgrade, run the script again with the newer version.
@@ -40,7 +40,7 @@ To upgrade later, run `brew upgrade urumi`.
 On Linux or macOS:
 
 ```sh
-curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
+curl -fsSL https://urumi.dev/install.sh | sh
 ```
 
 The script downloads the latest release, checks it against the release's checksums and puts `urumi` in `~/.local/bin`. It doesn't need `sudo`. If that folder isn't on your `PATH`, it tells you what to add.
@@ -59,10 +59,10 @@ Put options after `sh -s --`:
 For example:
 
 ```sh
-curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --version 1.0.0 --with-kind
+curl -fsSL https://urumi.dev/install.sh | sh -s -- --version 1.0.0 --with-kind
 ```
 
-To read the script first, open [install.sh](https://ranjandas.github.io/urumi/install.sh).
+To read the script first, open [install.sh](https://urumi.dev/install.sh).
 
 </TabItem>
 <TabItem label="Download">
@@ -189,4 +189,4 @@ To remove Urumi completely, uninstall the program, then delete `~/.urumi`. Delet
 
 ## Next
 
-[Take your first scenario](/urumi/get-started/first-scenario/).
+[Take your first scenario](/get-started/first-scenario/).

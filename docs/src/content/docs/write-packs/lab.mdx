@@ -11,7 +11,7 @@ import webSolve from '../../../../examples/web-warmup/solutions/solve-all.sh?raw
 
 export const webProfile = webYaml.slice(webYaml.indexOf('infrastructure:'), webYaml.indexOf('\ndomains:'));
 
-This page is for scenario authors. It explains how to describe the lab in `urumi.yaml`: the driver that builds it, the machines in it, and anything that must happen before the clock starts. Read [How packs work](/urumi/write-packs/how-packs-work/#where-the-lab-runs) first to choose a driver.
+This page is for scenario authors. It explains how to describe the lab in `urumi.yaml`: the driver that builds it, the machines in it, and anything that must happen before the clock starts. Read [How packs work](/write-packs/how-packs-work/#where-the-lab-runs) first to choose a driver.
 
 ## Profiles and targets
 
@@ -67,7 +67,7 @@ List every output you use in the profile's `outputs`. `pack validate` checks tem
 
 ## Shell scripts: exec
 
-The `exec` driver runs your scripts on the person's computer. It is the quickest way to build a lab, and it needs nothing installed. [Write your first pack](/urumi/write-packs/first-pack/) uses it.
+The `exec` driver runs your scripts on the person's computer. It is the quickest way to build a lab, and it needs nothing installed. [Write your first pack](/write-packs/first-pack/) uses it.
 
 ```yaml
 driver: exec
@@ -377,7 +377,7 @@ A target hook's `run` runs in the target, so a script must be there too: mount t
 
 ## The Lab Brief
 
-`topologyFile` names a Markdown file that appears in the **Lab Brief** tab and the Environment panel. Describe the machines, where to work and anything people need to know. It can use template values. Keep the Markdown simple, as for [questions](/urumi/write-packs/questions/#the-question-text).
+`topologyFile` names a Markdown file that appears in the **Lab Brief** tab and the Environment panel. Describe the machines, where to work and anything people need to know. It can use template values. Keep the Markdown simple, as for [questions](/write-packs/questions/#the-question-text).
 
 ## Machine checks
 

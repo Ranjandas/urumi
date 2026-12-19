@@ -45,7 +45,7 @@ The common checks are:
 
 | Check | What it means | What to do |
 | --- | --- | --- |
-| `urumi.minAppVersion` | The scenario needs a newer Urumi | Upgrade Urumi. See [Install Urumi](/urumi/get-started/install/). |
+| `urumi.minAppVersion` | The scenario needs a newer Urumi | Upgrade Urumi. See [Install Urumi](/get-started/install/). |
 | `driver.<name>` | The driver for this profile is not installed | Install the plugin, such as `urumi-driver-kind`. |
 | `docker`, `docker.daemon`, `docker.compose` | Docker is missing, not running, or has no Compose v2 | Install or start Docker. Check with `docker compose version`. |
 | `terraform.binary` | Neither `tofu` nor `terraform` is installed | Install OpenTofu or Terraform. |
@@ -62,6 +62,6 @@ When no row is blocked, choose a mode with the switch, then select **Start**:
 - **Practice** to check your work as you go and see hints.
 - **Strict** for the real thing: the clock runs, with no checks and no hints.
 
-[Strict mode and practice mode](/urumi/take-scenarios/modes/) compares them. Then Urumi builds the lab and shows each step with a build log. When it says **Your lab is ready**, select **Enter strict mode** or **Enter practice**. **Cancel and clean up** removes the lab instead.
+[Strict mode and practice mode](/take-scenarios/modes/) compares them. Then Urumi builds the lab and shows each step with a build log. When it says **Your lab is ready**, select **Enter strict mode** or **Enter practice**. **Cancel and clean up** removes the lab instead.
 
-If the build fails, the log shows the step that failed. Check [Troubleshooting](/urumi/help/troubleshooting/#the-lab-fails-to-build).
+If the build fails, the log shows the step that failed. Check [Troubleshooting](/help/troubleshooting/#the-lab-fails-to-build).

@@ -19,7 +19,7 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
     <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
     {tagline && <p set:html={tagline} />}
     <Code code="brew install Ranjandas/tap/urumi" lang="sh" title="Install with Homebrew" />
-    <Code code="curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh" lang="sh" title="Or with the install script, on Linux or macOS" />
+    <Code code="curl -fsSL https://urumi.dev/install.sh | sh" lang="sh" title="Or with the install script, on Linux or macOS" />
     {
       actions.length > 0 && (
         <div class="urumi-home-actions">

@@ -147,7 +147,7 @@ brews:
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
-    homepage: "https://ranjandas.github.io/urumi/"
+    homepage: "https://urumi.dev/"
     description: "Real labs and real problems on your own computer, checked automatically"
     license: "Apache-2.0"
     # Releases before 1.0 are quiet previews, so they never reach the Homebrew tap.
