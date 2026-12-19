@@ -487,7 +487,8 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 		{"tools", Permissions{Tools: []string{toolDir}}, []step{
 			{"run a downloaded tool", filepath.Join(toolDir, "mytool") + " | grep -q tool-ran", true},
 			{"change a downloaded tool", "echo x >> " + filepath.Join(toolDir, "mytool"), false},
-			{"add a file to a tool's folder", "touch " + filepath.Join(toolDir, "other"), false},
+			// A new name each time: Landlock lets touch change an existing file's times.
+			{"add a file to a tool's folder", "mktemp " + filepath.Join(toolDir, "new.XXXXXX"), false},
 			{"read a file in the home folder", "cat " + l.secret, false},
 		}},
 		{"off", Permissions{Off: true}, []step{
