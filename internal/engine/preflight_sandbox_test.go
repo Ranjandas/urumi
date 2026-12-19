@@ -55,7 +55,7 @@ func TestPreflightCatchesProgramsTheSandboxHides(t *testing.T) {
 	}
 	run := func(prof schema.ProfileSpec, pf *schema.Preflight) []driver.PreflightResult {
 		t.Helper()
-		results, err := RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{Driver: prof.Driver, Preflight: pf}, t.TempDir(), t.TempDir(), prof)
+		results, err := RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{Driver: prof.Driver, Preflight: pf}, t.TempDir(), t.TempDir(), prof, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,7 +8,7 @@ import { BladeGauge } from '../components/brand/BladeGauge';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 
-type StepKey = 'preflight' | 'pre_start' | 'provision' | 'post_start' | 'render';
+type StepKey = 'preflight' | 'tools' | 'pre_start' | 'provision' | 'post_start' | 'render';
 type StepStatus = 'pending' | 'active' | 'done' | 'failed';
 
 interface BuildStep {
@@ -16,10 +16,13 @@ interface BuildStep {
   label: string;
   status: StepStatus;
   message?: string;
+  // Shown only once the server reports it, because only some labs have it.
+  optional?: boolean;
 }
 
 const INITIAL_STEPS: BuildStep[] = [
   { key: 'preflight', label: 'Verify machine pre-flight requirements', status: 'pending' },
+  { key: 'tools', label: "Get the lab's tools", status: 'pending', optional: true },
   { key: 'pre_start', label: 'Run pre-start lifecycle hooks', status: 'pending' },
   { key: 'provision', label: 'Provision infrastructure & endpoints', status: 'pending' },
   { key: 'post_start', label: 'Seed environment & post-start hooks', status: 'pending' },
@@ -120,7 +123,9 @@ export function BuildingLab({
               setErrorMessage(data.errorMessage);
             }
             if (data.state === 'active') {
-              setSteps((prev) => prev.map((s) => ({ ...s, status: 'done' })));
+              setSteps((prev) =>
+                prev.map((s) => (s.optional && s.status === 'pending' ? s : { ...s, status: 'done' })),
+              );
             }
             if (
               data.state === 'active' ||
@@ -220,7 +225,7 @@ export function BuildingLab({
 
           {/* 5-Step Progress Checklist */}
           <ol className="space-y-2.5">
-            {steps.map((step) => (
+            {steps.filter((step) => !(step.optional && step.status === 'pending')).map((step) => (
               <li
                 key={step.key}
                 className="flex items-start gap-3 rounded-md border border-on-hero/15 bg-on-hero/5 px-3.5 py-2.5"

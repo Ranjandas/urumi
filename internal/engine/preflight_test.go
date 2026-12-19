@@ -51,7 +51,7 @@ func TestRunPreflightChecksSettings(t *testing.T) {
 	)
 	run := func(t *testing.T, pf schema.Preflight, name string) (int, driver.PreflightResult) {
 		t.Helper()
-		results, err := RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{Driver: "exec", Preflight: &pf}, t.TempDir(), t.TempDir(), schema.ProfileSpec{})
+		results, err := RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{Driver: "exec", Preflight: &pf}, t.TempDir(), t.TempDir(), schema.ProfileSpec{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestBinaryVersionLimitsOutput(t *testing.T) {
 
 func TestRunPreflightKeepsResultsWhenDriverFails(t *testing.T) {
 	cfg := driver.DriverConfig{Preflight: &schema.Preflight{EnvVars: []string{"URUMI_TEST_UNSET"}}}
-	results, err := RunPreflight(context.Background(), preflightDriver{err: errors.New("boom")}, cfg, "", "", schema.ProfileSpec{})
+	results, err := RunPreflight(context.Background(), preflightDriver{err: errors.New("boom")}, cfg, "", "", schema.ProfileSpec{}, nil)
 	if err == nil || len(results) != 1 || !strings.HasPrefix(results[0].Name, "env.") {
 		t.Fatalf("results = %+v, err = %v", results, err)
 	}

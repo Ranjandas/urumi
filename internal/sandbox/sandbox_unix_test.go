@@ -451,6 +451,11 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 	resetDocker()
 	t.Cleanup(resetDocker)
 
+	// A tool Urumi downloaded, in its cache in the home folder.
+	toolDir := filepath.Join(l.home, ".urumi", "tools", "abc", "files")
+	must(t, os.MkdirAll(toolDir, 0o755))
+	must(t, os.WriteFile(filepath.Join(toolDir, "mytool"), []byte("#!/bin/sh\necho tool-ran\n"), 0o755))
+
 	type step struct {
 		name, script string
 		ok           bool
@@ -478,6 +483,12 @@ func TestPermissionsWidenOnlyWhatWasAgreed(t *testing.T) {
 			// The server hangs up at once; curl exits 7 only when it can't connect at all.
 			{"connect to another Unix socket", "curl -s --max-time 5 --unix-socket " + otherSock + " http://x/; [ $? -ne 7 ]", false},
 			{"connect to the internet", "curl -s -o /dev/null --max-time 8 http://1.1.1.1/", false},
+		}},
+		{"tools", Permissions{Tools: []string{toolDir}}, []step{
+			{"run a downloaded tool", filepath.Join(toolDir, "mytool") + " | grep -q tool-ran", true},
+			{"change a downloaded tool", "echo x >> " + filepath.Join(toolDir, "mytool"), false},
+			{"add a file to a tool's folder", "touch " + filepath.Join(toolDir, "other"), false},
+			{"read a file in the home folder", "cat " + l.secret, false},
 		}},
 		{"off", Permissions{Off: true}, []step{
 			{"read a file in the home folder", "cat " + l.secret, true},

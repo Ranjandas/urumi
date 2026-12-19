@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   ExternalLink,
   GitBranch,
   History,
@@ -1011,7 +1012,9 @@ export function Library({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5">
-                          {chk.ok && chk.warning ? (
+                          {chk.ok && chk.download ? (
+                            <Download className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                          ) : chk.ok && chk.warning ? (
                             <AlertTriangle className="w-4 h-4 text-[var(--flag)] shrink-0 mt-0.5" />
                           ) : chk.ok ? (
                             <CheckCircle2 className="w-4 h-4 text-[var(--pass)] shrink-0 mt-0.5" />
@@ -1031,12 +1034,20 @@ export function Library({
                           className={`text-[11px] font-medium px-2 py-0.5 rounded ${
                             !chk.ok
                               ? 'bg-[var(--failt)] text-[var(--fail)]'
-                              : chk.warning
+                              : chk.download
+                                ? 'bg-[var(--tint)] text-[var(--accent)]'
+                                : chk.warning
                                 ? 'bg-[var(--flagt)] text-[var(--flag)]'
                                 : 'bg-[var(--passt)] text-[var(--pass)]'
                           }`}
                         >
-                          {!chk.ok ? 'Blocked' : chk.warning ? 'Warning' : 'Ready'}
+                          {!chk.ok
+                            ? 'Blocked'
+                            : chk.download
+                              ? 'Downloads at Start'
+                              : chk.warning
+                                ? 'Warning'
+                                : 'Ready'}
                         </span>
                       </div>
 

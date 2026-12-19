@@ -115,6 +115,42 @@ func (b BinaryReq) IsRequired() bool {
 	return b.Required == nil || *b.Required
 }
 
+// ToolSpec is a program the lab needs, which Urumi downloads and checks when the computer doesn't
+// already have a good enough copy that the sandbox can run.
+type ToolSpec struct {
+	// Name is the program's name, as the lab's commands run it, such as tofu.
+	Name string `yaml:"name" json:"name"`
+	// Version is the version Urumi downloads, which the pack was tested with.
+	Version string `yaml:"version" json:"version"`
+	// MinVersion is the oldest installed copy Urumi uses instead of downloading. It defaults to Version.
+	MinVersion string `yaml:"minVersion,omitempty" json:"minVersion,omitempty"`
+	// VersionArgs ask an installed copy for its version. The default is --version.
+	VersionArgs []string `yaml:"versionArgs,omitempty" json:"versionArgs,omitempty"`
+	// Files are the downloads, one per platform, keyed as os/arch, such as darwin/arm64.
+	Files map[string]ToolFile `yaml:"files" json:"files"`
+}
+
+// ToolFile is one platform's download of a tool.
+type ToolFile struct {
+	// URL is where the file is, over HTTPS. A .tar.gz, .tgz or .zip file is unpacked; any other file is
+	// the program itself.
+	URL string `yaml:"url" json:"url"`
+	// SHA256 is the file's SHA-256, in hex. Urumi refuses a file that doesn't match.
+	SHA256 string `yaml:"sha256" json:"sha256"`
+	// Size is the file's size in bytes, shown before Start.
+	Size int64 `yaml:"size" json:"size"`
+	// Path is the program inside an archive, with / between folders. It defaults to the tool's name.
+	Path string `yaml:"path,omitempty" json:"path,omitempty"`
+}
+
+// MinVersionOrPinned is the oldest installed version Urumi uses instead of downloading.
+func (t ToolSpec) MinVersionOrPinned() string {
+	if t.MinVersion != "" {
+		return t.MinVersion
+	}
+	return t.Version
+}
+
 // ResourceReq checks host memory and disk thresholds.
 type ResourceReq struct {
 	MinMemoryMB int `yaml:"minMemoryMB,omitempty" json:"minMemoryMB,omitempty"`
@@ -142,6 +178,7 @@ type ProfileSpec struct {
 	Env           *EnvPolicy        `yaml:"env,omitempty" json:"env,omitempty"`
 	Sandbox       *SandboxSpec      `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
 	Preflight     *ProfilePreflight `yaml:"preflight,omitempty" json:"preflight,omitempty"`
+	Tools         []ToolSpec        `yaml:"tools,omitempty" json:"tools,omitempty"`
 	Processes     []ProcessSpec     `yaml:"processes,omitempty" json:"processes,omitempty"`
 	Outputs       []string          `yaml:"outputs,omitempty" json:"outputs,omitempty"`
 	OutputMapping map[string]string `yaml:"outputMapping,omitempty" json:"outputMapping,omitempty"`

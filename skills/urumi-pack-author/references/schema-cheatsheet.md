@@ -85,6 +85,17 @@ infrastructure:
         binaries:            # Same fields as settings.preflight.binaries; same name replaces the scenario-wide entry
           - name: tofu       # In the sandbox, a program found only in ~ (e.g. ~/.local/bin) fails the check before Start
             minVersion: "1.6"
+      tools:                 # Optional (minAppVersion 0.4.0, exec/terraform only): Urumi downloads these when no good enough copy is installed
+        - name: tofu         # Program name on PATH; replaces a preflight.binaries entry with the same name
+          version: "1.11.2"  # What Urumi downloads (and what you tested with)
+          minVersion: "1.6"  # Installed copy at least this new, that the sandbox can run, wins (default: version)
+          versionArgs: ["version"]
+          files:             # One per platform: darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64
+            darwin/arm64:
+              url: https://github.com/opentofu/opentofu/releases/download/v1.11.2/tofu_1.11.2_darwin_arm64.tar.gz  # https only
+              sha256: 861ba99c07e754a4c266253b7348e994f9ff73d10e17d3634f190c68d9184a80  # required
+              size: 31892527 # bytes, required; shown before Start
+              path: tofu     # program inside .tar.gz/.tgz/.zip (default: the name); other files are the program itself
       processes:             # Optional foreground local binaries supervised by Urumi (macOS/Linux)
         - name: api
           command: ["my-api", "--port", "${{ .ports.http }}"]

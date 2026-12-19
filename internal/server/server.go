@@ -31,6 +31,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
+	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/Ranjandas/urumi/internal/webui"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -311,6 +312,7 @@ type Server struct {
 	packMgr          *packmgr.Manager
 	packDirs         []string
 	stateDir         string
+	tools            *toolcache.Cache
 	supervisorBinary string
 	uiFS             fs.FS
 	mux              *http.ServeMux
@@ -400,6 +402,7 @@ func New(cfg Config) (*Server, error) {
 		packMgr:           mgr,
 		packDirs:          append([]string(nil), cfg.PackDirs...),
 		stateDir:          stateDir,
+		tools:             engine.ToolCache(stateDir),
 		supervisorBinary:  cfg.SupervisorBinary,
 		uiFS:              uiFS,
 		mux:               http.NewServeMux(),
@@ -947,7 +950,7 @@ func (s *Server) handlePackPreflight(w http.ResponseWriter, r *http.Request) {
 			Targets:       profSpec.Targets,
 			OutputMapping: profSpec.OutputMapping,
 			Preflight:     p.Settings.Preflight,
-		}, packDir, s.stateDir, profSpec)
+		}, packDir, s.stateDir, profSpec, s.tools)
 		if err != nil {
 			checks = append(checks, driver.PreflightResult{
 				Name:    "driver." + profSpec.Driver,
@@ -1612,6 +1615,39 @@ func (s *Server) teardownFailedLab(ctx context.Context, rec *store.SessionRecord
 	return nil
 }
 
+// getTools downloads the tools the lab uses that the computer has no good enough copy of, lets the
+// session's commands run them, and puts them first on PATH.
+func (s *Server) getTools(ctx context.Context, sessionID string, ls *liveSession, logSink func(string)) error {
+	s.emitBuildStep(sessionID, ls, "tools", "active", "Checking the lab's tools")
+	plans := engine.PlanTools(ctx, ls.profileSpec, s.tools)
+	var lastMsg string
+	var lastAt time.Time
+	progress := func(name string, done, total int64) {
+		msg := fmt.Sprintf("Downloading %s: %s of %s", name, engine.FormatSize(done), engine.FormatSize(total))
+		if msg == lastMsg || (done < total && time.Since(lastAt) < 250*time.Millisecond) {
+			return
+		}
+		lastMsg, lastAt = msg, time.Now()
+		s.emitBuildStep(sessionID, ls, "tools", "active", msg)
+	}
+	for _, line := range engine.DescribeToolPlans(plans) {
+		logSink("[tools] " + line)
+	}
+	dirs, err := engine.FetchTools(ctx, plans, s.tools, progress)
+	if err != nil {
+		return err
+	}
+	if err := sandbox.RecordTools(ls.sessionCtx.StateDir, dirs); err != nil {
+		return fmt.Errorf("let the lab run its tools: %w", err)
+	}
+	engine.ApplyToolDirs(ls.envState, dirs)
+	if ls.envState != nil {
+		ls.sessionCtx.Env = ls.envState.HostEnv
+	}
+	s.emitBuildStep(sessionID, ls, "tools", "done", engine.SummarizeToolPlans(plans))
+	return nil
+}
+
 // withSandbox returns ctx with the sandbox policy of the session, so that its commands on this
 // computer run in the sandbox when it is on. Without the session's record, ctx has no policy, and
 // sandboxed commands are refused rather than run without limits.
@@ -1675,7 +1711,7 @@ func (s *Server) provisionSession(
 	}
 
 	s.emitBuildStep(sessionID, ls, "preflight", "active", "Running pre-flight checks")
-	preflightResults, err := engine.RunPreflight(ctx, ls.driver, drvCfg, ls.sessionCtx.PackDir, s.stateDir, ls.profileSpec)
+	preflightResults, err := engine.RunPreflight(ctx, ls.driver, drvCfg, ls.sessionCtx.PackDir, s.stateDir, ls.profileSpec, s.tools)
 	if err != nil {
 		return failSession("preflight", fmt.Errorf("preflight: %w", err))
 	}
@@ -1697,6 +1733,14 @@ func (s *Server) provisionSession(
 		"sessionId": sessionID,
 		"state":     string(engine.StateProvisioning),
 	})
+
+	if len(ls.profileSpec.Tools) > 0 {
+		if err := s.getTools(ctx, sessionID, ls, logSink); err != nil {
+			return failSession("tools", err)
+		}
+		// The session's commands may now read and run the tools' folders.
+		ctx = s.withSandbox(ctx, sessionID)
+	}
 
 	s.emitBuildStep(sessionID, ls, "pre_start", "active", "Running pre-start hooks")
 	var hookEnv map[string]string

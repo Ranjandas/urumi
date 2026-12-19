@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template/parse"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -207,7 +208,9 @@ type SessionEnvState struct {
 	Vars      map[string]string
 	HostEnv   map[string]string
 	HookEnv   map[string]string
-	Outputs   map[string]any
+	// ToolDirs are the folders of the tools Urumi downloaded for the session, first on PATH.
+	ToolDirs []string
+	Outputs  map[string]any
 }
 
 func sessionMap(id, profile, duration, workspace, home string) map[string]any {
@@ -302,7 +305,7 @@ func PrepareSessionEnvPass1(
 		hostEnv = driver.BuildEnvMap(nil, nil, pass1Set, sessVars)
 	}
 
-	return &SessionEnvState{
+	st := &SessionEnvState{
 		SessionID: sessionID,
 		PackID:    packID,
 		PackDir:   packDir,
@@ -315,7 +318,10 @@ func PrepareSessionEnvPass1(
 		CleanEnv:  cleanEnv,
 		Vars:      vars,
 		HostEnv:   hostEnv,
-	}, nil
+	}
+	// A session Urumi picks up again keeps the tools it downloaded first on PATH.
+	ApplyToolDirs(st, sandbox.RecordedTools(stateDir))
+	return st, nil
 }
 
 // UpdateAfterPreStartHooks merges pre_start hook outputs into SessionEnvState before Provision runs.
@@ -334,6 +340,7 @@ func UpdateAfterPreStartHooks(st *SessionEnvState, prof schema.ProfileSpec, preS
 		st.Vars[k] = v
 	}
 	st.HostEnv = driver.BuildEnvMap(nil, nil, st.HostEnv, preStartHookEnv, urumiSessionEnvVars(st.Workspace, st.Home))
+	applyToolPath(st)
 }
 
 // PrepareSessionEnvPass2 runs Pass 2 rendering across all profile vars, env.set entries,
@@ -435,6 +442,7 @@ func PrepareSessionEnvPass2(
 	} else {
 		st.HostEnv = driver.BuildEnvMap(nil, nil, renderedSet, hookEnv, sessVars)
 	}
+	applyToolPath(st)
 
 	return ordered, targetsMap, rc, nil
 }
@@ -491,6 +499,7 @@ func ApplyPostStartHooks(
 	} else {
 		st.HostEnv = driver.BuildEnvMap(nil, nil, renderedSet, st.HookEnv, sessVars)
 	}
+	applyToolPath(st)
 	return nil
 }
 

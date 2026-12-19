@@ -155,12 +155,21 @@ export interface CollectionSummary {
   path: string;
 }
 
+export interface ToolDownload {
+  name: string;
+  version: string;
+  host: string;
+  size: number;
+}
+
 export interface PreflightCheck {
   name: string;
   ok: boolean;
   warning?: boolean;
   message?: string;
   fixHint?: string;
+  // Set when Urumi downloads this tool at Start instead of using an installed copy.
+  download?: ToolDownload;
 }
 
 export interface PreflightReport {
