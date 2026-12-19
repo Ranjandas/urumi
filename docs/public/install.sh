@@ -1,8 +1,8 @@
 #!/bin/sh
 # Install or upgrade Urumi on Linux or macOS.
 #
-#   curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
-#   curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --with-kind
+#   curl -fsSL https://urumi.dev/install.sh | sh
+#   curl -fsSL https://urumi.dev/install.sh | sh -s -- --with-kind
 #
 # Everything is in functions, and main runs on the last line, so a download that is cut off
 # does nothing.

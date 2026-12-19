@@ -3,7 +3,7 @@ title: urumi.yaml reference
 description: Every field in a scenario or pack urumi.yaml, what it does and whether it is required.
 ---
 
-This page is for scenario authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How packs work](/urumi/write-packs/how-packs-work/).
+This page is for scenario authors who need the details of a field. It lists every field of a scenario in the `urumi.dev/v1beta1` format. To learn how the parts fit together, start with [How packs work](/write-packs/how-packs-work/).
 
 Fields marked **Required** must be set. A duration is written like `90m`, `1h30m` or `45s`. A path is relative to the pack folder and starts with `./`. The format is also published as a JSON schema in the repository at [`pkg/schema/scenario.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/scenario.v1beta1.schema.json).
 
@@ -72,19 +72,19 @@ An ID uses lower case letters, numbers and dashes, and starts with a letter or n
 
 ## Profiles
 
-Each entry under `infrastructure.profiles`. See [Build the lab](/urumi/write-packs/lab/).
+Each entry under `infrastructure.profiles`. See [Build the lab](/write-packs/lab/).
 
 {/* schema: profile */}
 
 | Field | Type | What it does |
 | --- | --- | --- |
 | `driver` | text | **Required.** `exec`, `docker-compose`, `terraform` or the name of a plugin driver. |
-| `config` | map | Settings for the driver. See [Drivers](/urumi/extend/drivers/). |
+| `config` | map | Settings for the driver. See [Drivers](/extend/drivers/). |
 | `vars` | map | Static profile variables available as `${{ .vars.NAME }}` and exported to hooks and `solve-all.sh`. Hook `$URUMI_ENV_FILE` overrides win. |
 | `env.inherit` | text | Environment inheritance for local processes: `all` (default) or `allowlist`. `allowlist` starts empty and copies only `env.allow`. |
 | `env.allow` | list of text | Host variable names copied when `env.inherit` is `allowlist` (commonly includes `PATH`, `LANG`, `TERM`, `TMPDIR`). |
 | `env.set` | map | Variables added to local processes, terminals, hooks, checks, and `solve-all.sh`. Values may be templates (`${{ .session.home }}`, `${{ .outputs.NAME }}`). |
-| `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/urumi/write-packs/lab/#ask-for-more). |
+| `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/write-packs/lab/#ask-for-more). |
 | `processes` | list of [processes](#processes) | Foreground local lab processes started and supervised by Urumi. |
 | `outputs` | list of text | The outputs that templates may use. |
 | `outputMapping` | map | For `terraform`: set target fields from outputs, such as `targets.server.host: server_ip`. |
@@ -156,7 +156,7 @@ Supervised local lab processes under `infrastructure.profiles.<name>.processes`.
 
 ## Questions
 
-See [Write questions](/urumi/write-packs/questions/).
+See [Write questions](/write-packs/questions/).
 
 {/* schema: question */}
 
@@ -185,7 +185,7 @@ See [Write questions](/urumi/write-packs/questions/).
 
 ## Checks
 
-Which fields a check uses depends on its probe. See the [Checks reference](/urumi/reference/checks/).
+Which fields a check uses depends on its probe. See the [Checks reference](/reference/checks/).
 
 {/* schema: check */}
 
@@ -218,7 +218,7 @@ Which fields a check uses depends on its probe. See the [Checks reference](/urum
 
 ## envFrom sources
 
-See [Passwords and other secrets](/urumi/write-packs/checks/#passwords-and-other-secrets).
+See [Passwords and other secrets](/write-packs/checks/#passwords-and-other-secrets).
 
 {/* schema: envSource */}
 
@@ -268,7 +268,7 @@ metadata:
 
 ## Collection
 
-A collection lists scenarios of its own pack in an order, and can open each one only when the person has passed or finished the ones before it. It sits in its own folder inside the pack, with `kind: Collection`, and is validated with the pack. A pack can hold several collections, and a scenario can be in more than one. See [Build a collection](/urumi/write-packs/collections/). The JSON schema is [`pkg/schema/collection.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/collection.v1beta1.schema.json).
+A collection lists scenarios of its own pack in an order, and can open each one only when the person has passed or finished the ones before it. It sits in its own folder inside the pack, with `kind: Collection`, and is validated with the pack. A pack can hold several collections, and a scenario can be in more than one. See [Build a collection](/write-packs/collections/). The JSON schema is [`pkg/schema/collection.v1beta1.schema.json`](https://github.com/Ranjandas/urumi/blob/main/pkg/schema/collection.v1beta1.schema.json).
 
 ```yaml
 apiVersion: urumi.dev/v1beta1

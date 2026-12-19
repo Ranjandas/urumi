@@ -3,27 +3,27 @@ title: Release notes
 description: What is in each version of Urumi.
 ---
 
-This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/urumi/help/known-issues/).
+This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
 ## 0.2.1
 
-A fix for the sandbox on macOS. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+A fix for the sandbox on macOS. To install it, see [Install a preview](/get-started/install/#install-a-preview).
 
 - OpenTofu and Terraform work in labs that run on your computer, and in their terminals. On macOS the sandbox let programs make Unix sockets only in the lab's workspace, so providers, which make theirs in the lab's temporary folder, couldn't start.
 
 ## 0.2.0
 
-A preview that adds the official catalog. Nothing breaks: packs, sessions and reports from 0.1.0 work as before. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+A preview that adds the official catalog. Nothing breaks: packs, sessions and reports from 0.1.0 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
 
 **Adding scenarios**
 
-- The first time you open Urumi, it subscribes to [the official catalog](/urumi/take-scenarios/add-packs/#the-official-catalog), with packs for an ops bootcamp, OpenBao, OpenTofu and Git. It only lists them: nothing is added or run until you choose. Remove the catalog and it stays removed. To start without it, set `URUMI_NO_DEFAULT_CATALOG=1`.
+- The first time you open Urumi, it subscribes to [the official catalog](/take-scenarios/add-packs/#the-official-catalog), with packs for an ops bootcamp, OpenBao, OpenTofu and Git. It only lists them: nothing is added or run until you choose. Remove the catalog and it stays removed. To start without it, set `URUMI_NO_DEFAULT_CATALOG=1`.
 - Urumi refreshes catalogs in the background when they are more than six hours old.
 - If a catalog can't be downloaded, its row says so and offers **Retry**, and Urumi keeps showing the last download. One failing catalog no longer stops the others from updating.
 
 ## 0.1.0
 
-The first preview. To install it, see [Install a preview](/urumi/get-started/install/#install-a-preview).
+The first preview. To install it, see [Install a preview](/get-started/install/#install-a-preview).
 
 **Rules for previews**
 
@@ -33,7 +33,7 @@ Until 1.0, every release is a preview, published on GitHub as a pre-release. Hom
 - Each breaking change is listed here under **Breaking changes**, with what to change. Where it can, `urumi pack validate` says what to rename.
 - Sessions and reports you saved keep working after an upgrade.
 
-See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
+See [Previews before 1.0](/reference/versions/#previews-before-10).
 
 **Taking scenarios**
 
@@ -44,15 +44,15 @@ See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 - Score reports by topic and question, with the time you spent on each. They are saved on your computer, and you can export them as PDF, JSON or Markdown.
 - Three themes, each with a light and a dark version.
 - <kbd>F6</kbd> and <kbd>Shift</kbd>+<kbd>F6</kbd> move between the question, the files and the terminal, so you can use the workbench with only a keyboard.
-- [The story behind Urumi](/urumi/story/), in the app and in these docs.
+- [The story behind Urumi](/story/), in the app and in these docs.
 
 **Adding scenarios**
 
-- Two scenarios to start with, for [Linux and Kubernetes](/urumi/take-scenarios/add-packs/#scenarios-that-come-with-urumi).
+- Two scenarios to start with, for [Linux and Kubernetes](/take-scenarios/add-packs/#scenarios-that-come-with-urumi).
 - Packs from Git, local folders and catalogs. A pack is added whole, with all its scenarios. A repository can hold several packs, and you pick the ones you want.
 - A scenario is known by its pack and its own ID, so two packs can each have a scenario with the same name.
 - The **Catalog** tab lists what is in each pack, with search and topic filters, before anything is downloaded.
-- [Collections](/urumi/take-scenarios/add-packs/#follow-a-collection) put a pack's scenarios in an order, such as a bootcamp. The Library shows your progress and best result in each step, and a collection can open each step only when you pass the ones before it.
+- [Collections](/take-scenarios/add-packs/#follow-a-collection) put a pack's scenarios in an order, such as a bootcamp. The Library shows your progress and best result in each step, and a collection can open each step only when you pass the ones before it.
 - Urumi asks once per pack before it runs one of its scenarios, and lists what the scenario does on your computer: commands, files it reads, and containers that can reach your computer. The start panel shows the same list. It also shows which files that run commands changed in an update. A failed update keeps the version you have.
 
 **Labs**
@@ -60,21 +60,21 @@ See [Previews before 1.0](/urumi/reference/versions/#previews-before-10).
 - Labs built with shell scripts (`exec`), Docker Compose, or Terraform and OpenTofu. The Terraform and OpenTofu driver is in preview, and runs in the sandbox.
 - The editor never follows links out of the lab's folder, and an editor on your computer must name a folder.
 - Local labs get their own folder, can hide your environment variables from scripts, and can run supervised processes that stop with the lab.
-- A sandbox on macOS, Linux and Windows 11, on by default. Commands a pack runs on your computer, including Terraform and OpenTofu, can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. Where it can't run, Urumi says why, and scenarios that run commands on your computer don't start. `URUMI_SANDBOX=off` turns it off, and Urumi says so loudly. See [what the sandbox needs](/urumi/take-scenarios/add-packs/#what-the-sandbox-needs).
-- Each scenario shows how contained it is, in the library and on the start panel: **Contained**, **Asks for more** or **Unsandboxed**, with how much of each area it can reach. A profile can [ask for more](/urumi/write-packs/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. Urumi asks again when an update asks for more, and asks twice before a scenario that turns the sandbox off.
+- A sandbox on macOS, Linux and Windows 11, on by default. Commands a pack runs on your computer, including Terraform and OpenTofu, can't read your home folder, reach the internet, or touch your other programs. On Linux it needs Linux 6.12 or later; on Windows, Windows 11 24H2 with the September 2026 update and Git for Windows 2.98. Where it can't run, Urumi says why, and scenarios that run commands on your computer don't start. `URUMI_SANDBOX=off` turns it off, and Urumi says so loudly. See [what the sandbox needs](/take-scenarios/add-packs/#what-the-sandbox-needs).
+- Each scenario shows how contained it is, in the library and on the start panel: **Contained**, **Asks for more** or **Unsandboxed**, with how much of each area it can reach. A profile can [ask for more](/write-packs/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. Urumi asks again when an update asks for more, and asks twice before a scenario that turns the sandbox off.
 - `urumi cleanup` finds and removes labs left running. Urumi only removes labs it made.
 - Keep a lab after practice, and stop it later from the library.
 
 **Writing scenarios**
 
 - The `urumi.dev/v1beta1` format: every manifest is an `urumi.yaml`, and `kind: Scenario` or `kind: Pack` says which it is. Scenarios have lab tasks, single and multiple choice, and short answer questions.
-- [Pictures](/urumi/write-packs/questions/#pictures) from the pack in questions, hints and the Lab Brief. Urumi shows only the pictures the text names, never loads pictures from the web, and `urumi pack validate` warns about ones that won't show.
+- [Pictures](/write-packs/questions/#pictures) from the pack in questions, hints and the Lab Brief. Urumi shows only the pictures the text names, never loads pictures from the web, and `urumi pack validate` warns about ones that won't show.
 - Checks for commands, files, web pages, ports, DNS, services, processes, packages, users, groups and environment variables, or your own script, with parsers for JSON, YAML, TOML, HCL, INI and lines.
 - Secrets loaded with `envFrom` and hidden in results. The checks and expected answers are never sent to the browser during an attempt.
 - Hooks at four points in a lab's life, on your computer or inside the lab. Both kinds can report outputs.
 - `urumi pack validate` and `urumi pack test`.
-- [Collections](/urumi/write-packs/collections/), with `kind: Collection`: an order of scenarios, with optional unlocks that you configure.
-- `urumi catalog build` writes a [catalog](/urumi/write-packs/share/#list-your-packs-in-a-catalog) of the packs in a repository, with what is in each one.
+- [Collections](/write-packs/collections/), with `kind: Collection`: an order of scenarios, with optional unlocks that you configure.
+- `urumi catalog build` writes a [catalog](/write-packs/share/#list-your-packs-in-a-catalog) of the packs in a repository, with what is in each one.
 - The `urumi-pack-author` agent skill.
 
 **Extending Urumi**

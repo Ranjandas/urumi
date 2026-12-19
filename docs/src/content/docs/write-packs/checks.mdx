@@ -5,7 +5,7 @@ description: Score lab tasks with checks that read files, run commands, call web
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for scenario authors. It shows how to write the checks that score a lab task. Every example on this page passes `urumi pack test`. For every field and option, see the [Checks reference](/urumi/reference/checks/).
+This page is for scenario authors. It shows how to write the checks that score a lab task. Every example on this page passes `urumi pack test`. For every field and option, see the [Checks reference](/reference/checks/).
 
 ## How a check works
 
@@ -42,7 +42,7 @@ A question's points are shared between its checks by `weight`. With checks weigh
 - Set `target` on the check to use another machine.
 - Set `where: host` to run it on the computer running Urumi. Use this for scripts in your pack and for files your hooks wrote.
 
-The `http`, `port` and `dns` probes always run from the computer running Urumi. In a Docker Compose lab, give the service a `transport.port` so that Urumi publishes it, and use the address in the outputs. See [Build the lab](/urumi/write-packs/lab/#containers-docker-compose).
+The `http`, `port` and `dns` probes always run from the computer running Urumi. In a Docker Compose lab, give the service a `transport.port` so that Urumi publishes it, and use the address in the outputs. See [Build the lab](/write-packs/lab/#containers-docker-compose).
 
 ## Common checks
 
@@ -203,7 +203,7 @@ grading:
 
 Values loaded with `envFrom` are treated as secrets unless you set `secret: false`. Urumi replaces them with `[REDACTED]` wherever a result is shown or saved.
 
-You can put `envFrom` on the whole scenario, on a question under `grading`, or on one check. [Checks reference](/urumi/reference/checks/#envfrom) lists every source type.
+You can put `envFrom` on the whole scenario, on a question under `grading`, or on one check. [Checks reference](/reference/checks/#envfrom) lists every source type.
 
 ## Make sure a check can fail
 

@@ -132,7 +132,7 @@ export function AboutDialog({ open, onOpenChange, versionInfo, onOpenStory }: Ab
 
             <div className="border-t border-[var(--line)] pt-4 flex items-center justify-between text-xs">
               <a
-                href="https://ranjandas.github.io/urumi/docs/"
+                href="https://urumi.dev/docs/"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)] hover:underline"

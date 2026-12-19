@@ -8,7 +8,7 @@ Say which version you use (`urumi version`), what an attacker could do, and how 
 
 ## What Urumi protects
 
-[Security](https://ranjandas.github.io/urumi/security/), in the docs, explains what protects you when a scenario runs, including Urumi's sandbox, and what doesn't.
+[Security](https://urumi.dev/security/), in the docs, explains what protects you when a scenario runs, including Urumi's sandbox, and what doesn't.
 
 | Part | Trusted? | What that means |
 | --- | --- | --- |

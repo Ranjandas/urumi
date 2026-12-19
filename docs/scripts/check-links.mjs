@@ -5,7 +5,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const base = '/urumi/';
+const base = '/';
 
 function htmlFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -36,7 +36,7 @@ const problems = [];
 for (const file of htmlFiles(dist)) {
   const html = readFileSync(file, 'utf8');
   for (const [, href] of html.matchAll(/\shref="([^"]+)"/g)) {
-    if (!href.startsWith(base) || href.startsWith(base + '_astro/')) continue;
+    if (!href.startsWith(base) || href.startsWith('//') || href.startsWith(base + '_astro/')) continue;
     const [pathname, fragment] = href.split('#');
     if (/\.(svg|png|jpg|xml|txt|sh|ps1|json|webmanifest)$/.test(pathname)) continue;
     const page = target(pathname);

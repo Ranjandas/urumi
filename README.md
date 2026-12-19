@@ -8,7 +8,7 @@
 
 Hands-on scenarios in real labs, on your own computer.
 
-[Documentation](https://ranjandas.github.io/urumi/docs/) · [Install](https://ranjandas.github.io/urumi/get-started/install/) · [Take your first scenario](https://ranjandas.github.io/urumi/get-started/first-scenario/) · [Write a pack](https://ranjandas.github.io/urumi/write-packs/first-pack/)
+[Documentation](https://urumi.dev/docs/) · [Install](https://urumi.dev/get-started/install/) · [Take your first scenario](https://urumi.dev/get-started/first-scenario/) · [Write a pack](https://urumi.dev/write-packs/first-pack/)
 
 <br>
 
@@ -33,7 +33,7 @@ Urumi builds a lab, starts the clock and checks what you did. You work in a real
 > Urumi is in preview: the format may change before 1.0. Until then, Homebrew and the plain install script don't find a release. Install a preview by its version:
 >
 > ```sh
-> curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh -s -- --version 0.2.1
+> curl -fsSL https://urumi.dev/install.sh | sh -s -- --version 0.2.1
 > ```
 
 Install it with Homebrew:
@@ -45,7 +45,7 @@ brew install Ranjandas/tap/urumi
 Or, on Linux or macOS, with the install script:
 
 ```sh
-curl -fsSL https://ranjandas.github.io/urumi/install.sh | sh
+curl -fsSL https://urumi.dev/install.sh | sh
 ```
 
 Then add a scenario and start Urumi:
@@ -63,7 +63,7 @@ These scenarios come with Urumi:
 | `kubernetes-ops-mini` | Deploy an app to a real cluster, repair a broken one, pass it settings and limit access | 40 min | Docker |
 | `smoke-local` | Two short tasks that show how Urumi works | 15 min | Nothing else |
 
-Next, [take your first scenario](https://ranjandas.github.io/urumi/get-started/first-scenario/). There are more ways to install in [Install Urumi](https://ranjandas.github.io/urumi/get-started/install/).
+Next, [take your first scenario](https://urumi.dev/get-started/first-scenario/). There are more ways to install in [Install Urumi](https://urumi.dev/get-started/install/).
 
 ## Supported and preview
 
@@ -76,11 +76,11 @@ CI takes sample scenarios from start to finish with the supported drivers on Lin
 
 ## Write your own scenarios
 
-A pack is a folder with an `urumi.yaml`, your questions and a way to build the lab: shell scripts, Docker Compose or OpenTofu and Terraform. Start with [Write your first pack](https://ranjandas.github.io/urumi/write-packs/first-pack/).
+A pack is a folder with an `urumi.yaml`, your questions and a way to build the lab: shell scripts, Docker Compose or OpenTofu and Terraform. Start with [Write your first pack](https://urumi.dev/write-packs/first-pack/).
 
 ## Why the name?
 
-An [urumi](https://en.wikipedia.org/wiki/Urumi) is the flexible sword of Kalaripayattu, the martial art of Kerala. It is usually the last weapon a student is taught, because it can hurt the person who holds it. [Read the story](https://ranjandas.github.io/urumi/story/).
+An [urumi](https://en.wikipedia.org/wiki/Urumi) is the flexible sword of Kalaripayattu, the martial art of Kerala. It is usually the last weapon a student is taught, because it can hurt the person who holds it. [Read the story](https://urumi.dev/story/).
 
 ## What is in this repository
 

@@ -25,7 +25,7 @@ To add one, put its name after `packs/`:
 urumi pack add https://github.com/Ranjandas/urumi.git --subpath packs/linux-ops-mini
 ```
 
-The first start downloads the lab, so it needs an internet connection and takes longer than later ones. The Kubernetes cluster runs in a privileged container, which has more access to Docker's machine than a normal one. Choose the `minikube` profile to run it in a virtual machine instead. That needs the [minikube plugin](/urumi/get-started/install/#add-the-minikube-plugin).
+The first start downloads the lab, so it needs an internet connection and takes longer than later ones. The Kubernetes cluster runs in a privileged container, which has more access to Docker's machine than a normal one. Choose the `minikube` profile to run it in a virtual machine instead. That needs the [minikube plugin](/get-started/install/#add-the-minikube-plugin).
 
 ## From a Git repository
 
@@ -100,7 +100,7 @@ urumi catalog list
 urumi pack add smoke-local
 ```
 
-To fetch the latest list, run `urumi catalog sync` or select **Sync catalog**. [Share a pack or a catalog](/urumi/write-packs/share/) explains how to publish one.
+To fetch the latest list, run `urumi catalog sync` or select **Sync catalog**. [Share a pack or a catalog](/write-packs/share/) explains how to publish one.
 
 ### The official catalog
 
@@ -152,7 +152,7 @@ You can't update or remove a pack while one of its scenarios runs or has a lab y
 
 ## Before a scenario runs
 
-A pack can run scripts on your computer when its lab starts, and some labs run directly on your computer. Nothing in a pack runs before you start it. [How packs work](/urumi/write-packs/how-packs-work/#where-the-lab-runs) explains what each kind of lab can do.
+A pack can run scripts on your computer when its lab starts, and some labs run directly on your computer. Nothing in a pack runs before you start it. [How packs work](/write-packs/how-packs-work/#where-the-lab-runs) explains what each kind of lab can do.
 
 Each scenario shows how contained it is, in the library list and on the start panel:
 
@@ -164,7 +164,7 @@ Each scenario shows how contained it is, in the library list and on the start pa
 
 The start panel also shows each area the scenario uses, with how much of it the scenario can reach: **Allowed**, **Limited** or **Blocked**. The areas are programs, files, environment variables, network, and Docker and system access. **Review permissions** opens the full list, where each item is marked **High risk**, **Caution** or **Note**.
 
-The first time you start a scenario from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to. A scenario that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download. [Security](/urumi/security/) explains what protects you, and what doesn't.
+The first time you start a scenario from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to. A scenario that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download. [Security](/security/) explains what protects you, and what doesn't.
 
 ### What the sandbox needs
 
@@ -174,7 +174,7 @@ The sandbox is on by default. It needs:
 - **Linux**: Linux 6.12 or later, with Landlock turned on, on the computer itself rather than in a container.
 - **Windows**: Windows 11 24H2 or later with the September 2026 update, and Git for Windows 2.98 or later. Windows Server can't run it.
 
-[The sandbox](/urumi/write-packs/lab/#the-sandbox) has the details. When your computer can't run it, the library says why, and scenarios that run commands on your computer don't start. Scenarios that run only in containers or machines still work.
+[The sandbox](/write-packs/lab/#the-sandbox) has the details. When your computer can't run it, the library says why, and scenarios that run commands on your computer don't start. Scenarios that run only in containers or machines still work.
 
 To run the other scenarios anyway, start Urumi with the sandbox off:
 
@@ -205,4 +205,4 @@ With the sandbox off, Urumi says so at the top of the library and when it starts
 
 ## Next
 
-[Choose a profile and pass the machine checks](/urumi/take-scenarios/profiles-and-checks/).
+[Choose a profile and pass the machine checks](/take-scenarios/profiles-and-checks/).

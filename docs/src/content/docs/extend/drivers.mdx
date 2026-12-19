@@ -15,11 +15,11 @@ This page is for scenario authors choosing how to build a lab, and for developer
 
 `exec` and `docker-compose` are supported. `terraform`, SSH targets, `kind`, `minikube` and other plugins are in preview: they may have gaps, and may change.
 
-[Build the lab](/urumi/write-packs/lab/) shows how to configure each one.
+[Build the lab](/write-packs/lab/) shows how to configure each one.
 
 ## The kind plugin
 
-`kind` builds a Kubernetes cluster in Docker for each attempt, for Kubernetes scenarios. It is a separate program: see [Add the kind plugin](/urumi/get-started/install/#add-the-kind-plugin). The person also needs Docker and `kind`.
+`kind` builds a Kubernetes cluster in Docker for each attempt, for Kubernetes scenarios. It is a separate program: see [Add the kind plugin](/get-started/install/#add-the-kind-plugin). The person also needs Docker and `kind`.
 
 ```yaml
 infrastructure:
@@ -55,7 +55,7 @@ A `local-pty` target is a shell on the person's computer with `KUBECONFIG` set t
 
 ## The minikube plugin
 
-`minikube` gives each attempt a Kubernetes cluster with one node in a virtual machine of its own. Use it when tasks are about the machine too, such as `systemd` services, the kubelet or storage. It is a separate program: see [Add the minikube plugin](/urumi/get-started/install/#add-the-minikube-plugin).
+`minikube` gives each attempt a Kubernetes cluster with one node in a virtual machine of its own. Use it when tasks are about the machine too, such as `systemd` services, the kubelet or storage. It is a separate program: see [Add the minikube plugin](/get-started/install/#add-the-minikube-plugin).
 
 ```yaml
 infrastructure:
@@ -108,4 +108,4 @@ The Kubernetes scenario that comes with Urumi, [`kubernetes-ops-mini`](https://g
 
 ## Add your own
 
-To support another tool or platform, write a plugin. See [Driver plugins](/urumi/extend/plugins/).
+To support another tool or platform, write a plugin. See [Driver plugins](/extend/plugins/).

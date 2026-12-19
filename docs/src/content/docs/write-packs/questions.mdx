@@ -5,7 +5,7 @@ description: Write lab tasks, choice questions and short answer questions, with 
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for scenario authors. It covers every question type and the parts a question can have. For the checks that score a lab task, see [Write checks](/urumi/write-packs/checks/).
+This page is for scenario authors. It covers every question type and the parts a question can have. For the checks that score a lab task, see [Write checks](/write-packs/checks/).
 
 ## Every question has
 
@@ -77,7 +77,7 @@ Put pictures in the pack and add them with Markdown:
 
 `urumi pack validate` warns about pictures that are missing, on the web, or in a folder Urumi won't show.
 
-You can use outputs from the lab in the prompt, such as `${{ .outputs.workdir }}`. The workbench shows the real value. See [Template values](/urumi/reference/templates/).
+You can use outputs from the lab in the prompt, such as `${{ .outputs.workdir }}`. The workbench shows the real value. See [Template values](/reference/templates/).
 
 <Aside type="note" title="Supported Markdown">
 Prompts, `connectionHint`, `hints`, and `INFRA.md` support GitHub Flavored Markdown: headings (`#`–`######`), paragraphs, bold, italics, strikethrough, inline code, fenced code blocks with copy buttons, tables, nested and ordered lists, blockquotes, horizontal rules, [pictures](#pictures), and `http://`, `https://`, or `#` links. Raw HTML is escaped and shown as plain text so literal placeholders like `<pod-name>` remain visible without running HTML.
@@ -130,7 +130,7 @@ All of these are optional.
             exists: true
 ```
 
-A lab task needs at least one check under `grading.checks`. The person does the work in the lab, and the checks score the result. [Write checks](/urumi/write-packs/checks/) covers them.
+A lab task needs at least one check under `grading.checks`. The person does the work in the lab, and the checks score the result. [Write checks](/write-packs/checks/) covers them.
 
 ## Single choice
 
