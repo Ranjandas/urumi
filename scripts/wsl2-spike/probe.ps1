@@ -71,7 +71,9 @@ Result 'default.binfmt' (In 'ls /proc/sys/fs/binfmt_misc/ 2>&1 | tr "\n" " "')
 Result 'default.runCmd' (In '/mnt/c/Windows/System32/cmd.exe /c echo reached-windows 2>&1 | tr -d "\r"')
 In 'adduser -D -u 1000 lab; apk add --no-cache busybox-extras bash coreutils git curl util-linux iproute2 >/dev/null 2>&1; echo apk=$?'
 Copy-Item C:\Windows\System32\whoami.exe "\\wsl.localhost\$Distro\home\lab\whoami.exe"
-Result 'default.lab.runsPlantedExe' (In 'chmod +x /home/lab/whoami.exe; /home/lab/whoami.exe 2>&1 | tr -d "\r"; echo exit=$?' 'lab')
+In 'chown lab:lab /home/lab/whoami.exe; chmod 755 /home/lab/whoami.exe' | Out-Null
+Result 'default.lab.runsPlantedExe' (In '/home/lab/whoami.exe 2>&1 | tr -d "\r"; echo exit=$?' 'lab')
+Result 'default.resolvConf' (In 'ls -la /etc/resolv.conf; cat /etc/resolv.conf | grep -v "^#" | tr "\n" " "')
 
 Section 'Locked-down distro'
 In 'true' | Out-Null
@@ -162,10 +164,13 @@ Section 'Urumi Linux sandbox inside the distro'
 $bin = "\\wsl.localhost\$Distro\home\lab\bin"
 New-Item -ItemType Directory -Force $bin | Out-Null
 Copy-Item "$env:SPIKE_BIN\*" $bin -Recurse
-Copy-Item "$env:GITHUB_WORKSPACE\packs\smoke-local" "\\wsl.localhost\$Distro\home\lab\smoke-local" -Recurse
+git -C $env:GITHUB_WORKSPACE archive --format=tar -o "$env:RUNNER_TEMP\smoke.tar" HEAD packs/smoke-local
+Copy-Item "$env:RUNNER_TEMP\smoke.tar" "\\wsl.localhost\$Distro\home\lab\smoke.tar"
+In 'cd /home/lab && tar -xf smoke.tar && mv packs/smoke-local smoke-local && ls -la smoke-local/infra | tr "\n" ";"' | ForEach-Object { Write-Host "  $_" }
 In 'chown -R lab:lab /home/lab; chmod +x /home/lab/bin/*' | Out-Null
 $t = Measure-Command { In 'cd /home/lab/bin && URUMI_SANDBOX_REQUIRED=1 ./sandbox.test -test.v 2>&1 | tail -40' 'lab' | ForEach-Object { Write-Host "  $_" } }
 Result 'sandboxTests.seconds' ([int]$t.TotalSeconds)
+In 'cd /home/lab/bin && URUMI_SANDBOX_REQUIRED=1 ./sandbox.test -test.v -test.run "TestPermissionsWidenOnlyWhatWasAgreed/internet/connect_to_the_internet_by_name" 2>&1 | tail -15' 'lab' | ForEach-Object { Write-Host "  $_" }
 Result 'sandboxTests.count20' (In 'cd /home/lab/bin && f=0; for i in $(seq 20); do URUMI_SANDBOX_REQUIRED=1 ./sandbox.test >/tmp/st.$i.log 2>&1 || f=$((f+1)); done; echo failures=$f; for i in $(seq 20); do grep -h -- "--- FAIL" /tmp/st.$i.log; done | sort | uniq -c' 'lab')
 In 'cd /home/lab && HOME=/home/lab ./bin/urumi pack test ./smoke-local --trust --profile exec 2>&1 | tail -25' 'lab' | ForEach-Object { Write-Host "  $_" }
 Result 'packTest.exit' $LASTEXITCODE
