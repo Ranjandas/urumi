@@ -1051,3 +1051,341 @@ starlight-tabs [role='tab'][aria-selected='true'] {
 .sl-markdown-content .urumi-probes td:first-child code {
   white-space: nowrap;
 }
+
+/* ---------- How Urumi fits together (ConceptMap.astro) ---------- */
+
+.cmap {
+  margin: 1.5rem 0 2rem;
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.cmap ul,
+.cmap ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cmap p {
+  margin: 0;
+}
+
+.cmap-catalog {
+  background: var(--well);
+  border: 1px dashed var(--line2);
+  border-radius: var(--urumi-radius-lg);
+  padding: 0.9rem;
+}
+
+.cmap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+
+.cmap-kind {
+  font-family: var(--sl-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--onfill);
+  background: var(--fill);
+  border-radius: var(--urumi-radius);
+  padding: 0.12rem 0.45rem;
+}
+
+.cmap-kind-sm {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.cmap-name {
+  font-family: var(--urumi-display);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cmap-ver {
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink3);
+  margin-left: 0.2rem;
+}
+
+.cmap-what {
+  color: var(--ink2);
+}
+
+.cmap-sub {
+  margin-top: 0.3rem !important;
+  font-size: 0.85rem;
+}
+
+.cmap-file {
+  margin-left: auto;
+  font-family: var(--sl-font-mono);
+  font-size: 0.75rem;
+  color: var(--ink3);
+  background: none;
+  padding: 0;
+}
+
+.cmap-packs {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1.25fr);
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  align-items: start;
+}
+
+.cmap-pack {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--urumi-radius-lg);
+  padding: 0.9rem;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.cmap-pack-other {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.cmap-pack-other .cmap-kind {
+  background: var(--ink3);
+}
+
+.cmap-group {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.cmap-group-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink3);
+  font-size: 0.82rem;
+  margin-bottom: 0.55rem;
+}
+
+.cmap-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cmap-chip,
+.cmap-step {
+  --tone: var(--ink3);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem 0.2rem 0.5rem;
+  background: var(--surface);
+}
+
+[data-tone='a'] { --tone: var(--sk); }
+[data-tone='b'] { --tone: var(--flagf); }
+[data-tone='c'] { --tone: var(--ss); }
+[data-tone='d'] { --tone: var(--st); }
+[data-tone='e'] { --tone: var(--sc); }
+
+.cmap-chip[data-tone='b'],
+.cmap-step[data-tone='b'] {
+  border-color: var(--flagf);
+  background: var(--flagt);
+}
+
+.cmap-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+
+.cmap-id {
+  font-family: var(--sl-font-mono);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.cmap-note {
+  font-size: 0.75rem;
+  color: var(--ink3);
+}
+
+.cmap-chip[data-tone='b'] .cmap-note {
+  color: var(--flag);
+}
+
+.cmap-chip-quiet .cmap-dot {
+  background: var(--line2);
+}
+
+.cmap-routes {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.cmap-route {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--fill);
+  border-radius: var(--urumi-radius);
+  padding: 0.55rem 0.7rem;
+  background: var(--ground);
+}
+
+.cmap-route-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin-bottom: 0.45rem;
+}
+
+.cmap-rule {
+  font-size: 0.78rem;
+  color: var(--ink3);
+}
+
+.cmap-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.4rem;
+}
+
+.cmap-step {
+  position: relative;
+  padding-left: 0.25rem;
+}
+
+.cmap-step + .cmap-step::before {
+  content: '';
+  position: absolute;
+  left: -1.25rem;
+  top: 50%;
+  width: 1.05rem;
+  border-top: 2px solid var(--line2);
+}
+
+.cmap-step + .cmap-step::after {
+  content: '';
+  position: absolute;
+  left: -0.35rem;
+  top: calc(50% - 0.25rem);
+  border: 0.25rem solid transparent;
+  border-left: 0.3rem solid var(--line2);
+  border-right: 0;
+}
+
+.cmap-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--surface);
+  font-family: var(--sl-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.cmap-zoom {
+  border: 1px solid var(--line);
+  border-radius: var(--urumi-radius-lg);
+  background: var(--surface);
+  padding: 0.8rem 0.9rem;
+}
+
+.cmap-zoom-title {
+  font-family: var(--urumi-display);
+  font-weight: 600;
+  margin-bottom: 0.55rem;
+}
+
+.cmap-flow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  counter-reset: cmap-flow;
+}
+
+.cmap-flow li {
+  display: grid;
+  gap: 0.1rem;
+  background: var(--well);
+  border-radius: var(--urumi-radius);
+  padding: 0.5rem 0.65rem;
+}
+
+.cmap-flow strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cmap-flow span {
+  font-size: 0.8rem;
+  color: var(--ink2);
+}
+
+.cmap-zoom-foot {
+  margin-top: 0.6rem !important;
+  font-size: 0.85rem;
+  color: var(--ink2);
+}
+
+@media (max-width: 40rem) {
+  .cmap-packs,
+  .cmap-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cmap-catalog,
+  .cmap-pack {
+    padding: 0.7rem;
+  }
+
+  .cmap-file {
+    margin-left: 0;
+  }
+}
+
+.cmap-step[data-tone='b'] .cmap-num {
+  color: var(--shade);
+}
+
+/* On a phone, a route reads top to bottom, so a wrapped arrow never dangles. */
+@media (max-width: 40rem) {
+  .cmap-steps {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+  }
+
+  .cmap-step + .cmap-step::before {
+    left: 0.78rem;
+    top: -0.6rem;
+    width: 0;
+    height: 0.6rem;
+    border-top: 0;
+    border-left: 2px solid var(--line2);
+  }
+
+  .cmap-step + .cmap-step::after {
+    display: none;
+  }
+}

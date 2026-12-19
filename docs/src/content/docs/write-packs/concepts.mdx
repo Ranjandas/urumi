@@ -1,0 +1,54 @@
+---
+title: How Urumi fits together
+description: What catalogs, packs, collections, scenarios and sessions are, how they nest, and why a collection isn't part of its pack.
+---
+
+import ConceptMap from '../../../components/ConceptMap.astro';
+
+This page is for authors. Urumi uses a few words that may be new to you: catalog, pack, collection, scenario and session. Here is how they fit together, in one picture.
+
+<ConceptMap />
+
+## Each part in one line
+
+| Part | What it is | Its file | What it's for |
+| --- | --- | --- | --- |
+| **Catalog** | A list of packs and what is in them, at a web address people subscribe to | `catalog.json`, made by `urumi catalog build` | Finding packs from any author before anything is downloaded |
+| **Pack** | A folder of scenarios and collections, with one version | `urumi.yaml` with `kind: Pack` | What people add, update, remove and trust |
+| **Collection** | Some of the pack's scenarios in an order, with optional unlocks | `urumi.yaml` with `kind: Collection` | A route through the pack: a learning path, or a story in several parts |
+| **Scenario** | One timed run in a lab, with its questions and lab tasks | `urumi.yaml` with `kind: Scenario` | What people start |
+| **Session** | One run of a scenario, in practice or strict mode | Saved by Urumi on the person's computer | The person's history, score reports and collection progress |
+
+A few rules follow from this:
+
+- **Everything is in a pack.** A catalog lists packs, never single scenarios. A folder of scenarios with no Pack manifest is still added as one pack, but a manifest lets you choose its ID, title and version.
+- **A scenario is known by its pack and its own ID.** Scenario IDs must be unique within a pack. Two packs can both have a `linux-basics` scenario without getting in each other's way.
+- **A collection only lists scenarios of its own pack.** A scenario can be in no collection, one or several.
+- **The catalog is the only part that spans authors.** Packs never reach into each other.
+
+## Why isn't the order part of the pack?
+
+If every pack had exactly one path through it, a separate collection would look like extra work. But a pack and a collection do different jobs.
+
+**A pack is about delivery. A collection is about learning.** The pack is the unit with a version, a source and a trust prompt: people add it, update it and remove it as one piece. A collection says which scenarios to do, in which order, and when the next one opens. Mixing the two would mean every change to a learning path is also a change to how the pack is delivered.
+
+**One pack can hold several routes, and scenarios outside any route.** In the picture, *First Steps* and *On Call* both use `permissions`, and `sandbox` is in neither. A team can ship one pack with a beginner path and an incident path over the same labs. If the order lived in the pack, it could only have one.
+
+**The pack doesn't list its scenarios.** Urumi finds them in the pack's folders, so you add a scenario by adding a folder. Only a collection needs a list, because only a collection has an order.
+
+**Collections can grow later without breaking packs.** Today a collection stays inside its pack, which keeps IDs, installs and trust simple. Because it's a separate kind, it can learn new things later without changing what a pack is.
+
+## What people see
+
+People taking scenarios don't need these words to get started. They see them like this:
+
+- The **Catalog** tab lists each subscribed catalog's packs, with the collections and scenarios inside them.
+- Adding a pack adds all of it. **Update** and **Remove** act on the whole pack.
+- The **Library** shows a collection as one card, with its steps in order and the person's progress, such as **2 of 4 passed**.
+- Starting a scenario starts a **session**. When it's submitted, the score report is saved, and it can count towards the collections that list the scenario.
+
+## Next steps
+
+- [How packs work](/write-packs/how-packs-work/): the parts of a scenario, and what happens when someone starts it
+- [Build a collection](/write-packs/collections/)
+- [Share your pack](/write-packs/share/): Git, versions and catalogs

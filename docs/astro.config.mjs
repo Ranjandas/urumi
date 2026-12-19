@@ -120,6 +120,7 @@ export default defineConfig({
           label: 'Write packs',
           items: [
             { label: 'Write your first pack', slug: 'write-packs/first-pack' },
+            { label: 'How Urumi fits together', slug: 'write-packs/concepts' },
             { label: 'How packs work', slug: 'write-packs/how-packs-work' },
             { label: 'Write questions', slug: 'write-packs/questions' },
             { label: 'Build the lab', slug: 'write-packs/lab' },
