@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
@@ -151,6 +152,20 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 			add(AreaEnv, level, "Commands see all your environment variables, which can include passwords and tokens.")
 		}
 	}
+	if tools := toolDownloads(prof); len(tools) > 0 {
+		var names, details []string
+		for _, t := range tools {
+			names = append(names, t.Name)
+			details = append(details, fmt.Sprintf("%s %s from %s, %s", t.Name, t.Version, t.Host, toolcache.FormatSize(t.Size)))
+		}
+		items = append(items, HostItem{
+			Area:    AreaPrograms,
+			Level:   LevelCaution,
+			Text:    "Downloads these programs if your computer has no good enough copy, checks each one by SHA-256, and runs them for the lab.",
+			Details: details,
+			ask:     "download " + joinAnd(names),
+		})
+	}
 	if runsCommands && !allowAll {
 		add(AreaEnv, LevelInfo, "Commands see only these of your environment variables.", uniq(append([]string(nil), prof.Env.Allow...))...)
 	}
@@ -214,6 +229,9 @@ type Grant struct {
 	Internet bool     `json:"internet,omitempty"`
 	Read     []string `json:"read,omitempty"`
 	Docker   bool     `json:"docker,omitempty"`
+	// Tools are the downloads agreed to, one per tool as "name version sha256", so that a new tool, or a
+	// tool whose file changes, is asked about again.
+	Tools []string `json:"tools,omitempty"`
 }
 
 // GrantOf is what the profile asks for.
@@ -227,9 +245,19 @@ func GrantOf(spec *schema.SandboxSpec) Grant {
 	return Grant{Internet: spec.Internet(), Read: uniq(append([]string(nil), spec.Read...)), Docker: spec.Docker}
 }
 
+// GrantFor is what the profile asks for: its sandbox settings, and the tools it may download on this
+// computer.
+func GrantFor(prof schema.ProfileSpec) Grant {
+	g := GrantOf(prof.Sandbox)
+	for _, t := range toolDownloads(prof) {
+		g.Tools = append(g.Tools, t.key)
+	}
+	return g
+}
+
 // Extra reports whether g is more than the sandbox's defaults.
 func (g Grant) Extra() bool {
-	return g.Off || g.Internet || len(g.Read) > 0 || g.Docker
+	return g.Off || g.Internet || len(g.Read) > 0 || g.Docker || len(g.Tools) > 0
 }
 
 // Covers reports whether a person who agreed to g has agreed to everything in asked.
@@ -241,14 +269,12 @@ func (g Grant) Covers(asked Grant) bool {
 		return false
 	}
 	for _, r := range asked.Read {
-		found := false
-		for _, have := range g.Read {
-			if have == r {
-				found = true
-				break
-			}
+		if !slices.Contains(g.Read, r) {
+			return false
 		}
-		if !found {
+	}
+	for _, t := range asked.Tools {
+		if !slices.Contains(g.Tools, t) {
 			return false
 		}
 	}
@@ -262,6 +288,7 @@ func (g Grant) Merge(more Grant) Grant {
 		Internet: g.Internet || more.Internet,
 		Read:     uniq(append(append([]string(nil), g.Read...), more.Read...)),
 		Docker:   g.Docker || more.Docker,
+		Tools:    uniq(append(append([]string(nil), g.Tools...), more.Tools...)),
 	}
 }
 
@@ -296,4 +323,35 @@ func checkSandboxSpec(path string, spec *schema.SandboxSpec, issues, warnings *[
 	if spec.Docker {
 		addIssue(warnings, path+".docker", "lets commands use Docker, which can reach every file on the computer; people are told this is high risk")
 	}
+}
+
+// toolDownload is a tool the profile may download on this computer.
+type toolDownload struct {
+	Name, Version, Host string
+	Size                int64
+	key                 string
+}
+
+// toolDownloads are the profile's tools that have a download for this computer.
+func toolDownloads(prof schema.ProfileSpec) []toolDownload {
+	var out []toolDownload
+	for _, t := range prof.Tools {
+		f, ok := t.Files[toolcache.Platform()]
+		if !ok {
+			continue
+		}
+		out = append(out, toolDownload{
+			Name: t.Name, Version: t.Version, Host: toolcache.Host(f), Size: f.Size,
+			key: fmt.Sprintf("%s %s %s", t.Name, t.Version, f.SHA256),
+		})
+	}
+	return out
+}
+
+// joinAnd joins words as a sentence does: "a", "a and b", "a, b and c".
+func joinAnd(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }

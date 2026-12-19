@@ -232,7 +232,7 @@ func TestFetchToolsPutsThemFirstOnPath(t *testing.T) {
 
 func TestFormatSize(t *testing.T) {
 	for n, want := range map[int64]string{512: "512 bytes", 2048: "2 KB", 3 << 20: "3.0 MB", 27262976: "26 MB", 3 << 30: "3.0 GB"} {
-		if got := FormatSize(n); got != want {
+		if got := toolcache.FormatSize(n); got != want {
 			t.Errorf("FormatSize(%d) = %q, want %q", n, got, want)
 		}
 	}

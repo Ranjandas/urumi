@@ -1422,7 +1422,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review, pack.GrantOf(profSpec.Sandbox)) {
+	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review, pack.GrantFor(profSpec)) {
 		return
 	}
 	perms, err := sandbox.PermissionsOf(profSpec.Sandbox)
@@ -1623,7 +1623,7 @@ func (s *Server) getTools(ctx context.Context, sessionID string, ls *liveSession
 	var lastMsg string
 	var lastAt time.Time
 	progress := func(name string, done, total int64) {
-		msg := fmt.Sprintf("Downloading %s: %s of %s", name, engine.FormatSize(done), engine.FormatSize(total))
+		msg := fmt.Sprintf("Downloading %s: %s of %s", name, toolcache.FormatSize(done), toolcache.FormatSize(total))
 		if msg == lastMsg || (done < total && time.Since(lastAt) < 250*time.Millisecond) {
 			return
 		}
