@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/internal/tmpl"
@@ -31,6 +32,10 @@ func PreflightProcesses(packDir string, prof schema.ProfileSpec) []driver.Prefli
 	}
 	basePath := envMap["PATH"]
 
+	// Supervised processes always run on the computer, in the sandbox unless it is off.
+	perms, permsErr := sandbox.PermissionsOf(prof.Sandbox)
+	hostSandboxed := permsErr == nil && sandbox.Applies(perms)
+
 	results := make([]driver.PreflightResult, 0, len(prof.Processes))
 	for _, proc := range prof.Processes {
 		if len(proc.Command) == 0 {
@@ -46,7 +51,25 @@ func PreflightProcesses(packDir string, prof schema.ProfileSpec) []driver.Prefli
 				procPath = p
 			}
 		}
-		resolved, err := supervisor.ResolveExecutable(rawBin, procPath, packDir, "")
+		// A program named without a folder is found on PATH. In the sandbox, folders it hides, such as
+		// the home folder, don't count, so check them out here instead of failing at Start.
+		sandboxed := hostSandboxed && !strings.ContainsAny(rawBin, `/\`)
+		lookPath := procPath
+		if sandboxed {
+			lookPath = sandbox.VisiblePathList(procPath)
+		}
+		resolved, err := supervisor.ResolveExecutable(rawBin, lookPath, packDir, "")
+		if err != nil && sandboxed {
+			if other, otherErr := supervisor.ResolveExecutable(rawBin, procPath, packDir, ""); otherErr == nil {
+				results = append(results, driver.PreflightResult{
+					Name:    "process." + proc.Name,
+					OK:      false,
+					Message: fmt.Sprintf("%q for process %q is installed in %s, but Urumi's sandbox can't run programs from there", rawBin, proc.Name, filepath.Dir(other)),
+					FixHint: hiddenProgramHint(filepath.Base(rawBin)),
+				})
+				continue
+			}
+		}
 		if err != nil {
 			results = append(results, driver.PreflightResult{
 				Name:    "process." + proc.Name,

@@ -122,9 +122,45 @@ func CheckProgram(p Policy, prog string) error {
 	}
 	real := realPath(prog)
 	if within(real, hiddenRoots(r)) && !within(real, r.folders()) && !within(real, r.Read) {
-		return fmt.Errorf("%s is in %s, which Urumi's sandbox hides, so it can't run there. Install it where the system keeps programs, such as with a package manager or Homebrew", filepath.Base(prog), filepath.Dir(prog))
+		return HiddenProgramError(prog)
 	}
 	return nil
+}
+
+// HiddenProgramError says that prog is in a folder the sandbox hides, and where to install it instead.
+func HiddenProgramError(prog string) error {
+	return fmt.Errorf("%s is in %s, which Urumi's sandbox hides, so it can't run there. Install it where the system keeps programs, such as with a package manager or Homebrew", filepath.Base(prog), filepath.Dir(prog))
+}
+
+// Applies reports whether commands under perms run in the sandbox: it is on, and the profile didn't
+// turn it off.
+func Applies(perms Permissions) bool {
+	return Enabled() && !perms.Off
+}
+
+// Hides reports whether the sandbox hides path from a pack's commands, before any session exists:
+// the person's home folder and the other folders the sandbox never shows, such as other users' and
+// shared temporary folders. Checks before Start use it, so that a program the sandbox can't run is
+// caught on the scenario page, not when the lab starts.
+func Hides(path string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	hidden := append(hiddenRoots(resolved{RealHome: realPath(home)}), os.Getenv("HOME"))
+	return within(realPath(path), hidden)
+}
+
+// VisiblePathList returns a PATH list without the folders the sandbox hides, as a sandboxed command
+// will search it. Folders the session makes later can't be in it yet.
+func VisiblePathList(pathList string) string {
+	var keep []string
+	for _, dir := range filepath.SplitList(pathList) {
+		if dir != "" && !Hides(dir) {
+			keep = append(keep, dir)
+		}
+	}
+	return strings.Join(keep, string(filepath.ListSeparator))
 }
 
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/hostinfo"
+	"github.com/Ranjandas/urumi/internal/sandbox"
+	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 	"github.com/Ranjandas/urumi/pkg/version"
@@ -34,22 +37,25 @@ var (
 	safeVersionArg = regexp.MustCompile(`^(-{0,2}version|-v|-V|--client|--short)$`)
 )
 
-// RunPreflight runs every check a profile needs: the driver's own, settings.preflight, and the
-// profile's supervised processes. If the driver can't run its checks, the other results are still
-// returned with the error.
+// RunPreflight runs every check a profile needs: the driver's own, settings.preflight, the profile's
+// own preflight, and its supervised processes. If the driver can't run its checks, the other results
+// are still returned with the error.
 func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfig, packDir, stateDir string, prof schema.ProfileSpec) ([]driver.PreflightResult, error) {
 	results, err := drv.Preflight(ctx, cfg)
 	if err != nil {
 		results = nil
 	}
-	if pf := cfg.Preflight; pf != nil {
-		for _, bin := range pf.Binaries {
-			// The driver already reports its own program, such as docker.
-			reported := slices.ContainsFunc(results, func(r driver.PreflightResult) bool { return r.Name == bin.Name })
-			if !reported || bin.MinVersion != "" {
-				results = append(results, checkBinary(ctx, bin))
-			}
+	sandboxed := runsInSandbox(prof)
+	checked := map[string]bool{}
+	for _, bin := range preflightBinaries(cfg.Preflight, prof.Preflight) {
+		checked[bin.Name] = true
+		// The driver already reports its own program, such as docker.
+		reported := slices.ContainsFunc(results, func(r driver.PreflightResult) bool { return r.Name == bin.Name })
+		if !reported || bin.MinVersion != "" {
+			results = append(results, checkBinary(ctx, bin, sandboxed))
 		}
+	}
+	if pf := cfg.Preflight; pf != nil {
 		for _, name := range pf.EnvVars {
 			results = append(results, checkEnvVar(name))
 		}
@@ -57,7 +63,61 @@ func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfi
 			results = append(results, checkResources(ctx, *pf.Resources, cfg.Driver, stateDir)...)
 		}
 	}
-	return append(results, PreflightProcesses(packDir, prof)...), err
+	// A process whose program is already checked above would only say the same thing twice.
+	procs := prof
+	procs.Processes = slices.DeleteFunc(slices.Clone(prof.Processes), func(p schema.ProcessSpec) bool {
+		return len(p.Command) > 0 && checked[p.Command[0]]
+	})
+	return append(results, PreflightProcesses(packDir, procs)...), err
+}
+
+// preflightBinaries are the programs settings.preflight and the profile's preflight ask for. A
+// profile's entry replaces a scenario-wide one with the same name.
+func preflightBinaries(scenario *schema.Preflight, profile *schema.ProfilePreflight) []schema.BinaryReq {
+	var out []schema.BinaryReq
+	if profile != nil {
+		out = append(out, profile.Binaries...)
+	}
+	if scenario != nil {
+		for _, bin := range scenario.Binaries {
+			if !slices.ContainsFunc(out, func(b schema.BinaryReq) bool { return b.Name == bin.Name }) {
+				out = append(out, bin)
+			}
+		}
+	}
+	return out
+}
+
+// runsInSandbox reports whether the profile's programs run on the computer in the sandbox: its
+// driver runs commands on the computer, and the sandbox is on for it. Containers and machines run
+// their own programs, so their profiles' programs are looked up as before.
+func runsInSandbox(prof schema.ProfileSpec) bool {
+	if prof.Driver != "exec" && prof.Driver != "terraform" {
+		return false
+	}
+	perms, err := sandbox.PermissionsOf(prof.Sandbox)
+	return err == nil && sandbox.Applies(perms)
+}
+
+// findProgram finds name on pathList. When it will run in the sandbox, only the folders the sandbox
+// shows count; hiddenAt is then where it was found instead, in a folder the sandbox hides.
+func findProgram(name, pathList string, sandboxed bool) (found, hiddenAt string, err error) {
+	if !sandboxed {
+		found, err = supervisor.ResolveExecutable(name, pathList, "", "")
+		return found, "", err
+	}
+	if found, err = supervisor.ResolveExecutable(name, sandbox.VisiblePathList(pathList), "", ""); err == nil {
+		return found, "", nil
+	}
+	if other, otherErr := supervisor.ResolveExecutable(name, pathList, "", ""); otherErr == nil {
+		return "", other, err
+	}
+	return "", "", err
+}
+
+// hiddenProgramHint says where to install a program the sandbox can't run.
+func hiddenProgramHint(name string) string {
+	return fmt.Sprintf("Urumi's sandbox doesn't run programs from your home folder or temporary folders. Install %s where the system keeps programs, such as /usr/local/bin, with Homebrew, or with a package manager.", name)
 }
 
 func checkEnvVar(name string) driver.PreflightResult {
@@ -71,7 +131,7 @@ func checkEnvVar(name string) driver.PreflightResult {
 	return driver.PreflightResult{Name: "env." + name, OK: true, Message: "environment variable present"}
 }
 
-func checkBinary(ctx context.Context, bin schema.BinaryReq) driver.PreflightResult {
+func checkBinary(ctx context.Context, bin schema.BinaryReq, sandboxed bool) driver.PreflightResult {
 	res := driver.PreflightResult{Name: "binary." + bin.Name}
 	// A problem blocks the scenario, unless the pack marks the program as optional.
 	problem := func(msg, hint string) driver.PreflightResult {
@@ -84,7 +144,10 @@ func checkBinary(ctx context.Context, bin schema.BinaryReq) driver.PreflightResu
 		return res
 	}
 
-	path, err := exec.LookPath(bin.Name)
+	path, hiddenAt, err := findProgram(bin.Name, os.Getenv("PATH"), sandboxed)
+	if hiddenAt != "" {
+		return problem(fmt.Sprintf("%s is installed in %s, but Urumi's sandbox can't run programs from there", bin.Name, filepath.Dir(hiddenAt)), hiddenProgramHint(bin.Name))
+	}
 	if err != nil {
 		return problem(bin.Name+" was not found in PATH", fmt.Sprintf("Install %s and make sure it is on your PATH.", bin.Name))
 	}

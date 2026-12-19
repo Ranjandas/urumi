@@ -69,6 +69,7 @@ var featureMinVersions = map[string]string{
 	"${{ }} template values": "0.1.0",
 
 	"preflight.binaries.versionArgs": "0.1.0",
+	"profile preflight":              "0.3.0",
 }
 
 var (
@@ -305,6 +306,9 @@ func validateSemantics(packDir string, p *schema.Scenario, issues *[]Issue, warn
 			}
 		}
 
+		if prof.Preflight != nil && len(prof.Preflight.Binaries) > 0 {
+			usedFeatures["profile preflight"] = struct{}{}
+		}
 		if len(prof.Processes) > 0 {
 			usedFeatures["processes"] = struct{}{}
 			validateProcesses(issues, profName, targetSet, profOutputs, prof.Processes)

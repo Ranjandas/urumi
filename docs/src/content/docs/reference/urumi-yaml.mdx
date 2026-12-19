@@ -85,6 +85,7 @@ Each entry under `infrastructure.profiles`. See [Build the lab](/write-packs/lab
 | `env.allow` | list of text | Host variable names copied when `env.inherit` is `allowlist` (commonly includes `PATH`, `LANG`, `TERM`, `TMPDIR`). |
 | `env.set` | map | Variables added to local processes, terminals, hooks, checks, and `solve-all.sh`. Values may be templates (`${{ .session.home }}`, `${{ .outputs.NAME }}`). |
 | `sandbox` | map, or `off` | What the profile's commands on the computer may reach beyond the sandbox's defaults: `network` (`local`, the default, or `internet`), `read` (files and folders outside the lab, starting with `~/` or `/`), and `docker` (`true` to let commands use Docker, shown as high risk). `off` runs them without the sandbox, after asking the person twice. See [Ask for more](/write-packs/lab/#ask-for-more). |
+| `preflight.binaries` | list | Programs this profile needs on the person's computer, on top of `settings.preflight.binaries`, with the same fields. One with the same `name` replaces the scenario-wide entry for this profile. Needs `minAppVersion` 0.3.0. See [Machine checks](/write-packs/lab/#machine-checks). |
 | `processes` | list of [processes](#processes) | Foreground local lab processes started and supervised by Urumi. |
 | `outputs` | list of text | The outputs that templates may use. |
 | `outputMapping` | map | For `terraform`: set target fields from outputs, such as `targets.server.host: server_ip`. |

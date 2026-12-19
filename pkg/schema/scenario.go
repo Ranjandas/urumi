@@ -96,6 +96,12 @@ type Preflight struct {
 	CostWarning string       `yaml:"costWarning,omitempty" json:"costWarning,omitempty"`
 }
 
+// ProfilePreflight declares what one profile needs on the computer, on top of settings.preflight, such
+// as programs that only its local labs run.
+type ProfilePreflight struct {
+	Binaries []BinaryReq `yaml:"binaries,omitempty" json:"binaries,omitempty"`
+}
+
 // BinaryReq checks for a host CLI binary.
 type BinaryReq struct {
 	Name        string   `yaml:"name" json:"name"`
@@ -135,6 +141,7 @@ type ProfileSpec struct {
 	Vars          map[string]string `yaml:"vars,omitempty" json:"vars,omitempty"`
 	Env           *EnvPolicy        `yaml:"env,omitempty" json:"env,omitempty"`
 	Sandbox       *SandboxSpec      `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
+	Preflight     *ProfilePreflight `yaml:"preflight,omitempty" json:"preflight,omitempty"`
 	Processes     []ProcessSpec     `yaml:"processes,omitempty" json:"processes,omitempty"`
 	Outputs       []string          `yaml:"outputs,omitempty" json:"outputs,omitempty"`
 	OutputMapping map[string]string `yaml:"outputMapping,omitempty" json:"outputMapping,omitempty"`
