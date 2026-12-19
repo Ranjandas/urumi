@@ -10,7 +10,7 @@ import (
 
 const (
 	// DefaultCatalogURL is the official catalog, which `urumi ui` subscribes new installs to once.
-	DefaultCatalogURL  = "https://ranjandas.github.io/urumi-packs/catalog.json"
+	DefaultCatalogURL  = "https://packs.urumi.dev/catalog.json"
 	defaultCatalogName = "Urumi Packs"
 	// defaultCatalogKey records in app state that the official catalog was added, so removing it is permanent.
 	defaultCatalogKey = "default_catalog_added"
