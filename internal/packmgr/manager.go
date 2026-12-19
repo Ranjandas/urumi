@@ -881,11 +881,32 @@ func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*
 		}
 	}
 
+	if err := m.checkCatalogFormat(raw); err != nil {
+		return nil, nil, err
+	}
 	idx, err := ParseCatalog(raw)
 	if err != nil {
 		return nil, nil, err
 	}
 	return idx, raw, nil
+}
+
+// checkCatalogFormat says to upgrade Urumi when the catalog needs a newer one to read it, instead of
+// reporting the fields this version doesn't know.
+func (m *Manager) checkCatalogFormat(raw []byte) error {
+	var head struct {
+		Metadata struct {
+			MinAppVersion string `json:"minAppVersion"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal(raw, &head) != nil || head.Metadata.MinAppVersion == "" {
+		return nil
+	}
+	ok, err := version.SatisfiesMin(m.currentVersion, head.Metadata.MinAppVersion)
+	if err != nil || ok {
+		return nil
+	}
+	return fmt.Errorf("this catalog needs Urumi %s or newer, and this is %s. Upgrade Urumi to use it", head.Metadata.MinAppVersion, m.currentVersion)
 }
 
 // ParseCatalog validates a catalog file against the catalog schema and reads it.

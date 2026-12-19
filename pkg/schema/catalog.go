@@ -17,6 +17,8 @@ type CatalogMetadata struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	UpdatedAt   string `json:"updatedAt,omitempty"`
+	// MinAppVersion is the oldest Urumi that reads this catalog's format. Older ones say to upgrade.
+	MinAppVersion string `json:"minAppVersion,omitempty"`
 }
 
 // CatalogPack is a pack in a catalog: where to get it, and what is in it.
@@ -49,4 +51,21 @@ type CatalogItem struct {
 	Duration      string   `json:"duration,omitempty"`
 	Tags          []string `json:"tags,omitempty"`
 	ScenarioCount int      `json:"scenarioCount,omitempty"`
+	// Tools are the programs the scenario may download, in any of its profiles, so people can see them
+	// before they add the pack.
+	Tools []CatalogTool `json:"tools,omitempty"`
+}
+
+// CatalogTool is a tool a scenario may download.
+type CatalogTool struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// Files are its downloads, keyed by platform as os/arch.
+	Files map[string]CatalogToolFile `json:"files"`
+}
+
+// CatalogToolFile is one platform's download of a tool.
+type CatalogToolFile struct {
+	URL  string `json:"url"`
+	Size int64  `json:"size"`
 }

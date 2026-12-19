@@ -236,3 +236,63 @@ func TestCatalogListsCollections(t *testing.T) {
 		t.Errorf("a broken collection: %v", err)
 	}
 }
+
+// A scenario's tools are listed in the catalog, and the catalog says it needs Urumi 0.4.0 to read them.
+func TestCatalogListsToolsAndTheVersionThatReadsThem(t *testing.T) {
+	ctx := context.Background()
+	repo := newPacksRepo(t, t.TempDir())
+	runGit(t, repo, "remote", "add", "origin", "https://example.com/urumi-packs.git")
+	manifest := filepath.Join(repo, "openbao", "second", "urumi.yaml")
+	raw, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("a", 64)
+	withTools := strings.Replace(string(raw), "      driver: exec\n", "      driver: exec\n"+
+		"      tools:\n        - name: tofu\n          version: \"1.11.2\"\n          files:\n"+
+		"            darwin/arm64: { url: \"https://example.com/tofu_darwin_arm64.tar.gz\", sha256: "+sha+", size: 31892527, path: tofu }\n", 1)
+	withTools = strings.Replace(withTools, `minAppVersion: "0.1.0"`, `minAppVersion: "0.4.0"`, 1)
+	if err := os.WriteFile(manifest, []byte(withTools), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, repo)
+
+	cat, err := BuildCatalog(ctx, BuildOptions{Dir: repo})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if cat.Metadata.MinAppVersion != "0.4.0" {
+		t.Errorf("catalog minAppVersion = %q, want 0.4.0", cat.Metadata.MinAppVersion)
+	}
+	var tools []string
+	for _, item := range cat.Packs[0].Contents {
+		for _, tool := range item.Tools {
+			f := tool.Files["darwin/arm64"]
+			tools = append(tools, item.ID+":"+tool.Name+" "+tool.Version+" "+f.URL)
+			if f.Size != 31892527 {
+				t.Errorf("size = %d", f.Size)
+			}
+		}
+	}
+	if strings.Join(tools, ",") != "unseal:tofu 1.11.2 https://example.com/tofu_darwin_arm64.tar.gz" {
+		t.Errorf("tools = %v", tools)
+	}
+
+	// An older Urumi says to upgrade, instead of naming the fields it doesn't know.
+	out, err := json.Marshal(cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "catalog.json")
+	if err := os.WriteFile(file, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := New(Config{Store: nil, PacksDir: t.TempDir(), CurrentVersion: "0.3.0"})
+	if _, _, err := old.fetchAndValidateCatalog(ctx, file); err == nil || !strings.Contains(err.Error(), "needs Urumi 0.4.0 or newer") {
+		t.Errorf("0.3.0 reading the catalog: %v", err)
+	}
+	current := New(Config{Store: nil, PacksDir: t.TempDir(), CurrentVersion: "0.4.0"})
+	if _, _, err := current.fetchAndValidateCatalog(ctx, file); err != nil {
+		t.Errorf("0.4.0 reading the catalog: %v", err)
+	}
+}

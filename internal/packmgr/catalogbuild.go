@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -109,6 +110,8 @@ func BuildCatalog(ctx context.Context, opts BuildOptions) (*schema.Catalog, erro
 		}
 	}
 
+	cat.Metadata.MinAppVersion = catalogFormatVersion(cat)
+
 	raw, err := json.Marshal(cat)
 	if err != nil {
 		return nil, err
@@ -207,9 +210,53 @@ func catalogEntry(packDir, top string) (schema.CatalogPack, []string) {
 			Difficulty: p.Metadata.Difficulty,
 			Duration:   p.Settings.Duration,
 			Tags:       p.Metadata.Tags,
+			Tools:      catalogTools(p),
 		})
 	}
 	return entry, nil
+}
+
+// catalogTools lists the tools a scenario may download, in any of its profiles, once each.
+func catalogTools(p *schema.Scenario) []schema.CatalogTool {
+	var out []schema.CatalogTool
+	seen := map[string]bool{}
+	for _, name := range sortedProfiles(p) {
+		for _, t := range p.Infrastructure.Profiles[name].Tools {
+			key := t.Name + " " + t.Version
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			files := make(map[string]schema.CatalogToolFile, len(t.Files))
+			for platform, f := range t.Files {
+				files[platform] = schema.CatalogToolFile{URL: f.URL, Size: f.Size}
+			}
+			out = append(out, schema.CatalogTool{Name: t.Name, Version: t.Version, Files: files})
+		}
+	}
+	return out
+}
+
+func sortedProfiles(p *schema.Scenario) []string {
+	names := make([]string, 0, len(p.Infrastructure.Profiles))
+	for name := range p.Infrastructure.Profiles {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// catalogFormatVersion is the oldest Urumi that reads the catalog: 0.4.0 when a scenario lists tools,
+// as older versions refuse a catalog with fields they don't know.
+func catalogFormatVersion(cat *schema.Catalog) string {
+	for _, p := range cat.Packs {
+		for _, item := range p.Contents {
+			if len(item.Tools) > 0 {
+				return "0.4.0"
+			}
+		}
+	}
+	return ""
 }
 
 func displayDir(subpath string) string {

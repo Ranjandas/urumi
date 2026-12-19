@@ -604,6 +604,7 @@ export function Library({
               ) : (
                 <CatalogPacks
                   entries={catalogEntries}
+                  platform={versionInfo?.platform}
                   installingId={installingCatalogId}
                   onInstall={(entry) => void handleInstallCatalogPack(entry)}
                 />

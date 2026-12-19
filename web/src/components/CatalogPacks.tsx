@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Clock, Download, Search } from 'lucide-react';
-import type { CatalogItem, CatalogPackEntry } from '../api/types';
+import type { CatalogItem, CatalogPackEntry, CatalogTool } from '../api/types';
 import { topTags } from '../screens/topTags';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
@@ -11,6 +11,28 @@ export interface CatalogPacksProps {
   /** The ID of the pack being installed, if any. */
   installingId: string | null;
   onInstall: (entry: CatalogPackEntry) => void;
+  /** This computer, as os/arch, to show the size of each tool's download for it. */
+  platform?: string;
+}
+
+/** formatSize is a download size for people to read, such as 30 MB. */
+export function formatSize(n: number): string {
+  if (n >= 1 << 30) return `${(n / (1 << 30)).toFixed(1)} GB`;
+  if (n >= 10 << 20) return `${Math.round(n / (1 << 20))} MB`;
+  if (n >= 1 << 20) return `${(n / (1 << 20)).toFixed(1)} MB`;
+  if (n >= 1 << 10) return `${Math.round(n / (1 << 10))} KB`;
+  return `${n} bytes`;
+}
+
+/** toolsLine says what a scenario may download, with the size for this computer when it has a file. */
+function toolsLine(tools: CatalogTool[], platform?: string): string {
+  const names = tools.map((t) => `${t.name} ${t.version}`).join(', ');
+  const sizes = tools.map((t) => (platform ? t.files[platform]?.size : undefined));
+  if (sizes.every((s) => s !== undefined)) {
+    const total = sizes.reduce((a, b) => (a ?? 0) + (b ?? 0), 0) ?? 0;
+    return `May download ${names} (${formatSize(total)})`;
+  }
+  return `May download ${names}`;
 }
 
 /** matches says whether a scenario or collection fits the search text and the chosen tag. */
@@ -21,7 +43,7 @@ function matches(item: CatalogItem, query: string, tag: string): boolean {
 }
 
 /** The packs in the subscribed catalogs, with what is in each, so people can find a scenario before installing. */
-export function CatalogPacks({ entries, installingId, onInstall }: CatalogPacksProps) {
+export function CatalogPacks({ entries, installingId, onInstall, platform }: CatalogPacksProps) {
   const [search, setSearch] = useState('');
   const [tag, setTag] = useState('All');
   const tags = useMemo(() => topTags(entries.flatMap((e) => e.contents ?? [])), [entries]);
@@ -144,6 +166,12 @@ export function CatalogPacks({ entries, installingId, onInstall }: CatalogPacksP
                               </span>
                             ))}
                           </div>
+                        )}
+                        {(item.tools?.length ?? 0) > 0 && (
+                          <p className="flex items-center gap-1 text-[11px] text-[var(--ink2)]">
+                            <Download className="h-3 w-3 shrink-0 text-[var(--accent)]" aria-hidden />
+                            {toolsLine(item.tools ?? [], platform)}
+                          </p>
                         )}
                       </li>
                     ))}
