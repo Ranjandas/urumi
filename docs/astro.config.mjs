@@ -40,6 +40,20 @@ export default defineConfig({
     starlight({
       title: 'Urumi',
       description: 'Real labs. Real problems. Checked automatically. Urumi builds a hands-on lab on your computer, starts the clock and checks your work.',
+      // The image link previews show (1280 x 640).
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://urumi.dev/og/urumi.png' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
+        {
+          tag: 'meta',
+          attrs: {
+            property: 'og:image:alt',
+            content: 'Urumi: Practice is your edge. A Kubernetes scenario in the Urumi workbench, with its practice check passed.',
+          },
+        },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://urumi.dev/og/urumi.png' } },
+      ],
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
         Hero: './src/components/Hero.astro',
