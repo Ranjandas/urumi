@@ -60,7 +60,8 @@ jobs:
           URUMI_SANDBOX_REQUIRED: "1"
         run: |
           $env:URUMI_WXC_EXEC = "$env:GITHUB_WORKSPACE\build\mxc\arm64\wxc-exec.exe"
-          go test -c -o sandbox.test.exe ./internal/sandbox
+          Set-Location internal/sandbox
+          go test -c -o sandbox.test.exe .
           $fail = 0; $crash = 0
           for ($i = 1; $i -le 10; $i++) {
             $t = Measure-Command { $out = & ./sandbox.test.exe 2>&1 | Out-String }
