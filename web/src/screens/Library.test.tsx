@@ -273,7 +273,7 @@ describe('Library collections', () => {
 
 describe('Library official catalog', () => {
   it('says when a catalog could not be downloaded, and retries', async () => {
-    const url = 'https://ranjandas.github.io/urumi-packs/catalog.json';
+    const url = 'https://packs.urumi.dev/catalog.json';
     vi.spyOn(apiClient, 'listCatalogs').mockResolvedValue({
       catalogs: [
         { url, name: 'Urumi Packs', packCount: 0, syncedAt: '1970-01-01T00:00:00Z', pending: true, syncError: 'dial tcp: no route to host' },
