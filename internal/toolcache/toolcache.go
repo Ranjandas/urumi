@@ -535,9 +535,9 @@ func removeAll(dir string) error {
 
 // Entry is one file in the cache.
 type Entry struct {
-	SHA256 string
-	Dir    string
-	Bytes  int64
+	SHA256 string `json:"sha256"`
+	Dir    string `json:"dir"`
+	Bytes  int64  `json:"bytes"`
 }
 
 // List returns the files in the cache, with how much space each takes.

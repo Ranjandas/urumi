@@ -16,7 +16,8 @@
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "updatedAt": { "type": "string" },
+        "minAppVersion": { "type": "string", "minLength": 1 }
       }
     },
     "packs": {
@@ -63,7 +64,31 @@
                 "difficulty": { "type": "string" },
                 "duration": { "type": "string" },
                 "tags": { "type": "array", "items": { "type": "string" } },
-                "scenarioCount": { "type": "integer", "minimum": 0 }
+                "scenarioCount": { "type": "integer", "minimum": 0 },
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "version", "files"],
+                    "properties": {
+                      "name": { "type": "string", "minLength": 1 },
+                      "version": { "type": "string", "minLength": 1 },
+                      "files": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["url", "size"],
+                          "properties": {
+                            "url": { "type": "string", "pattern": "^https://" },
+                            "size": { "type": "integer", "minimum": 1 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }

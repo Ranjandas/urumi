@@ -449,6 +449,14 @@ export interface CatalogItem {
   duration?: string;
   tags?: string[];
   scenarioCount?: number;
+  /** Programs the scenario may download, with one file per platform (os/arch). */
+  tools?: CatalogTool[];
+}
+
+export interface CatalogTool {
+  name: string;
+  version: string;
+  files: Record<string, { url: string; size: number }>;
 }
 
 export interface CatalogPackEntry {

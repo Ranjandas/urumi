@@ -64,3 +64,16 @@ it('searches scenario titles and pack names', () => {
   fireEvent.change(search, { target: { value: 'nothing like this' } });
   expect(screen.getByText('No pack in your catalogs has a scenario that matches.')).toBeInTheDocument();
 });
+
+it('shows what a scenario may download, with the size for this computer', () => {
+  const tofu = { name: 'tofu', version: '1.11.2', files: { 'darwin/arm64': { url: 'https://example.com/t', size: 31892527 } } };
+  const gs = { name: 'gopherstack', version: '1.10.3', files: { 'darwin/arm64': { url: 'https://example.com/g', size: 119105339 } } };
+  const withTools: CatalogPackEntry[] = [
+    { ...base, id: 'opentofu', title: 'OpenTofu', version: '0.2.0', contents: [{ kind: 'Scenario', id: 'aws', title: 'AWS on Your Laptop', tools: [tofu, gs] }] },
+  ];
+  render(<CatalogPacks entries={withTools} installingId={null} onInstall={() => {}} platform="darwin/arm64" />);
+  expect(screen.getByText('May download tofu 1.11.2, gopherstack 1.10.3 (144 MB)')).toBeInTheDocument();
+  cleanup();
+  render(<CatalogPacks entries={withTools} installingId={null} onInstall={() => {}} platform="linux/amd64" />);
+  expect(screen.getByText('May download tofu 1.11.2, gopherstack 1.10.3')).toBeInTheDocument();
+});

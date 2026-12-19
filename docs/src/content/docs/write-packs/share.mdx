@@ -70,6 +70,7 @@ urumi catalog build
 - The tag on the commit, or the current branch, as `ref`, or `--ref`. Updates follow it, so moving to a new tag moves everyone who installed the pack.
 - The commit, so people get exactly the files you validated.
 - What is in it: each scenario's title, summary, difficulty, duration and tags.
+- The [tools a scenario downloads](/write-packs/lab/#tools-urumi-downloads), from any of its profiles: each tool's name, version, and the address and size of its file for each computer. The **Catalog** tab shows them before anyone installs the pack, such as "May download tofu 1.11.2 (30 MB)". Urumi skips the download at Start when a suitable version is already installed.
 
 A scenario that is in no pack stops the build: add an `urumi.yaml` with `kind: Pack` to the folder that holds it.
 
@@ -110,3 +111,5 @@ urumi pack add linux
 ```
 
 When you publish a new catalog, people get it with `urumi catalog sync` or **Sync catalog** in the app. A catalog in the old `catalog.v1` format is refused, with a note to build a new one.
+
+When a scenario lists tools, the build writes `"minAppVersion": "0.4.0"` in the catalog's `metadata`. Urumi 0.4.0 and newer refuse a catalog that needs a newer Urumi, and say which version to upgrade to. Urumi 0.3.0 reads catalogs strictly, so it refuses such a catalog as invalid.

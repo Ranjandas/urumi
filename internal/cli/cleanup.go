@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/store"
+	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/spf13/cobra"
 )
 
@@ -21,6 +22,7 @@ func newCleanupCmd() *cobra.Command {
 	var force bool
 	var jsonOut bool
 	var dbPath string
+	var tools bool
 
 	cmd := &cobra.Command{
 		Use:   "cleanup",
@@ -32,7 +34,10 @@ unless you pass --include-kept. Scenarios that a running Urumi process is using 
 also left alone, unless you pass --force, which destroys them.
 
 Containers and clusters that look like labs, but that this installation has no record
-of, are only listed. Remove them yourself if you recognise them.`,
+of, are only listed. Remove them yourself if you recognise them.
+
+With --tools, it removes the tools Urumi downloaded for labs instead, if no installed
+pack and no session still needs them. A lab that needs one again downloads it again.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if dbPath == "" {
 				home, err := os.UserHomeDir()
@@ -52,6 +57,10 @@ of, are only listed. Remove them yourself if you recognise them.`,
 				return fmt.Errorf("open store: %w", err)
 			}
 			defer st.Close()
+
+			if tools {
+				return cleanupTools(cmd, st, baseDir, dryRun, yes, jsonOut)
+			}
 
 			reg, closeDrivers, err := newDefaultDriverRegistry(baseDir, baseDir)
 			if err != nil {
@@ -177,7 +186,99 @@ of, are only listed. Remove them yourself if you recognise them.`,
 	cmd.Flags().BoolVar(&force, "force", false, "Also destroy sessions that a running Urumi process is using")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit machine-readable JSON output")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
+	cmd.Flags().BoolVar(&tools, "tools", false, "Remove downloaded tools that no installed pack or session needs, instead of labs")
 	return cmd
+}
+
+// cleanupTools removes the downloaded tools that no installed pack declares and no session uses.
+func cleanupTools(cmd *cobra.Command, st *store.Store, baseDir string, dryRun, yes, jsonOut bool) error {
+	packs, err := st.ListInstalledPacks(cmd.Context())
+	if err != nil {
+		return err
+	}
+	var dirs []string
+	for _, p := range packs {
+		if p.LocalPath != "" {
+			dirs = append(dirs, p.LocalPath)
+		}
+	}
+	cache := toolcache.New(filepath.Join(baseDir, "tools"))
+	unused, used, err := engine.UnusedTools(cache, dirs, filepath.Join(baseDir, "sessions"))
+	if err != nil {
+		return err
+	}
+	var size, keptSize int64
+	for _, e := range unused {
+		size += e.Bytes
+	}
+	for _, e := range used {
+		keptSize += e.Bytes
+	}
+	out := cmd.OutOrStdout()
+	report := func(removed []string) error {
+		return json.NewEncoder(out).Encode(map[string]any{
+			"dryRun": dryRun, "unused": nonNilEntries(unused), "used": nonNilEntries(used), "removed": append([]string{}, removed...),
+		})
+	}
+	if len(unused) == 0 {
+		if jsonOut {
+			return report(nil)
+		}
+		fmt.Fprintf(out, "No unused tools. %d downloaded %s still needed (%s).\n", len(used), plural(len(used), "tool is", "tools are"), toolcache.FormatSize(keptSize))
+		return nil
+	}
+	if !jsonOut {
+		fmt.Fprintf(out, "%d downloaded %s no installed pack or session needs (%s):\n", len(unused), plural(len(unused), "tool", "tools"), toolcache.FormatSize(size))
+		for _, e := range unused {
+			fmt.Fprintf(out, "  - %s (%s)\n", e.Dir, toolcache.FormatSize(e.Bytes))
+		}
+		if len(used) > 0 {
+			fmt.Fprintf(out, "Keeping %d still needed (%s).\n", len(used), toolcache.FormatSize(keptSize))
+		}
+	}
+	if dryRun {
+		if jsonOut {
+			return report(nil)
+		}
+		return nil
+	}
+	if !yes && !jsonOut {
+		fmt.Fprint(out, "Remove them? [y/N]: ")
+		line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+		if ans := strings.ToLower(strings.TrimSpace(line)); ans != "y" && ans != "yes" {
+			fmt.Fprintln(out, "Cleanup aborted.")
+			return nil
+		}
+	}
+	if jsonOut && !yes {
+		return fmt.Errorf("add --yes to remove tools with --json")
+	}
+	var removed []string
+	var firstErr error
+	for _, e := range unused {
+		if err := cache.Remove(e.SHA256); err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("remove %s: %w", e.Dir, err)
+			}
+			continue
+		}
+		removed = append(removed, e.SHA256)
+	}
+	if jsonOut {
+		if err := report(removed); err != nil {
+			return err
+		}
+		return firstErr
+	}
+	fmt.Fprintf(out, "Removed %d %s.\n", len(removed), plural(len(removed), "tool", "tools"))
+	return firstErr
+}
+
+func nonNilEntries(e []toolcache.Entry) []toolcache.Entry {
+	if e == nil {
+		return []toolcache.Entry{}
+	}
+	return e
 }
 
 func printLabs(out io.Writer, labs []engine.StrandedLab) {

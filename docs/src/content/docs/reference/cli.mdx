@@ -102,9 +102,16 @@ urumi cleanup --dry-run
 | `--yes` | Remove without asking. |
 | `--include-kept` | Also remove labs you chose to keep after a practice run. Without it, they are listed separately and left running. |
 | `--force` | Also destroy scenarios that a running Urumi process is using. |
+| `--tools` | Remove downloaded tools that nothing uses, instead of labs. See below. |
 | `--json` | Print the result as JSON. |
 
 It finds attempts that are still unfinished or `orphaned`, as well as Docker Compose and Terraform labs from what they left behind, and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for recorded `exec` sessions). Scenarios currently running in another Urumi window are left alone unless you pass `--force`. It can't find programs that a lab's scripts started in the background: remove those yourself. See [A lab is still running](/help/troubleshooting/#a-lab-is-still-running).
+
+```sh
+urumi cleanup --tools --dry-run
+```
+
+With `--tools`, it removes [tools Urumi downloaded](/write-packs/lab/#tools-urumi-downloads) from `~/.urumi/tools` when no scenario in an installed pack lists them and no saved session uses them. It lists each tool with its size, keeps the ones still needed, and asks before it removes anything. With `--json`, add `--yes` to remove them.
 
 ## urumi version
 
