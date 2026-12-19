@@ -164,13 +164,16 @@ Section 'Urumi Linux sandbox inside the distro'
 $bin = "\\wsl.localhost\$Distro\home\lab\bin"
 New-Item -ItemType Directory -Force $bin | Out-Null
 Copy-Item "$env:SPIKE_BIN\*" $bin -Recurse
-git -C $env:GITHUB_WORKSPACE archive --format=tar -o "$env:RUNNER_TEMP\smoke.tar" HEAD packs/smoke-local
+git -C $env:GITHUB_WORKSPACE -c core.autocrlf=false archive --format=tar -o "$env:RUNNER_TEMP\smoke.tar" HEAD packs/smoke-local
 Copy-Item "$env:RUNNER_TEMP\smoke.tar" "\\wsl.localhost\$Distro\home\lab\smoke.tar"
 In 'cd /home/lab && tar -xf smoke.tar && mv packs/smoke-local smoke-local && ls -la smoke-local/infra | tr "\n" ";"' | ForEach-Object { Write-Host "  $_" }
 In 'chown -R lab:lab /home/lab; chmod +x /home/lab/bin/*' | Out-Null
 $t = Measure-Command { In 'cd /home/lab/bin && URUMI_SANDBOX_REQUIRED=1 ./sandbox.test -test.v 2>&1 | tail -40' 'lab' | ForEach-Object { Write-Host "  $_" } }
 Result 'sandboxTests.seconds' ([int]$t.TotalSeconds)
 In 'cd /home/lab/bin && URUMI_SANDBOX_REQUIRED=1 ./sandbox.test -test.v -test.run "TestPermissionsWidenOnlyWhatWasAgreed/internet/connect_to_the_internet_by_name" 2>&1 | tail -15' 'lab' | ForEach-Object { Write-Host "  $_" }
+Result 'dns.labOutsideSandbox' (In 'curl -sS -o /dev/null -w "%{http_code}" --max-time 8 http://example.com/ 2>&1' 'lab')
+Result 'dns.lo' (In 'ip -o addr show lo | tr "\n" ";"')
+Result 'dns.resolvReadableInSandbox' (In 'cat /mnt/wsl/resolv.conf >/dev/null && echo readable' 'lab')
 Result 'sandboxTests.count20' (In 'cd /home/lab/bin && f=0; for i in $(seq 20); do URUMI_SANDBOX_REQUIRED=1 ./sandbox.test >/tmp/st.$i.log 2>&1 || f=$((f+1)); done; echo failures=$f; for i in $(seq 20); do grep -h -- "--- FAIL" /tmp/st.$i.log; done | sort | uniq -c' 'lab')
 In 'cd /home/lab && HOME=/home/lab ./bin/urumi pack test ./smoke-local --trust --profile exec 2>&1 | tail -25' 'lab' | ForEach-Object { Write-Host "  $_" }
 Result 'packTest.exit' $LASTEXITCODE
