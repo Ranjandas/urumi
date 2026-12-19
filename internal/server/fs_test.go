@@ -191,6 +191,60 @@ func TestTargetFSRoutesAndTraversalProtection(t *testing.T) {
 		t.Fatalf("expected 200 overwriting existing file, got %d: %s", status, string(raw))
 	}
 
+	// Rename a file, and refuse to rename over one that exists.
+	status, raw = doJSON(http.MethodPost, baseFS+"/rename", map[string]string{"from": "sub/dir/new.tf", "to": "sub/dir/renamed.tf"})
+	if status != http.StatusOK {
+		t.Fatalf("rename failed: %d %s", status, string(raw))
+	}
+	if _, err := os.Stat(filepath.Join(jailDir, "sub/dir/renamed.tf")); err != nil {
+		t.Fatalf("renamed file missing: %v", err)
+	}
+	status, raw = doJSON(http.MethodPost, baseFS+"/rename", map[string]string{"from": "sub/dir/renamed.tf", "to": "sub/dir/main.tf"})
+	if status != http.StatusConflict {
+		t.Fatalf("expected 409 renaming onto an existing file, got %d: %s", status, string(raw))
+	}
+	status, raw = doJSON(http.MethodGet, baseFS+"/read?path="+url.QueryEscape("sub/dir/main.tf")+"&raw=1", nil)
+	if status != http.StatusOK || string(raw) != "updated = true\n" {
+		t.Fatalf("rename clash changed the existing file: %d %q", status, string(raw))
+	}
+	status, raw = doJSON(http.MethodPost, baseFS+"/rename", map[string]string{"from": "sub/dir/missing.tf", "to": "sub/dir/other.tf"})
+	if status != http.StatusNotFound {
+		t.Fatalf("expected 404 renaming a missing file, got %d: %s", status, string(raw))
+	}
+
+	// Delete a file, then a folder with everything in it.
+	status, raw = doJSON(http.MethodPost, baseFS+"/delete", map[string]string{"path": "sub/dir/renamed.tf"})
+	if status != http.StatusOK {
+		t.Fatalf("delete file failed: %d %s", status, string(raw))
+	}
+	if _, err := os.Stat(filepath.Join(jailDir, "sub/dir/renamed.tf")); !os.IsNotExist(err) {
+		t.Fatalf("deleted file still there: %v", err)
+	}
+	status, raw = doJSON(http.MethodPost, baseFS+"/delete", map[string]string{"path": "sub/dir/renamed.tf"})
+	if status != http.StatusNotFound {
+		t.Fatalf("expected 404 deleting a missing file, got %d: %s", status, string(raw))
+	}
+	status, raw = doJSON(http.MethodPost, baseFS+"/delete", map[string]string{"path": "sub"})
+	if status != http.StatusOK {
+		t.Fatalf("delete folder failed: %d %s", status, string(raw))
+	}
+	if _, err := os.Stat(filepath.Join(jailDir, "sub")); !os.IsNotExist(err) {
+		t.Fatalf("deleted folder still there: %v", err)
+	}
+
+	// The top folder itself can be neither deleted nor renamed.
+	for _, root := range []string{".", "/", jailDir} {
+		if code, body := doJSON(http.MethodPost, baseFS+"/delete", map[string]string{"path": root}); code != http.StatusBadRequest {
+			t.Fatalf("expected 400 deleting the root %q, got %d: %s", root, code, string(body))
+		}
+		if code, body := doJSON(http.MethodPost, baseFS+"/rename", map[string]string{"from": root, "to": "elsewhere"}); code != http.StatusBadRequest {
+			t.Fatalf("expected 400 renaming the root %q, got %d: %s", root, code, string(body))
+		}
+	}
+	if _, err := os.Stat(jailDir); err != nil {
+		t.Fatalf("root folder gone: %v", err)
+	}
+
 	// Traversal attempts must return 400 Bad Request across all endpoints.
 	traversal := "../../etc/passwd"
 	if code, body := doJSON(http.MethodGet, baseFS+"/list?path="+url.QueryEscape(traversal), nil); code != http.StatusBadRequest {
@@ -204,6 +258,15 @@ func TestTargetFSRoutesAndTraversalProtection(t *testing.T) {
 	}
 	if code, body := doJSON(http.MethodPost, baseFS+"/mkdir", map[string]any{"path": traversal}); code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on traversal mkdir, got %d: %s", code, string(body))
+	}
+	if code, body := doJSON(http.MethodPost, baseFS+"/delete", map[string]any{"path": traversal}); code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on traversal delete, got %d: %s", code, string(body))
+	}
+	if code, body := doJSON(http.MethodPost, baseFS+"/rename", map[string]any{"from": "main.tf", "to": traversal}); code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on traversal rename target, got %d: %s", code, string(body))
+	}
+	if code, body := doJSON(http.MethodPost, baseFS+"/rename", map[string]any{"from": traversal, "to": "x"}); code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on traversal rename source, got %d: %s", code, string(body))
 	}
 }
 

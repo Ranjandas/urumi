@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { APIError, apiClient } from '../../api/client';
 import type { TargetEndpoint } from '../../api/types';
-import { EditorWorkspace } from './EditorWorkspace';
+import { EditorWorkspace, TREE_POLL_MS } from './EditorWorkspace';
 
 vi.mock('./MonacoCodeEditor', () => ({
   MonacoCodeEditor: ({
@@ -291,5 +291,135 @@ describe('EditorWorkspace files it cannot edit', () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(trust).toHaveBeenCalledWith('sess-1', 'workstation', 'SHA256:new');
     expect(screen.queryByText('the SSH host key changed')).not.toBeInTheDocument();
+  });
+});
+
+describe('EditorWorkspace file tree', () => {
+  const entry = (path: string, isDir = false) => ({
+    name: path.split('/').pop() as string,
+    path,
+    isDir,
+    size: 0,
+    mode: '0644',
+    modAt: '2026-12-19T00:00:00Z',
+  });
+
+  // listing fakes a disk: each folder lists what `disk` holds for it right now.
+  const fakeDisk = (disk: Record<string, ReturnType<typeof entry>[]>) =>
+    vi.spyOn(apiClient, 'fsList').mockImplementation(async (_s, _t, path = '.') => {
+      const entries = disk[path];
+      if (!entries) throw new APIError(404, 'no such file or directory');
+      return { path, entries };
+    });
+
+  it('shows a file renamed in the terminal inside an open folder, without a click', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const disk = {
+        '.': [entry('/workspace/challenge-1', true)],
+        '/workspace/challenge-1': [entry('/workspace/challenge-1/tfvars.json')],
+      };
+      fakeDisk(disk);
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+
+      fireEvent.click(await screen.findByText('challenge-1'));
+      expect(await screen.findByText('tfvars.json')).toBeInTheDocument();
+
+      // mv tfvars.json terraform.tfvars.json
+      disk['/workspace/challenge-1'] = [entry('/workspace/challenge-1/terraform.tfvars.json')];
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS + 10);
+
+      expect(await screen.findByText('terraform.tfvars.json')).toBeInTheDocument();
+      expect(screen.queryByText('tfvars.json')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reloads open folders, not only the top one, when Refresh is clicked', async () => {
+    const disk = {
+      '.': [entry('/workspace/challenge-1', true)],
+      '/workspace/challenge-1': [entry('/workspace/challenge-1/main.tf')],
+    };
+    fakeDisk(disk);
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    fireEvent.click(await screen.findByText('challenge-1'));
+    await screen.findByText('main.tf');
+
+    disk['/workspace/challenge-1'] = [
+      entry('/workspace/challenge-1/main.tf'),
+      entry('/workspace/challenge-1/outputs.tf'),
+    ];
+    fireEvent.click(screen.getByTitle('Refresh files'));
+    expect(await screen.findByText('outputs.tf')).toBeInTheDocument();
+  });
+
+  it('renames a file and keeps its open tab, under the new name', async () => {
+    const disk = { '.': [entry('/workspace/vars.tf')] };
+    fakeDisk(disk);
+    vi.spyOn(apiClient, 'fsRead').mockResolvedValue({ path: 'vars.tf', content: 'x', size: 1 });
+    const rename = vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+      disk['.'] = [entry('/workspace/variables.tf')];
+      return { from, to };
+    });
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    fireEvent.click(await screen.findByText('vars.tf'));
+    await screen.findByLabelText('Close vars.tf');
+
+    fireEvent.click(screen.getByLabelText('Rename vars.tf'));
+    const input = screen.getByLabelText('New name for vars.tf');
+    fireEvent.change(input, { target: { value: 'variables.tf' } });
+    fireEvent.submit(input);
+
+    await waitFor(() =>
+      expect(rename).toHaveBeenCalledWith(
+        'sess-1',
+        'workstation',
+        '/workspace/vars.tf',
+        '/workspace/variables.tf',
+      ),
+    );
+    expect(await screen.findByLabelText('Close variables.tf')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Close vars.tf')).not.toBeInTheDocument();
+  });
+
+  it('says so when the new name is taken', async () => {
+    fakeDisk({ '.': [entry('/workspace/a.tf'), entry('/workspace/b.tf')] });
+    vi.spyOn(apiClient, 'fsRename').mockRejectedValue(new APIError(409, 'File already exists'));
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    await screen.findByText('a.tf');
+
+    fireEvent.click(screen.getByLabelText('Rename a.tf'));
+    const input = screen.getByLabelText('New name for a.tf');
+    fireEvent.change(input, { target: { value: 'b.tf' } });
+    fireEvent.submit(input);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('b.tf already exists');
+  });
+
+  it('deletes a file only after confirmation, and closes its tab', async () => {
+    const disk = { '.': [entry('/workspace/main.tf')] };
+    fakeDisk(disk);
+    vi.spyOn(apiClient, 'fsRead').mockResolvedValue({ path: 'main.tf', content: 'x', size: 1 });
+    const del = vi.spyOn(apiClient, 'fsDelete').mockImplementation(async (_s, _t, path) => {
+      disk['.'] = [];
+      return { path, deleted: true };
+    });
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    fireEvent.click(await screen.findByText('main.tf'));
+    await screen.findByLabelText('Close main.tf');
+
+    fireEvent.click(screen.getByLabelText('Delete main.tf'));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete main.tf?' });
+    expect(del).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(del).toHaveBeenCalledWith('sess-1', 'workstation', '/workspace/main.tf'),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Close main.tf')).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText('Directory empty')).toBeInTheDocument();
   });
 });

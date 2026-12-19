@@ -88,6 +88,12 @@ message FSWriteRequest {
   uint32 perm = 4;
 }
 
+message FSRenameRequest {
+  bytes target_json = 1;
+  string from = 2;
+  string to = 3;
+}
+
 service DriverService {
   rpc Metadata(Empty) returns (MetadataResponse);
   rpc Preflight(JSONPayload) returns (JSONPayload);
@@ -101,6 +107,8 @@ service DriverService {
   rpc FSReadFile(FSPathRequest) returns (FSReadResponse);
   rpc FSWriteFile(FSWriteRequest) returns (Empty);
   rpc FSMkdirAll(FSPathRequest) returns (Empty);
+  rpc FSRemove(FSPathRequest) returns (Empty);
+  rpc FSRename(FSRenameRequest) returns (Empty);
   rpc Teardown(JSONPayload) returns (stream LogEvent);
   rpc DiscoverOrphans(Empty) returns (JSONPayload);
 }

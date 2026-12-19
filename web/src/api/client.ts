@@ -272,6 +272,24 @@ export const apiClient = {
       },
     ),
 
+  fsDelete: (sessionId: string, targetId: string, path: string) =>
+    requestJSON<{ path: string; deleted: boolean }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/delete`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ path }),
+      },
+    ),
+
+  fsRename: (sessionId: string, targetId: string, from: string, to: string) =>
+    requestJSON<{ from: string; to: string }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/rename`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ from, to }),
+      },
+    ),
+
   upsertAnswer: (
     sessionId: string,
     questionId: string,

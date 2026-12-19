@@ -484,6 +484,56 @@ func (fs *SFTPFS) MkdirAll(ctx context.Context, path string) error {
 	})
 }
 
+// Remove deletes a file, or a directory with everything in it.
+func (fs *SFTPFS) Remove(ctx context.Context, path string) error {
+	p, err := fs.resolve(path)
+	if err != nil {
+		return err
+	}
+	if p == fs.root {
+		return driver.ErrRootPath
+	}
+	return fs.withClient(ctx, func(c *sftp.Client) error {
+		info, err := c.Lstat(p)
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return c.RemoveAll(p)
+		}
+		return c.Remove(p)
+	})
+}
+
+// Rename moves a file or directory. It does not replace one that is already there.
+func (fs *SFTPFS) Rename(ctx context.Context, from, to string) error {
+	src, err := fs.resolve(from)
+	if err != nil {
+		return err
+	}
+	dst, err := fs.resolve(to)
+	if err != nil {
+		return err
+	}
+	if src == fs.root || dst == fs.root {
+		return driver.ErrRootPath
+	}
+	return fs.withClient(ctx, func(c *sftp.Client) error {
+		if _, err := c.Lstat(src); err != nil {
+			return err
+		}
+		if _, err := c.Lstat(dst); err == nil {
+			return fmt.Errorf("%q already exists: %w", to, os.ErrExist)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := c.MkdirAll(filepath.ToSlash(filepath.Dir(dst))); err != nil {
+			return err
+		}
+		return c.Rename(src, dst)
+	})
+}
+
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }

@@ -6,7 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/driver/plugin/driverv1"
@@ -375,4 +379,42 @@ func (f *grpcTargetFS) MkdirAll(ctx context.Context, path string) error {
 		Path:       path,
 	})
 	return err
+}
+
+func (f *grpcTargetFS) Remove(ctx context.Context, path string) error {
+	_, err := f.rpc.FSRemove(ctx, &driverv1.FSPathRequest{
+		TargetJson: f.rawTarget,
+		Path:       path,
+	})
+	return fsError(err)
+}
+
+func (f *grpcTargetFS) Rename(ctx context.Context, from, to string) error {
+	_, err := f.rpc.FSRename(ctx, &driverv1.FSRenameRequest{
+		TargetJson: f.rawTarget,
+		From:       from,
+		To:         to,
+	})
+	return fsError(err)
+}
+
+// fsError turns the status of a file call back into the error the plugin returned.
+func fsError(err error) error {
+	st, ok := status.FromError(err)
+	if err == nil || !ok {
+		return err
+	}
+	switch st.Code() {
+	case codes.NotFound:
+		return fmt.Errorf("%s: %w", st.Message(), os.ErrNotExist)
+	case codes.AlreadyExists:
+		return fmt.Errorf("%s: %w", st.Message(), os.ErrExist)
+	case codes.PermissionDenied:
+		return fmt.Errorf("%s: %w", st.Message(), os.ErrPermission)
+	case codes.FailedPrecondition:
+		return pkgdriver.ErrRootPath
+	case codes.Unimplemented:
+		return errors.New("this driver cannot delete or rename files. Use the terminal instead")
+	}
+	return errors.New(st.Message())
 }

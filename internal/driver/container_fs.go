@@ -265,3 +265,59 @@ func (fs *containerFS) MkdirAll(ctx context.Context, path string) error {
 	}
 	return nil
 }
+
+// Remove deletes a file, or a directory with everything in it.
+func (fs *containerFS) Remove(ctx context.Context, path string) error {
+	p, err := fs.resolve(path)
+	if err != nil {
+		return err
+	}
+	if p == filepath.ToSlash(filepath.Clean(fs.root)) {
+		return driver.ErrRootPath
+	}
+	const script = `if [ ! -e "$1" ] && [ ! -L "$1" ]; then exit 2; fi
+rm -rf -- "$1"`
+	res, err := fs.sh(ctx, script, nil, p)
+	if err != nil {
+		return err
+	}
+	if res.ExitCode == 2 {
+		return fmt.Errorf("delete %q: %w", p, os.ErrNotExist)
+	}
+	if res.ExitCode != 0 {
+		return fmt.Errorf("delete %q failed: %s", p, strings.TrimSpace(res.Stderr))
+	}
+	return nil
+}
+
+// Rename moves a file or directory. It does not replace one that is already there.
+func (fs *containerFS) Rename(ctx context.Context, from, to string) error {
+	src, err := fs.resolve(from)
+	if err != nil {
+		return err
+	}
+	dst, err := fs.resolve(to)
+	if err != nil {
+		return err
+	}
+	root := filepath.ToSlash(filepath.Clean(fs.root))
+	if src == root || dst == root {
+		return driver.ErrRootPath
+	}
+	const script = `if [ ! -e "$1" ] && [ ! -L "$1" ]; then exit 2; fi
+if [ -e "$2" ] || [ -L "$2" ]; then exit 17; fi
+mkdir -p -- "$(dirname -- "$2")" && mv -- "$1" "$2"`
+	res, err := fs.sh(ctx, script, nil, src, dst)
+	if err != nil {
+		return err
+	}
+	switch res.ExitCode {
+	case 0:
+		return nil
+	case 2:
+		return fmt.Errorf("rename %q: %w", src, os.ErrNotExist)
+	case 17:
+		return fmt.Errorf("%q already exists: %w", to, os.ErrExist)
+	}
+	return fmt.Errorf("rename %q failed: %s", src, strings.TrimSpace(res.Stderr))
+}

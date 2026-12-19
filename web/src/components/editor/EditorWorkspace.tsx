@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -12,9 +12,11 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   RefreshCw,
   RotateCw,
   Save,
+  Trash2,
   X,
 } from 'lucide-react';
 import { APIError, apiClient } from '../../api/client';
@@ -71,6 +73,40 @@ function tabKey(targetId: string, path: string): string {
   return `${targetId}\0${path}`;
 }
 
+/** How often the file tree checks for files changed outside the editor, such as in the terminal. */
+export const TREE_POLL_MS = 2500;
+
+function sortEntries(entries: FileEntry[]): FileEntry[] {
+  return [...entries].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function sameEntries(a: FileEntry[] | undefined, b: FileEntry[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  return a.every((e, i) => e.path === b[i].path && e.name === b[i].name && e.isDir === b[i].isDir);
+}
+
+function parentDir(path: string): string {
+  const i = path.lastIndexOf('/');
+  if (i < 0) return '';
+  return i === 0 ? '/' : path.slice(0, i);
+}
+
+function joinPath(dir: string, name: string): string {
+  if (!dir) return name;
+  return dir.endsWith('/') ? `${dir}${name}` : `${dir}/${name}`;
+}
+
+function isSameOrInside(path: string, base: string): boolean {
+  return path === base || path.startsWith(base.endsWith('/') ? base : `${base}/`);
+}
+
+function errorText(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
 export function EditorWorkspace({
   sessionId,
   targets,
@@ -100,6 +136,13 @@ export function EditorWorkspace({
   const [newItemPath, setNewItemPath] = useState('');
   const [createConflictPath, setCreateConflictPath] = useState<string | null>(null);
 
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [deletingPath, setDeletingPath] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [refreshSeq, setRefreshSeq] = useState(0);
+
   const [openTabs, setOpenTabs] = useState<OpenFileTab[]>([]);
   const [webTabs, setWebTabs] = useState<OpenWebTab[]>([]);
   const [activeTabKey, setActiveTabKey] = useState<string>('brief');
@@ -126,10 +169,7 @@ export function EditorWorkspace({
       setChangedHostKey(null);
       try {
         const res = await apiClient.fsList(sessionId, targetId, dirPath);
-        const sorted = [...(res.entries ?? [])].sort((a, b) => {
-          if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-          return a.name.localeCompare(b.name);
-        });
+        const sorted = sortEntries(res.entries ?? []);
         setEntriesByDir((prev) => ({ ...prev, [tabKey(targetId, dirPath)]: sorted }));
       } catch (err) {
         setTreeError(err instanceof Error ? err.message : 'Unable to list files');
@@ -146,6 +186,105 @@ export function EditorWorkspace({
       void loadDirectory(selectedTargetId, '.');
     }
   }, [selectedTargetId, loadDirectory]);
+
+  const expandedRef = useRef(expandedDirs);
+  expandedRef.current = expandedDirs;
+  const pollInFlight = useRef(false);
+
+  // refreshTree lists the top folder and every open folder again. Files can change outside the
+  // editor at any time, for example when the user runs mv or rm in the terminal. A silent refresh
+  // is a background check: it shows no spinner and leaves error messages alone.
+  const refreshTree = useCallback(
+    async (targetId: string, silent = false) => {
+      if (!targetId) return;
+      if (silent && pollInFlight.current) return;
+      if (silent) pollInFlight.current = true;
+      if (!silent) {
+        setTreeLoading(true);
+        setTreeError(null);
+        setChangedHostKey(null);
+      }
+      const prefix = `${targetId}\0`;
+      const dirs = [
+        '.',
+        ...Object.keys(expandedRef.current)
+          .filter((k) => k.startsWith(prefix) && expandedRef.current[k])
+          .map((k) => k.slice(prefix.length))
+          .filter((d) => d !== '.'),
+      ];
+      try {
+        const results = await Promise.all(
+          dirs.map(async (dir) => {
+            try {
+              const res = await apiClient.fsList(sessionId, targetId, dir);
+              return { dir, entries: sortEntries(res.entries ?? []), err: null as unknown };
+            } catch (err) {
+              return { dir, entries: null, err };
+            }
+          }),
+        );
+        const gone = results
+          .filter((r) => r.dir !== '.' && r.err instanceof APIError && r.err.status === 404)
+          .map((r) => tabKey(targetId, r.dir));
+        setEntriesByDir((prev) => {
+          let next = prev;
+          for (const r of results) {
+            const key = tabKey(targetId, r.dir);
+            if (r.entries && !sameEntries(prev[key], r.entries)) {
+              next = { ...next, [key]: r.entries };
+            }
+          }
+          if (gone.length > 0) {
+            next = { ...next };
+            for (const key of gone) delete next[key];
+          }
+          return next;
+        });
+        if (gone.length > 0) {
+          setExpandedDirs((prev) => {
+            const next = { ...prev };
+            for (const key of gone) delete next[key];
+            return next;
+          });
+        }
+        const rootErr = results[0].err;
+        if (!silent && rootErr) {
+          setTreeError(errorText(rootErr, 'Unable to list files'));
+          setChangedHostKey((rootErr instanceof APIError && rootErr.hostKeyFingerprint) || null);
+        }
+      } finally {
+        if (silent) pollInFlight.current = false;
+        else setTreeLoading(false);
+      }
+    },
+    [sessionId],
+  );
+
+  // Keep the tree in step with the disk while it is on screen.
+  useEffect(() => {
+    if (!selectedTargetId || !treeOpen) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshTree(selectedTargetId, true);
+      }
+    };
+    const timer = window.setInterval(tick, TREE_POLL_MS);
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [selectedTargetId, treeOpen, refreshTree]);
+
+  // A refresh asked for while handling an action runs after the state from that action is in place.
+  useEffect(() => {
+    if (refreshSeq > 0 && selectedTargetId) {
+      void refreshTree(selectedTargetId, true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSeq]);
 
   const trustHostKey = async () => {
     if (!changedHostKey) return;
@@ -305,7 +444,7 @@ export function EditorWorkspace({
             t.key === tab.key ? { ...t, savedContent: tab.content, saving: false } : t,
           ),
         );
-        void loadDirectory(tab.targetId, '.');
+        setRefreshSeq((n) => n + 1);
       } catch (err) {
         setOpenTabs((prev) =>
           prev.map((t) => (t.key === tab.key ? { ...t, saving: false } : t)),
@@ -313,16 +452,143 @@ export function EditorWorkspace({
         setEditorError(err instanceof Error ? err.message : 'Failed to save file');
       }
     },
-    [activeTabKey, loadDirectory, openTabs, sessionId],
+    [activeTabKey, openTabs, sessionId],
   );
 
   const handleToggleDir = (dirPath: string) => {
     const key = tabKey(selectedTargetId, dirPath);
     const nextExpanded = !expandedDirs[key];
     setExpandedDirs((prev) => ({ ...prev, [key]: nextExpanded }));
-    if (nextExpanded && !entriesByDir[key]) {
+    // Load the folder every time it opens: what is cached may be out of date.
+    if (nextExpanded) {
       void loadDirectory(selectedTargetId, dirPath);
     }
+  };
+
+  // The folder at the top of the tree, as an absolute path, so that tabs opened by a relative path
+  // (from a question link) can be matched to tree entries, which have absolute paths.
+  const treeRoot = useMemo(() => {
+    const rootEntries = entriesByDir[tabKey(selectedTargetId, '.')];
+    const absolute = rootEntries?.find((e) => e.path.startsWith('/'));
+    if (absolute) return parentDir(absolute.path);
+    const rootPath = editorTargets.find((t) => t.id === selectedTargetId)?.capabilities?.editor
+      ?.rootPath;
+    return rootPath?.startsWith('/') ? rootPath : null;
+  }, [entriesByDir, editorTargets, selectedTargetId]);
+
+  const tabIsUnder = (tab: OpenFileTab, base: string): string | null => {
+    if (tab.targetId !== selectedTargetId) return null;
+    const abs = tab.path.startsWith('/') || !treeRoot ? tab.path : joinPath(treeRoot, tab.path);
+    return isSameOrInside(abs, base) ? abs : null;
+  };
+
+  // forgetTreeState drops what the tree knows about a folder that was renamed or deleted.
+  const forgetTreeState = (base: string, movedTo?: string) => {
+    const prefix = `${selectedTargetId}\0`;
+    const inside = (key: string) =>
+      key.startsWith(prefix) && isSameOrInside(key.slice(prefix.length), base);
+    setEntriesByDir((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([k]) => !inside(k))),
+    );
+    setExpandedDirs((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!inside(k)) {
+          next[k] = v;
+        } else if (movedTo !== undefined && v) {
+          next[tabKey(selectedTargetId, movedTo + k.slice(prefix.length + base.length))] = true;
+        }
+      }
+      return next;
+    });
+  };
+
+  const startRename = (entry: FileEntry) => {
+    setDeletingPath(null);
+    setRenamingPath(entry.path);
+    setRenameValue(entry.name);
+    setRenameError(null);
+  };
+
+  const cancelRename = () => {
+    setRenamingPath(null);
+    setRenameError(null);
+  };
+
+  const submitRename = async (entry: FileEntry) => {
+    const name = renameValue.trim();
+    if (!name || name === entry.name) {
+      cancelRename();
+      return;
+    }
+    const to = joinPath(parentDir(entry.path), name);
+    try {
+      await apiClient.fsRename(sessionId, selectedTargetId, entry.path, to);
+    } catch (err) {
+      setRenameError(
+        err instanceof APIError && err.status === 409
+          ? `${name} already exists`
+          : errorText(err, 'Rename failed'),
+      );
+      return;
+    }
+    cancelRename();
+
+    // Open tabs follow the file, or the files in the folder, to the new name.
+    const moved = new Map<string, string>();
+    const nextTabs = openTabs.map((tab) => {
+      const abs = tabIsUnder(tab, entry.path);
+      if (abs === null) return tab;
+      const newPath = to + abs.slice(entry.path.length);
+      const newKey = tabKey(tab.targetId, newPath);
+      moved.set(tab.key, newKey);
+      return {
+        ...tab,
+        key: newKey,
+        path: newPath,
+        name: newPath.split('/').pop() || newPath,
+        language: detectMonacoLanguage(newPath),
+      };
+    });
+    if (moved.size > 0) {
+      setOpenTabs(nextTabs);
+      const activeMoved = moved.get(activeTabKey);
+      if (activeMoved) setActiveTabKey(activeMoved);
+    }
+    if (entry.isDir) forgetTreeState(entry.path, to);
+    setRefreshSeq((n) => n + 1);
+  };
+
+  const confirmDelete = async (entry: FileEntry) => {
+    setDeleteBusy(true);
+    try {
+      await apiClient.fsDelete(sessionId, selectedTargetId, entry.path);
+    } catch (err) {
+      // Something else, such as the terminal, may have deleted it first. That is what the user wanted.
+      if (!(err instanceof APIError && err.status === 404)) {
+        setTreeError(`Delete ${entry.name}: ${errorText(err, 'failed')}`);
+        setDeleteBusy(false);
+        setDeletingPath(null);
+        return;
+      }
+    }
+    setDeleteBusy(false);
+    setDeletingPath(null);
+
+    const closing = new Set(
+      openTabs.filter((tab) => tabIsUnder(tab, entry.path) !== null).map((t) => t.key),
+    );
+    if (closing.size > 0) {
+      const remaining = openTabs.filter((t) => !closing.has(t.key));
+      setOpenTabs(remaining);
+      if (closing.has(activeTabKey)) {
+        setActiveTabKey(
+          remaining[remaining.length - 1]?.key ?? webTabs[webTabs.length - 1]?.key ?? 'brief',
+        );
+      }
+    }
+    if (entry.isDir) forgetTreeState(entry.path);
+    setRefreshSeq((n) => n + 1);
   };
 
   const handleCreateItem = async (e: FormEvent) => {
@@ -342,7 +608,7 @@ export function EditorWorkspace({
       }
       setCreatingKind(null);
       setNewItemPath('');
-      await loadDirectory(selectedTargetId, '.');
+      setRefreshSeq((n) => n + 1);
       if (creatingKind === 'file') {
         void openFile(selectedTargetId, clean);
       }
@@ -407,56 +673,191 @@ export function EditorWorkspace({
       const isExpanded = expandedDirs[entryKey] ?? false;
       const isSelected = activeTabKey === entryKey;
       const isDirty = dirtyPaths.has(entryKey);
+      const indent = entry.isDir ? 10 + depth * 12 : 26 + depth * 12;
+
+      if (renamingPath === entry.path) {
+        return (
+          <div key={entry.path}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitRename(entry);
+              }}
+              style={{ paddingLeft: `${indent}px` }}
+              className="pr-2 py-0.5"
+            >
+              <input
+                autoFocus
+                aria-label={`New name for ${entry.name}`}
+                value={renameValue}
+                onChange={(e) => {
+                  setRenameValue(e.target.value);
+                  setRenameError(null);
+                }}
+                onFocus={(e) => {
+                  // Select the name without its extension, as most editors do.
+                  const dot = entry.isDir ? -1 : e.target.value.lastIndexOf('.');
+                  e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                onBlur={() => {
+                  if (!renameError) cancelRename();
+                }}
+                className={`w-full rounded border bg-[var(--surface)] px-1.5 py-0.5 text-xs font-mono-tabular outline-none ${
+                  renameError ? 'border-[var(--fail)]' : 'border-[var(--accent)]'
+                }`}
+              />
+              {renameError && (
+                <div role="alert" className="mt-1 text-[11px] text-[var(--fail)]">
+                  {renameError}
+                </div>
+              )}
+            </form>
+            {entry.isDir && isExpanded && renderTreeEntries(entry.path, depth + 1)}
+          </div>
+        );
+      }
+
+      const rowActions = (
+        <span className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <button
+            type="button"
+            title={`Rename ${entry.name}`}
+            aria-label={`Rename ${entry.name}`}
+            onClick={() => startRename(entry)}
+            className="rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            <Pencil className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            title={`Delete ${entry.name}`}
+            aria-label={`Delete ${entry.name}`}
+            onClick={() => {
+              cancelRename();
+              setDeletingPath(entry.path);
+            }}
+            className="rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--surface)] hover:text-[var(--fail)] cursor-pointer"
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
+        </span>
+      );
+
+      const onRowKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          startRename(entry);
+        } else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
+          e.preventDefault();
+          cancelRename();
+          setDeletingPath(entry.path);
+        }
+      };
+
+      const hasUnsavedInside =
+        deletingPath === entry.path &&
+        openTabs.some(
+          (t) => tabIsUnder(t, entry.path) !== null && t.content !== t.savedContent,
+        );
+      const deleteConfirm = deletingPath === entry.path && (
+        <div
+          role="alertdialog"
+          aria-label={`Delete ${entry.name}?`}
+          style={{ marginLeft: `${indent}px` }}
+          className="mr-2 my-1 rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 text-[11px] text-[var(--fail)] space-y-1.5"
+        >
+          <div>
+            Delete <span className="font-mono-tabular font-semibold">{entry.name}</span>
+            {entry.isDir ? ' and everything in it' : ''}? This cannot be undone.
+            {hasUnsavedInside && ' Unsaved changes will be lost.'}
+          </div>
+          <div className="flex justify-end gap-1">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setDeletingPath(null)}
+              className="px-2 py-0.5 text-[var(--ink2)] hover:underline cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteBusy}
+              onClick={() => void confirmDelete(entry)}
+              className="rounded bg-[var(--fail)] px-2 py-0.5 font-medium text-[var(--surface)] disabled:opacity-50 cursor-pointer"
+            >
+              {deleteBusy ? 'Deleting...' : 'Delete'}
+            </button>
+          </div>
+        </div>
+      );
 
       if (entry.isDir) {
         return (
           <div key={entry.path}>
-            <button
-              type="button"
-              onClick={() => handleToggleDir(entry.path)}
-              style={{ paddingLeft: `${10 + depth * 12}px` }}
-              className="w-full flex items-center gap-1.5 pr-2 py-1 text-left text-xs text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {isExpanded ? (
-                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-              )}
-              {isExpanded ? (
-                <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
-              ) : (
-                <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
-              )}
-              <span className="truncate font-mono-tabular">{entry.name}</span>
-            </button>
+            <div className="group flex items-center pr-2 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)]">
+              <button
+                type="button"
+                onClick={() => handleToggleDir(entry.path)}
+                onKeyDown={onRowKeyDown}
+                style={{ paddingLeft: `${indent}px` }}
+                className="flex-1 min-w-0 flex items-center gap-1.5 py-1 text-left text-xs cursor-pointer"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                )}
+                {isExpanded ? (
+                  <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
+                ) : (
+                  <Folder className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
+                )}
+                <span className="truncate font-mono-tabular">{entry.name}</span>
+              </button>
+              {rowActions}
+            </div>
+            {deleteConfirm}
             {isExpanded && renderTreeEntries(entry.path, depth + 1)}
           </div>
         );
       }
 
       return (
-        <button
-          key={entry.path}
-          type="button"
-          onClick={() => void openFile(selectedTargetId, entry.path)}
-          style={{ paddingLeft: `${26 + depth * 12}px` }}
-          className={`w-full flex items-center justify-between gap-1.5 pr-2.5 py-1 text-left text-xs transition-colors cursor-pointer ${
-            isSelected
-              ? 'bg-[var(--tint)] text-[var(--accent)] font-medium'
-              : 'text-[var(--ink)] hover:bg-[var(--well)]'
-          }`}
-        >
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            <FileCode2 className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
-            <span className="truncate font-mono-tabular">{entry.name}</span>
-          </span>
-          {isDirty && (
-            <span
-              aria-label="Unsaved changes"
-              className="w-2 h-2 rounded-full bg-[var(--flagf)] shrink-0"
-            />
-          )}
-        </button>
+        <div key={entry.path}>
+          <div
+            className={`group flex items-center gap-1.5 pr-2.5 text-xs transition-colors ${
+              isSelected
+                ? 'bg-[var(--tint)] text-[var(--accent)] font-medium'
+                : 'text-[var(--ink)] hover:bg-[var(--well)]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => void openFile(selectedTargetId, entry.path)}
+              onKeyDown={onRowKeyDown}
+              style={{ paddingLeft: `${indent}px` }}
+              className="flex-1 min-w-0 inline-flex items-center gap-1.5 py-1 text-left cursor-pointer"
+            >
+              <FileCode2 className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
+              <span className="truncate font-mono-tabular">{entry.name}</span>
+            </button>
+            {rowActions}
+            {isDirty && (
+              <span
+                aria-label="Unsaved changes"
+                className="w-2 h-2 rounded-full bg-[var(--flagf)] shrink-0"
+              />
+            )}
+          </div>
+          {deleteConfirm}
+        </div>
       );
     });
   };
@@ -627,7 +1028,7 @@ export function EditorWorkspace({
                   type="button"
                   title="Refresh files"
                   disabled={!selectedTargetId}
-                  onClick={() => selectedTargetId && void loadDirectory(selectedTargetId, '.')}
+                  onClick={() => selectedTargetId && void refreshTree(selectedTargetId)}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${treeLoading ? 'animate-spin' : ''}`} />

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -180,6 +181,19 @@ type TargetFS interface {
 type ExclusiveWriter interface {
 	WriteFileExclusive(ctx context.Context, path string, data []byte, perm uint32) error
 }
+
+// FileMover is an optional interface implemented by TargetFS backends that
+// can delete and rename files. Remove deletes a file, or a directory with
+// everything in it. Rename moves a file or directory and must fail with an
+// error wrapping os.ErrExist when the destination already exists. Neither
+// may touch the root of the file system.
+type FileMover interface {
+	Remove(ctx context.Context, path string) error
+	Rename(ctx context.Context, from, to string) error
+}
+
+// ErrRootPath is returned when a delete or rename names the root of a TargetFS.
+var ErrRootPath = errors.New("the top folder of the editor cannot be deleted or renamed")
 
 // OrphanResource identifies infrastructure left behind by a crashed or uncleaned session.
 type OrphanResource struct {

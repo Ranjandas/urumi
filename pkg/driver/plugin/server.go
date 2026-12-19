@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pkgdriver "github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/driver/plugin/driverv1"
@@ -297,6 +301,55 @@ func (s *grpcServer) FSMkdirAll(ctx context.Context, req *driverv1.FSPathRequest
 		return nil, err
 	}
 	return &driverv1.Empty{}, nil
+}
+
+func (s *grpcServer) FSRemove(ctx context.Context, req *driverv1.FSPathRequest) (*driverv1.Empty, error) {
+	mover, err := s.fileMover(ctx, req.GetTargetJson())
+	if err != nil {
+		return nil, err
+	}
+	if err := mover.Remove(ctx, req.GetPath()); err != nil {
+		return nil, fsStatusError(err)
+	}
+	return &driverv1.Empty{}, nil
+}
+
+func (s *grpcServer) FSRename(ctx context.Context, req *driverv1.FSRenameRequest) (*driverv1.Empty, error) {
+	mover, err := s.fileMover(ctx, req.GetTargetJson())
+	if err != nil {
+		return nil, err
+	}
+	if err := mover.Rename(ctx, req.GetFrom(), req.GetTo()); err != nil {
+		return nil, fsStatusError(err)
+	}
+	return &driverv1.Empty{}, nil
+}
+
+func (s *grpcServer) fileMover(ctx context.Context, rawTarget []byte) (pkgdriver.FileMover, error) {
+	fs, err := s.targetFS(ctx, rawTarget)
+	if err != nil {
+		return nil, err
+	}
+	mover, ok := fs.(pkgdriver.FileMover)
+	if !ok {
+		return nil, status.Error(codes.Unimplemented, "this driver cannot delete or rename files")
+	}
+	return mover, nil
+}
+
+// fsStatusError keeps the kind of a file error, so the host can tell a missing file from a clash.
+func fsStatusError(err error) error {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, os.ErrExist):
+		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, os.ErrPermission):
+		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, pkgdriver.ErrRootPath):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+	return err
 }
 
 func (s *grpcServer) Teardown(in *driverv1.JSONPayload, stream driverv1.DriverService_TeardownServer) error {
