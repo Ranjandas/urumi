@@ -425,3 +425,38 @@ infrastructure:
 It takes the same fields as `settings.preflight.binaries`. An entry with the same `name` replaces the scenario-wide one for this profile. It needs `metadata.minAppVersion` 0.3.0.
 
 For a profile whose commands run in [the sandbox](#the-sandbox) (`exec` or `terraform`), and for every supervised process, the check looks for programs the way the sandbox will. A program found only in a folder the sandbox hides, such as `~/.local/bin` or `~/go/bin`, fails the check with where it was found and where to install it instead, rather than passing and failing at **Start**.
+
+### Tools Urumi downloads
+
+Some people can't install programs: a managed work laptop, a shared machine, no administrator rights. Others have them in a folder the sandbox hides. For a profile whose commands run on the computer (`exec` or `terraform`), list the programs under `tools`, and Urumi downloads the ones the computer doesn't have a good enough copy of:
+
+```yaml
+infrastructure:
+  profiles:
+    local:
+      driver: exec
+      tools:
+        - name: tofu
+          version: "1.11.2"          # what Urumi downloads, and what you tested with
+          minVersion: "1.6"          # an installed copy this new or newer is used instead
+          versionArgs: ["version"]
+          files:
+            darwin/arm64:
+              url: https://github.com/opentofu/opentofu/releases/download/v1.11.2/tofu_1.11.2_darwin_arm64.tar.gz
+              sha256: 861ba99c07e754a4c266253b7348e994f9ff73d10e17d3634f190c68d9184a80
+              size: 31892527
+            linux/amd64:
+              url: https://github.com/opentofu/opentofu/releases/download/v1.11.2/tofu_1.11.2_linux_amd64.tar.gz
+              sha256: 623e40b30d1c388965d4074fde4be5da6bdfcbe9c35a4190738ee1719475d0cd
+              size: 33828573
+```
+
+- **An installed copy wins when it's good enough.** If the lab's commands can run an installed copy and its version is at least `minVersion` (default: `version`), Urumi uses it and downloads nothing. Otherwise the scenario page says the tool downloads at **Start**, with its size, where it comes from and why, such as "not installed", "installed in ~/.local/bin, where Urumi's sandbox can't run it" or "version 1.5.0 is older than 1.6".
+- **Urumi downloads, not the pack.** Urumi fetches the file itself, outside the sandbox, over HTTPS. A file whose size or SHA-256 differs from what you wrote is refused. Archives (`.tar.gz`, `.tgz`, `.zip`) are unpacked without links or paths that leave the folder, and with fixed limits: 1 GB to download and 2 GB unpacked. `path` names the program inside an archive when it isn't the tool's name at the top. Any other file is the program itself.
+- **Kept once for every lab.** Tools are kept in `~/.urumi/tools`, one read-only folder per file's SHA-256, so starting again works offline. The lab's commands can read and run them, but not change them.
+- **First on `PATH`.** Each tool's folder goes first on `PATH` for the lab's scripts, hooks, supervised processes, checks and terminals, so a process such as `["gopherstack", "serve"]` runs the downloaded copy.
+- **`urumi pack test` downloads them too**, so CI needs no install steps for them.
+
+A platform without a file needs the program installed, as with `preflight.binaries`; `urumi pack validate` warns about the platforms you left out. A tool replaces any `preflight.binaries` entry with the same name, so don't list it in both. Tools need `metadata.minAppVersion` 0.4.0.
+
+To get a release file's SHA-256 and size, GitHub lists both on the release page, or run `gh release view TAG -R OWNER/REPO --json assets --jq '.assets[] | "\(.name) \(.size) \(.digest)"'`.

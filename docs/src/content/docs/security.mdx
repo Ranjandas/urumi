@@ -39,6 +39,8 @@ Every command a pack runs on your computer runs in Urumi's sandbox: lab scripts,
 
 A scenario can [ask for more](/write-packs/lab/#ask-for-more): the internet, files such as `~/.kube/config`, or Docker. You see what it asks for before it starts. Reading your files together with the internet, and Docker, are shown as high risk, because what a scenario reads could then leave your computer.
 
+A scenario can also list [tools for Urumi to download](/write-packs/lab/#tools-urumi-downloads), such as `tofu`, when your computer has no good enough copy that the sandbox can run. Urumi downloads them itself, outside the sandbox, over HTTPS, and refuses a file whose SHA-256 differs from the one the scenario gives. Archives are unpacked without links or paths that leave their folder. Tools are kept read-only in `~/.urumi/tools`: the lab's commands can run them, but not change them. The scenario page lists each download, with its size and where it comes from, before you start. A downloaded tool runs in the sandbox like the lab's other commands.
+
 The sandbox is built on what each system provides:
 
 | System | Built on | Needs |

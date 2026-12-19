@@ -676,3 +676,111 @@ func TestValidateProfilePreflight(t *testing.T) {
 		}
 	})
 }
+
+func TestValidateTools(t *testing.T) {
+	files := map[string]string{
+		"INFRA.md":        "ok",
+		"hooks/post.sh":   "ok",
+		"questions/q1.md": "Use ${{ .outputs.bucket_name }}",
+		"questions/q2.md": "ok",
+	}
+	sha := strings.Repeat("ab", 32)
+	file := func(platform, url, extra string) string {
+		return "            " + platform + ":\n              url: " + url + "\n              sha256: " + sha + "\n              size: 1024\n" + extra
+	}
+	allPlatforms := ""
+	for _, p := range ToolPlatforms {
+		allPlatforms += file(p, "https://example.com/tofu_"+strings.ReplaceAll(p, "/", "_")+".tar.gz", "              path: tofu\n")
+	}
+	withTools := func(minApp, driver, tools string) string {
+		m := strings.ReplaceAll(validManifest, "minAppVersion: 0.0.9", "minAppVersion: "+minApp)
+		return strings.ReplaceAll(m, "      driver: exec", "      driver: "+driver+"\n"+tools)
+	}
+	tool := func(files string) string {
+		return "      tools:\n        - name: tofu\n          version: \"1.11.2\"\n          minVersion: \"1.6\"\n          versionArgs: [\"version\"]\n          files:\n" + files
+	}
+	validate := func(t *testing.T, manifest string) *ValidationReport {
+		t.Helper()
+		rep, err := Validate(writePackFixture(t, manifest, files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	hasMessage := func(list []Issue, path, text string) bool {
+		for _, is := range list {
+			if strings.HasPrefix(is.Path, path) && strings.Contains(is.Message, text) {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("a tool for every platform", func(t *testing.T) {
+		rep := validate(t, withTools("0.4.0", "exec", tool(allPlatforms)))
+		if !rep.Valid || len(rep.Warnings) != 0 {
+			t.Fatalf("want a valid pack without warnings, got issues %+v, warnings %+v", rep.Issues, rep.Warnings)
+		}
+	})
+
+	t.Run("missing platforms are a warning", func(t *testing.T) {
+		rep := validate(t, withTools("0.4.0", "exec", tool(file("darwin/arm64", "https://example.com/tofu", ""))))
+		if !rep.Valid || !hasMessage(rep.Warnings, "infrastructure.profiles.local.tools[0].files", "linux/amd64") {
+			t.Fatalf("want a warning that names the missing platforms, got issues %+v, warnings %+v", rep.Issues, rep.Warnings)
+		}
+	})
+
+	t.Run("it needs Urumi 0.4.0", func(t *testing.T) {
+		rep := validate(t, withTools("0.3.0", "exec", tool(allPlatforms)))
+		if !hasMessage(rep.Warnings, "metadata.minAppVersion", "tools (>= 0.4.0)") {
+			t.Fatalf("want a minAppVersion warning, got %+v", rep.Warnings)
+		}
+	})
+
+	t.Run("only for profiles that run commands on the computer", func(t *testing.T) {
+		rep := validate(t, withTools("0.4.0", "docker-compose", tool(allPlatforms)))
+		if !hasMessage(rep.Issues, "infrastructure.profiles.local.tools", "exec or terraform") {
+			t.Fatalf("want an error, got %+v", rep.Issues)
+		}
+	})
+
+	t.Run("also listed in preflight.binaries is a warning", func(t *testing.T) {
+		rep := validate(t, withTools("0.4.0", "exec", tool(allPlatforms)+"      preflight:\n        binaries:\n          - name: tofu\n"))
+		if !hasMessage(rep.Warnings, "infrastructure.profiles.local.tools[0]", "preflight.binaries") {
+			t.Fatalf("want a warning, got %+v", rep.Warnings)
+		}
+	})
+
+	for name, files := range map[string]string{
+		"an http address":            file("darwin/arm64", "http://example.com/tofu", ""),
+		"no sha256":                  "            darwin/arm64:\n              url: https://example.com/tofu\n              size: 10\n",
+		"a short sha256":             "            darwin/arm64:\n              url: https://example.com/tofu\n              sha256: abc\n              size: 10\n",
+		"no size":                    "            darwin/arm64:\n              url: https://example.com/tofu\n              sha256: " + sha + "\n",
+		"an unknown platform":        file("plan9/amd64", "https://example.com/tofu", ""),
+		"a path outside the archive": file("darwin/arm64", "https://example.com/tofu.zip", "              path: ../tofu\n"),
+		"a path for a plain program": file("darwin/arm64", "https://example.com/tofu", "              path: bin/tofu\n"),
+		"no files":                   "          {}\n",
+	} {
+		t.Run("refuses "+name, func(t *testing.T) {
+			manifest := withTools("0.4.0", "exec", tool(files))
+			if name == "no files" {
+				manifest = withTools("0.4.0", "exec", strings.TrimSuffix(tool(""), "\n")+" {}\n")
+			}
+			rep := validate(t, manifest)
+			about := false
+			for _, is := range rep.Issues {
+				about = about || strings.Contains(is.Path, "tools") || strings.Contains(is.Message, "plan9")
+			}
+			if rep.Valid || !about {
+				t.Errorf("want an error about the tool for %s, got %+v", name, rep.Issues)
+			}
+		})
+	}
+
+	t.Run("refuses a tool name with a folder", func(t *testing.T) {
+		manifest := withTools("0.4.0", "exec", strings.Replace(tool(allPlatforms), "name: tofu", "name: bin/tofu", 1))
+		if rep := validate(t, manifest); rep.Valid {
+			t.Error("want an error")
+		}
+	})
+}

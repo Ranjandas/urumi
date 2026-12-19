@@ -213,6 +213,37 @@
             "binaries": { "$ref": "#/properties/settings/properties/preflight/properties/binaries" }
           }
         },
+        "tools": {
+          "description": "Programs the profile's commands need, which Urumi downloads and checks by SHA-256 when the computer has no good enough copy that the sandbox can run. Each tool's folder goes first on PATH.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version", "files"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+              "version": { "type": "string", "minLength": 1 },
+              "minVersion": { "type": "string" },
+              "versionArgs": { "$ref": "#/properties/settings/properties/preflight/properties/binaries/items/properties/versionArgs" },
+              "files": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": { "pattern": "^(darwin|linux|windows)/(amd64|arm64)$" },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["url", "sha256", "size"],
+                  "properties": {
+                    "url": { "type": "string", "pattern": "^https://" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "size": { "type": "integer", "minimum": 1 },
+                    "path": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
         "sandbox": {
           "description": "What the profile's commands on the computer may reach beyond the sandbox's defaults, or off to run them without the sandbox.",
           "oneOf": [

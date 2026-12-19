@@ -18,6 +18,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/hostinfo"
 	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/supervisor"
+	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 	"github.com/Ranjandas/urumi/pkg/version"
@@ -37,17 +38,26 @@ var (
 	safeVersionArg = regexp.MustCompile(`^(-{0,2}version|-v|-V|--client|--short)$`)
 )
 
-// RunPreflight runs every check a profile needs: the driver's own, settings.preflight, the profile's
-// own preflight, and its supervised processes. If the driver can't run its checks, the other results
-// are still returned with the error.
-func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfig, packDir, stateDir string, prof schema.ProfileSpec) ([]driver.PreflightResult, error) {
+// RunPreflight runs every check a profile needs: the driver's own, its tools, settings.preflight, the
+// profile's own preflight, and its supervised processes. A tool Urumi will download is not a problem.
+// tools is the cache of downloaded tools. If the driver can't run its checks, the other results are
+// still returned with the error.
+func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfig, packDir, stateDir string, prof schema.ProfileSpec, tools *toolcache.Cache) ([]driver.PreflightResult, error) {
 	results, err := drv.Preflight(ctx, cfg)
 	if err != nil {
 		results = nil
 	}
 	sandboxed := runsInSandbox(prof)
 	checked := map[string]bool{}
+	// A tool's own check replaces any check of a program with its name.
+	for _, tool := range prof.Tools {
+		checked[tool.Name] = true
+	}
+	results = append(results, toolChecks(PlanTools(ctx, prof, tools))...)
 	for _, bin := range preflightBinaries(cfg.Preflight, prof.Preflight) {
+		if checked[bin.Name] {
+			continue
+		}
 		checked[bin.Name] = true
 		// The driver already reports its own program, such as docker.
 		reported := slices.ContainsFunc(results, func(r driver.PreflightResult) bool { return r.Name == bin.Name })

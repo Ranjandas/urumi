@@ -44,6 +44,19 @@ type PreflightResult struct {
 	Warning bool   `json:"warning,omitempty"` // with OK: a problem that doesn't block the scenario
 	Message string `json:"message,omitempty"`
 	FixHint string `json:"fixHint,omitempty"`
+	// Download is set when Urumi will download a tool for the lab at Start, instead of using an
+	// installed copy.
+	Download *ToolDownload `json:"download,omitempty"`
+}
+
+// ToolDownload is a tool Urumi will download for a lab.
+type ToolDownload struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	// Host is the server it comes from, such as github.com.
+	Host string `json:"host"`
+	// Size is the download's size in bytes.
+	Size int64 `json:"size"`
 }
 
 // SessionContext carries session and pack identifiers passed to drivers.

@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -194,6 +195,9 @@ type Permissions struct {
 	Read []string `json:"read,omitempty"`
 	// Docker lets commands use Docker's socket.
 	Docker bool `json:"docker,omitempty"`
+	// Tools lists folders of tools Urumi downloaded for the lab, which commands may read and run, and
+	// which stay on PATH.
+	Tools []string `json:"tools,omitempty"`
 }
 
 // PermissionsOf turns a profile's sandbox settings into permissions, with ~ as the person's home folder.
@@ -244,6 +248,26 @@ func Record(stateDir string, perms Permissions) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(stateDir, permissionsFile), b, 0o600)
+}
+
+// RecordTools adds the folders of the tools Urumi downloaded for the session whose state lives in
+// stateDir, so that its commands may read and run them.
+func RecordTools(stateDir string, dirs []string) error {
+	p := ForSession(stateDir, "")
+	if p.err != nil {
+		return p.err
+	}
+	for _, dir := range dirs {
+		if !slices.Contains(p.Allow.Tools, dir) {
+			p.Allow.Tools = append(p.Allow.Tools, dir)
+		}
+	}
+	return Record(stateDir, p.Allow)
+}
+
+// RecordedTools returns the tool folders RecordTools kept for the session whose state lives in stateDir.
+func RecordedTools(stateDir string) []string {
+	return ForSession(stateDir, "").Allow.Tools
 }
 
 // ForSession returns the policy for a session whose state lives in stateDir, with the permissions Record
@@ -369,6 +393,8 @@ type resolved struct {
 	Policy
 	// RealHome is the person's home folder, which commands may not read.
 	RealHome string
+	// Tools is Allow.Tools with links resolved. They are in Read too.
+	Tools []string
 	// Read is Allow.Read with links resolved, without the paths that don't exist.
 	Read []string
 	// DockerSocket is the real path of Docker's socket, when Allow.Docker is set. DockerHost is how
@@ -459,6 +485,20 @@ func (p Policy) resolve() (resolved, error) {
 		}
 		r.Read = append(r.Read, ev)
 	}
+	for _, dir := range p.Allow.Tools {
+		if !filepath.IsAbs(dir) {
+			return r, fmt.Errorf("sandbox: tool folder %s must be a full path", dir)
+		}
+		ev, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return r, fmt.Errorf("sandbox: tool folder %s: %w", dir, err)
+		}
+		if ev == r.RealHome || filepath.Dir(ev) == ev {
+			return r, fmt.Errorf("sandbox: %s is too wide for a tool folder", dir)
+		}
+		r.Tools = append(r.Tools, ev)
+		r.Read = append(r.Read, ev)
+	}
 	if p.Allow.Docker {
 		if err := prepareDocker(&r); err != nil {
 			return r, err
@@ -518,7 +558,7 @@ func envKey(k string) string {
 // visiblePath returns path without the folders the sandbox hides, except the session's own.
 func visiblePath(r resolved, path string) string {
 	hidden := append(hiddenRoots(r), os.Getenv("HOME"))
-	allowed := r.folders()
+	allowed := append(r.folders(), r.Tools...)
 	var keep []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {

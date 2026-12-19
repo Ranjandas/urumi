@@ -234,7 +234,8 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}()
 
 	logLine(fmt.Sprintf("[preflight] running preflight checks (profile=%s driver=%s)...", profName, profSpec.Driver))
-	preflightRes, err := engine.RunPreflight(ctx, drv, drvCfg, absPack, stateDir, profSpec)
+	tools := engine.DefaultToolCache()
+	preflightRes, err := engine.RunPreflight(ctx, drv, drvCfg, absPack, stateDir, profSpec, tools)
 	if err != nil {
 		report.FailureReason = fmt.Sprintf("preflight: %v", err)
 		return report, err
@@ -248,6 +249,25 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		if res.Warning {
 			logLine(fmt.Sprintf("[preflight] warning: %s: %s", res.Name, res.Message))
 		}
+	}
+
+	if len(profSpec.Tools) > 0 {
+		plans := engine.PlanTools(ctx, profSpec, tools)
+		for _, line := range engine.DescribeToolPlans(plans) {
+			logLine("[tools] " + line)
+		}
+		dirs, err := engine.FetchTools(ctx, plans, tools, nil)
+		if err != nil {
+			report.FailureReason = fmt.Sprintf("tools: %v", err)
+			return report, err
+		}
+		if err := sandbox.RecordTools(stateDir, dirs); err != nil {
+			report.FailureReason = fmt.Sprintf("tools: %v", err)
+			return report, err
+		}
+		engine.ApplyToolDirs(envState, dirs)
+		sessCtx.Env = envState.HostEnv
+		ctx = sandbox.WithPolicy(ctx, sandbox.ForSession(stateDir, absPack))
 	}
 
 	var hookOutputs map[string]any
