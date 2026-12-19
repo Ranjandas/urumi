@@ -277,6 +277,54 @@ func (fs *LocalFS) MkdirAll(_ context.Context, path string) error {
 	return plain(path, root.MkdirAll(r, 0o755))
 }
 
+// Remove deletes a file, or a directory with everything in it.
+func (fs *LocalFS) Remove(_ context.Context, path string) error {
+	root, r, err := fs.open(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if r == "." {
+		return driver.ErrRootPath
+	}
+	if _, err := root.Lstat(r); err != nil {
+		return plain(path, err)
+	}
+	return plain(path, root.RemoveAll(r))
+}
+
+// Rename moves a file or directory. It does not replace one that is already there.
+func (fs *LocalFS) Rename(_ context.Context, from, to string) error {
+	src, err := fs.rel(from)
+	if err != nil {
+		return err
+	}
+	root, dst, err := fs.open(to)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if src == "." || dst == "." {
+		return driver.ErrRootPath
+	}
+	srcInfo, err := root.Lstat(src)
+	if err != nil {
+		return plain(from, err)
+	}
+	// On a case-insensitive disk, main.tf and Main.tf are the same file, and renaming one to the other is fine.
+	if dstInfo, err := root.Lstat(dst); err == nil {
+		if src == dst || !os.SameFile(srcInfo, dstInfo) {
+			return fmt.Errorf("%q already exists: %w", to, os.ErrExist)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return plain(to, err)
+	}
+	if err := root.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return plain(to, err)
+	}
+	return plain(from, root.Rename(src, dst))
+}
+
 // waitCtxSleep is a small helper to pause cleanly honoring ctx.
 func waitCtxSleep(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)

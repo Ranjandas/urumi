@@ -186,6 +186,73 @@ func (s *Server) handleFSMkdir(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type fsDeleteRequest struct {
+	Path string `json:"path"`
+}
+
+func (s *Server) handleFSDelete(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	var req fsDeleteRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Path) == "" {
+		writeError(w, http.StatusBadRequest, "path is required")
+		return
+	}
+	mover, ok := tfs.(driver.FileMover)
+	if !ok {
+		writeError(w, http.StatusNotImplemented, "This target cannot delete files from the editor. Use the terminal instead.")
+		return
+	}
+	if err := mover.Remove(r.Context(), req.Path); err != nil {
+		writeFSError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    req.Path,
+		"deleted": true,
+	})
+}
+
+type fsRenameRequest struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+func (s *Server) handleFSRename(w http.ResponseWriter, r *http.Request) {
+	tfs, ok := s.openTargetFS(w, r)
+	if !ok {
+		return
+	}
+	var req fsRenameRequest
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.From) == "" || strings.TrimSpace(req.To) == "" {
+		writeError(w, http.StatusBadRequest, "from and to are required")
+		return
+	}
+	mover, ok := tfs.(driver.FileMover)
+	if !ok {
+		writeError(w, http.StatusNotImplemented, "This target cannot rename files from the editor. Use the terminal instead.")
+		return
+	}
+	if err := mover.Rename(r.Context(), req.From, req.To); err != nil {
+		writeFSError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"from": req.From,
+		"to":   req.To,
+	})
+}
+
 func isPathTraversalError(err error) bool {
 	if err == nil {
 		return false
@@ -204,6 +271,8 @@ func writeFSError(w http.ResponseWriter, err error) {
 	switch {
 	case isPathTraversalError(err):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, driver.ErrRootPath):
+		writeError(w, http.StatusBadRequest, "The top folder cannot be deleted or renamed.")
 	case errors.Is(err, os.ErrExist):
 		writeError(w, http.StatusConflict, "File already exists")
 	case errors.Is(err, os.ErrNotExist):

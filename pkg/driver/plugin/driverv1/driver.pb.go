@@ -947,6 +947,66 @@ func (x *FSWriteRequest) GetPerm() uint32 {
 	return 0
 }
 
+type FSRenameRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TargetJson    []byte                 `protobuf:"bytes,1,opt,name=target_json,json=targetJson,proto3" json:"target_json,omitempty"`
+	From          string                 `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,3,opt,name=to,proto3" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FSRenameRequest) Reset() {
+	*x = FSRenameRequest{}
+	mi := &file_driver_v1_driver_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FSRenameRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FSRenameRequest) ProtoMessage() {}
+
+func (x *FSRenameRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_driver_v1_driver_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FSRenameRequest.ProtoReflect.Descriptor instead.
+func (*FSRenameRequest) Descriptor() ([]byte, []int) {
+	return file_driver_v1_driver_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *FSRenameRequest) GetTargetJson() []byte {
+	if x != nil {
+		return x.TargetJson
+	}
+	return nil
+}
+
+func (x *FSRenameRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *FSRenameRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
 var File_driver_v1_driver_proto protoreflect.FileDescriptor
 
 const file_driver_v1_driver_proto_rawDesc = "" +
@@ -1009,7 +1069,12 @@ const file_driver_v1_driver_proto_rawDesc = "" +
 	"targetJson\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x12\n" +
-	"\x04perm\x18\x04 \x01(\rR\x04perm2\x92\b\n" +
+	"\x04perm\x18\x04 \x01(\rR\x04perm\"V\n" +
+	"\x0fFSRenameRequest\x12\x1f\n" +
+	"\vtarget_json\x18\x01 \x01(\fR\n" +
+	"targetJson\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to2\x9c\t\n" +
 	"\rDriverService\x12E\n" +
 	"\bMetadata\x12\x16.urumi.driver.v1.Empty\x1a!.urumi.driver.v1.MetadataResponse\x12G\n" +
 	"\tPreflight\x12\x1c.urumi.driver.v1.JSONPayload\x1a\x1c.urumi.driver.v1.JSONPayload\x12Q\n" +
@@ -1024,7 +1089,9 @@ const file_driver_v1_driver_proto_rawDesc = "" +
 	"FSReadFile\x12\x1e.urumi.driver.v1.FSPathRequest\x1a\x1f.urumi.driver.v1.FSReadResponse\x12F\n" +
 	"\vFSWriteFile\x12\x1f.urumi.driver.v1.FSWriteRequest\x1a\x16.urumi.driver.v1.Empty\x12D\n" +
 	"\n" +
-	"FSMkdirAll\x12\x1e.urumi.driver.v1.FSPathRequest\x1a\x16.urumi.driver.v1.Empty\x12E\n" +
+	"FSMkdirAll\x12\x1e.urumi.driver.v1.FSPathRequest\x1a\x16.urumi.driver.v1.Empty\x12B\n" +
+	"\bFSRemove\x12\x1e.urumi.driver.v1.FSPathRequest\x1a\x16.urumi.driver.v1.Empty\x12D\n" +
+	"\bFSRename\x12 .urumi.driver.v1.FSRenameRequest\x1a\x16.urumi.driver.v1.Empty\x12E\n" +
 	"\bTeardown\x12\x1c.urumi.driver.v1.JSONPayload\x1a\x19.urumi.driver.v1.LogEvent0\x01\x12G\n" +
 	"\x0fDiscoverOrphans\x12\x16.urumi.driver.v1.Empty\x1a\x1c.urumi.driver.v1.JSONPayloadB@Z>github.com/Ranjandas/urumi/pkg/driver/plugin/driverv1;driverv1b\x06proto3"
 
@@ -1040,7 +1107,7 @@ func file_driver_v1_driver_proto_rawDescGZIP() []byte {
 	return file_driver_v1_driver_proto_rawDescData
 }
 
-var file_driver_v1_driver_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_driver_v1_driver_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_driver_v1_driver_proto_goTypes = []any{
 	(*Empty)(nil),            // 0: urumi.driver.v1.Empty
 	(*JSONPayload)(nil),      // 1: urumi.driver.v1.JSONPayload
@@ -1057,6 +1124,7 @@ var file_driver_v1_driver_proto_goTypes = []any{
 	(*FSPathRequest)(nil),    // 12: urumi.driver.v1.FSPathRequest
 	(*FSReadResponse)(nil),   // 13: urumi.driver.v1.FSReadResponse
 	(*FSWriteRequest)(nil),   // 14: urumi.driver.v1.FSWriteRequest
+	(*FSRenameRequest)(nil),  // 15: urumi.driver.v1.FSRenameRequest
 }
 var file_driver_v1_driver_proto_depIdxs = []int32{
 	8,  // 0: urumi.driver.v1.PTYClientFrame.open:type_name -> urumi.driver.v1.PTYOpen
@@ -1073,24 +1141,28 @@ var file_driver_v1_driver_proto_depIdxs = []int32{
 	12, // 11: urumi.driver.v1.DriverService.FSReadFile:input_type -> urumi.driver.v1.FSPathRequest
 	14, // 12: urumi.driver.v1.DriverService.FSWriteFile:input_type -> urumi.driver.v1.FSWriteRequest
 	12, // 13: urumi.driver.v1.DriverService.FSMkdirAll:input_type -> urumi.driver.v1.FSPathRequest
-	1,  // 14: urumi.driver.v1.DriverService.Teardown:input_type -> urumi.driver.v1.JSONPayload
-	0,  // 15: urumi.driver.v1.DriverService.DiscoverOrphans:input_type -> urumi.driver.v1.Empty
-	2,  // 16: urumi.driver.v1.DriverService.Metadata:output_type -> urumi.driver.v1.MetadataResponse
-	1,  // 17: urumi.driver.v1.DriverService.Preflight:output_type -> urumi.driver.v1.JSONPayload
-	4,  // 18: urumi.driver.v1.DriverService.Provision:output_type -> urumi.driver.v1.ProvisionEvent
-	1,  // 19: urumi.driver.v1.DriverService.Status:output_type -> urumi.driver.v1.JSONPayload
-	1,  // 20: urumi.driver.v1.DriverService.Targets:output_type -> urumi.driver.v1.JSONPayload
-	7,  // 21: urumi.driver.v1.DriverService.Exec:output_type -> urumi.driver.v1.ExecResponse
-	11, // 22: urumi.driver.v1.DriverService.OpenPTY:output_type -> urumi.driver.v1.PTYServerFrame
-	1,  // 23: urumi.driver.v1.DriverService.FSList:output_type -> urumi.driver.v1.JSONPayload
-	1,  // 24: urumi.driver.v1.DriverService.FSStat:output_type -> urumi.driver.v1.JSONPayload
-	13, // 25: urumi.driver.v1.DriverService.FSReadFile:output_type -> urumi.driver.v1.FSReadResponse
-	0,  // 26: urumi.driver.v1.DriverService.FSWriteFile:output_type -> urumi.driver.v1.Empty
-	0,  // 27: urumi.driver.v1.DriverService.FSMkdirAll:output_type -> urumi.driver.v1.Empty
-	5,  // 28: urumi.driver.v1.DriverService.Teardown:output_type -> urumi.driver.v1.LogEvent
-	1,  // 29: urumi.driver.v1.DriverService.DiscoverOrphans:output_type -> urumi.driver.v1.JSONPayload
-	16, // [16:30] is the sub-list for method output_type
-	2,  // [2:16] is the sub-list for method input_type
+	12, // 14: urumi.driver.v1.DriverService.FSRemove:input_type -> urumi.driver.v1.FSPathRequest
+	15, // 15: urumi.driver.v1.DriverService.FSRename:input_type -> urumi.driver.v1.FSRenameRequest
+	1,  // 16: urumi.driver.v1.DriverService.Teardown:input_type -> urumi.driver.v1.JSONPayload
+	0,  // 17: urumi.driver.v1.DriverService.DiscoverOrphans:input_type -> urumi.driver.v1.Empty
+	2,  // 18: urumi.driver.v1.DriverService.Metadata:output_type -> urumi.driver.v1.MetadataResponse
+	1,  // 19: urumi.driver.v1.DriverService.Preflight:output_type -> urumi.driver.v1.JSONPayload
+	4,  // 20: urumi.driver.v1.DriverService.Provision:output_type -> urumi.driver.v1.ProvisionEvent
+	1,  // 21: urumi.driver.v1.DriverService.Status:output_type -> urumi.driver.v1.JSONPayload
+	1,  // 22: urumi.driver.v1.DriverService.Targets:output_type -> urumi.driver.v1.JSONPayload
+	7,  // 23: urumi.driver.v1.DriverService.Exec:output_type -> urumi.driver.v1.ExecResponse
+	11, // 24: urumi.driver.v1.DriverService.OpenPTY:output_type -> urumi.driver.v1.PTYServerFrame
+	1,  // 25: urumi.driver.v1.DriverService.FSList:output_type -> urumi.driver.v1.JSONPayload
+	1,  // 26: urumi.driver.v1.DriverService.FSStat:output_type -> urumi.driver.v1.JSONPayload
+	13, // 27: urumi.driver.v1.DriverService.FSReadFile:output_type -> urumi.driver.v1.FSReadResponse
+	0,  // 28: urumi.driver.v1.DriverService.FSWriteFile:output_type -> urumi.driver.v1.Empty
+	0,  // 29: urumi.driver.v1.DriverService.FSMkdirAll:output_type -> urumi.driver.v1.Empty
+	0,  // 30: urumi.driver.v1.DriverService.FSRemove:output_type -> urumi.driver.v1.Empty
+	0,  // 31: urumi.driver.v1.DriverService.FSRename:output_type -> urumi.driver.v1.Empty
+	5,  // 32: urumi.driver.v1.DriverService.Teardown:output_type -> urumi.driver.v1.LogEvent
+	1,  // 33: urumi.driver.v1.DriverService.DiscoverOrphans:output_type -> urumi.driver.v1.JSONPayload
+	18, // [18:34] is the sub-list for method output_type
+	2,  // [2:18] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name
@@ -1122,7 +1194,7 @@ func file_driver_v1_driver_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_driver_v1_driver_proto_rawDesc), len(file_driver_v1_driver_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

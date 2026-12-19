@@ -194,6 +194,35 @@ func TestComposeDriverLiveDockerIntegration(t *testing.T) {
 		t.Fatalf("existing hello.txt changed after conflict: got=%q err=%v", string(gotHello), err)
 	}
 
+	mover, ok := tfs.(driver.FileMover)
+	if !ok {
+		t.Fatal("expected composeFS to implement driver.FileMover")
+	}
+	if err := mover.Rename(ctx, "/workspace/exclusive-sub/new.txt", "/workspace/exclusive-sub/moved.txt"); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if got, err := tfs.ReadFile(ctx, "/workspace/exclusive-sub/moved.txt"); err != nil || string(got) != "created\n" {
+		t.Fatalf("ReadFile moved.txt: got=%q err=%v", string(got), err)
+	}
+	if err := mover.Rename(ctx, "/workspace/exclusive-sub/moved.txt", "/workspace/hello.txt"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected os.ErrExist renaming onto hello.txt, got %v", err)
+	}
+	if err := mover.Rename(ctx, "/workspace/nope.txt", "/workspace/x.txt"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist renaming a missing file, got %v", err)
+	}
+	if err := mover.Remove(ctx, "/workspace/exclusive-sub"); err != nil {
+		t.Fatalf("Remove folder: %v", err)
+	}
+	if _, err := tfs.Stat(ctx, "/workspace/exclusive-sub"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected removed folder to be gone, got %v", err)
+	}
+	if err := mover.Remove(ctx, "/workspace/exclusive-sub"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist removing a missing folder, got %v", err)
+	}
+	if err := mover.Remove(ctx, "/workspace"); !errors.Is(err, driver.ErrRootPath) {
+		t.Fatalf("expected ErrRootPath removing the root, got %v", err)
+	}
+
 	orphans, err := d.DiscoverOrphans(ctx)
 	if err != nil || len(orphans) == 0 {
 		t.Fatalf("expected active container discovered in orphans check, got %+v err=%v", orphans, err)

@@ -3,6 +3,7 @@ package plugin_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -128,6 +129,29 @@ func TestGRPCPluginFullLifecycle(t *testing.T) {
 	data, err := fs.ReadFile(ctx, "/manifests/pod.yaml")
 	if err != nil || string(data) != "kind: Pod\n" {
 		t.Fatalf("ReadFile: %q err=%v", string(data), err)
+	}
+
+	mover, ok := fs.(pkgdriver.FileMover)
+	if !ok {
+		t.Fatal("expected the plugin file system to implement FileMover")
+	}
+	if err := fs.WriteFile(ctx, "/manifests/svc.yaml", []byte("kind: Service\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile svc: %v", err)
+	}
+	if err := mover.Rename(ctx, "/manifests/svc.yaml", "/manifests/pod.yaml"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected os.ErrExist through gRPC, got %v", err)
+	}
+	if err := mover.Rename(ctx, "/manifests/svc.yaml", "/manifests/service.yaml"); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if err := mover.Remove(ctx, "/manifests/service.yaml"); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if err := mover.Remove(ctx, "/manifests/service.yaml"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist through gRPC, got %v", err)
+	}
+	if err := mover.Remove(ctx, "/"); !errors.Is(err, pkgdriver.ErrRootPath) {
+		t.Fatalf("expected ErrRootPath through gRPC, got %v", err)
 	}
 
 	var tdLogs []string
@@ -297,4 +321,23 @@ func (f *mockFS) WriteFile(_ context.Context, path string, data []byte, perm uin
 
 func (f *mockFS) MkdirAll(_ context.Context, path string) error {
 	return os.MkdirAll(f.resolve(path), 0o755)
+}
+
+func (f *mockFS) Remove(_ context.Context, path string) error {
+	full := f.resolve(path)
+	if full == f.root {
+		return pkgdriver.ErrRootPath
+	}
+	if _, err := os.Lstat(full); err != nil {
+		return err
+	}
+	return os.RemoveAll(full)
+}
+
+func (f *mockFS) Rename(_ context.Context, from, to string) error {
+	dst := f.resolve(to)
+	if _, err := os.Lstat(dst); err == nil {
+		return fmt.Errorf("%q: %w", to, os.ErrExist)
+	}
+	return os.Rename(f.resolve(from), dst)
 }

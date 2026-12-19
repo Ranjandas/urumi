@@ -164,6 +164,79 @@ func TestLocalFSWriteFileExclusive(t *testing.T) {
 	}
 }
 
+func TestLocalFSRemoveAndRename(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	lfs, err := NewLocalFS(root)
+	if err != nil {
+		t.Fatalf("NewLocalFS: %v", err)
+	}
+	var _ driver.FileMover = lfs
+
+	for _, p := range []string{"a/main.tf", "a/vars.tf", "b.tf"} {
+		if err := lfs.WriteFile(ctx, p, []byte(p), 0o644); err != nil {
+			t.Fatalf("WriteFile %s: %v", p, err)
+		}
+	}
+
+	if err := lfs.Rename(ctx, "a/vars.tf", "a/variables.tf"); err != nil {
+		t.Fatalf("Rename: %v", err)
+	}
+	if got, err := lfs.ReadFile(ctx, "a/variables.tf"); err != nil || string(got) != "a/vars.tf" {
+		t.Fatalf("renamed file: got=%q err=%v", got, err)
+	}
+	if err := lfs.Rename(ctx, "b.tf", "a/main.tf"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected os.ErrExist renaming onto a file, got %v", err)
+	}
+	if got, _ := lfs.ReadFile(ctx, "a/main.tf"); string(got) != "a/main.tf" {
+		t.Fatalf("rename clash changed the existing file: %q", got)
+	}
+	if err := lfs.Rename(ctx, "b.tf", "b.tf"); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected os.ErrExist renaming a file to itself, got %v", err)
+	}
+	if err := lfs.Rename(ctx, "missing.tf", "x.tf"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist renaming a missing file, got %v", err)
+	}
+	// Changing only the case works on case-insensitive disks too.
+	if err := lfs.Rename(ctx, "b.tf", "B.tf"); err != nil {
+		t.Fatalf("Rename case only: %v", err)
+	}
+	if got, err := lfs.ReadFile(ctx, "B.tf"); err != nil || string(got) != "b.tf" {
+		t.Fatalf("case-renamed file: got=%q err=%v", got, err)
+	}
+	if err := lfs.Rename(ctx, "a", "c"); err != nil {
+		t.Fatalf("Rename folder: %v", err)
+	}
+
+	if err := lfs.Remove(ctx, "B.tf"); err != nil {
+		t.Fatalf("Remove file: %v", err)
+	}
+	if err := lfs.Remove(ctx, "B.tf"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist removing a missing file, got %v", err)
+	}
+	if err := lfs.Remove(ctx, "c"); err != nil {
+		t.Fatalf("Remove folder: %v", err)
+	}
+	if entries, err := lfs.List(ctx, "."); err != nil || len(entries) != 0 {
+		t.Fatalf("expected an empty root, got %+v err=%v", entries, err)
+	}
+
+	for _, p := range []string{"", ".", "/", root, "a/.."} {
+		if err := lfs.Remove(ctx, p); !errors.Is(err, driver.ErrRootPath) {
+			t.Fatalf("Remove(%q): expected ErrRootPath, got %v", p, err)
+		}
+		if err := lfs.Rename(ctx, p, "x"); !errors.Is(err, driver.ErrRootPath) {
+			t.Fatalf("Rename(%q): expected ErrRootPath, got %v", p, err)
+		}
+	}
+	if err := lfs.Remove(ctx, "../outside"); err == nil {
+		t.Fatal("expected Remove outside the root to fail")
+	}
+	if err := lfs.Rename(ctx, "x", "../outside"); err == nil {
+		t.Fatal("expected Rename outside the root to fail")
+	}
+}
+
 func copyTestDir(t *testing.T, src, dst string) {
 	t.Helper()
 	if err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {

@@ -31,6 +31,8 @@ const (
 	DriverService_FSReadFile_FullMethodName      = "/urumi.driver.v1.DriverService/FSReadFile"
 	DriverService_FSWriteFile_FullMethodName     = "/urumi.driver.v1.DriverService/FSWriteFile"
 	DriverService_FSMkdirAll_FullMethodName      = "/urumi.driver.v1.DriverService/FSMkdirAll"
+	DriverService_FSRemove_FullMethodName        = "/urumi.driver.v1.DriverService/FSRemove"
+	DriverService_FSRename_FullMethodName        = "/urumi.driver.v1.DriverService/FSRename"
 	DriverService_Teardown_FullMethodName        = "/urumi.driver.v1.DriverService/Teardown"
 	DriverService_DiscoverOrphans_FullMethodName = "/urumi.driver.v1.DriverService/DiscoverOrphans"
 )
@@ -51,6 +53,8 @@ type DriverServiceClient interface {
 	FSReadFile(ctx context.Context, in *FSPathRequest, opts ...grpc.CallOption) (*FSReadResponse, error)
 	FSWriteFile(ctx context.Context, in *FSWriteRequest, opts ...grpc.CallOption) (*Empty, error)
 	FSMkdirAll(ctx context.Context, in *FSPathRequest, opts ...grpc.CallOption) (*Empty, error)
+	FSRemove(ctx context.Context, in *FSPathRequest, opts ...grpc.CallOption) (*Empty, error)
+	FSRename(ctx context.Context, in *FSRenameRequest, opts ...grpc.CallOption) (*Empty, error)
 	Teardown(ctx context.Context, in *JSONPayload, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LogEvent], error)
 	DiscoverOrphans(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*JSONPayload, error)
 }
@@ -195,6 +199,26 @@ func (c *driverServiceClient) FSMkdirAll(ctx context.Context, in *FSPathRequest,
 	return out, nil
 }
 
+func (c *driverServiceClient) FSRemove(ctx context.Context, in *FSPathRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, DriverService_FSRemove_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *driverServiceClient) FSRename(ctx context.Context, in *FSRenameRequest, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, DriverService_FSRename_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *driverServiceClient) Teardown(ctx context.Context, in *JSONPayload, opts ...grpc.CallOption) (grpc.ServerStreamingClient[LogEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &DriverService_ServiceDesc.Streams[2], DriverService_Teardown_FullMethodName, cOpts...)
@@ -240,6 +264,8 @@ type DriverServiceServer interface {
 	FSReadFile(context.Context, *FSPathRequest) (*FSReadResponse, error)
 	FSWriteFile(context.Context, *FSWriteRequest) (*Empty, error)
 	FSMkdirAll(context.Context, *FSPathRequest) (*Empty, error)
+	FSRemove(context.Context, *FSPathRequest) (*Empty, error)
+	FSRename(context.Context, *FSRenameRequest) (*Empty, error)
 	Teardown(*JSONPayload, grpc.ServerStreamingServer[LogEvent]) error
 	DiscoverOrphans(context.Context, *Empty) (*JSONPayload, error)
 	mustEmbedUnimplementedDriverServiceServer()
@@ -287,6 +313,12 @@ func (UnimplementedDriverServiceServer) FSWriteFile(context.Context, *FSWriteReq
 }
 func (UnimplementedDriverServiceServer) FSMkdirAll(context.Context, *FSPathRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method FSMkdirAll not implemented")
+}
+func (UnimplementedDriverServiceServer) FSRemove(context.Context, *FSPathRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method FSRemove not implemented")
+}
+func (UnimplementedDriverServiceServer) FSRename(context.Context, *FSRenameRequest) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method FSRename not implemented")
 }
 func (UnimplementedDriverServiceServer) Teardown(*JSONPayload, grpc.ServerStreamingServer[LogEvent]) error {
 	return status.Error(codes.Unimplemented, "method Teardown not implemented")
@@ -513,6 +545,42 @@ func _DriverService_FSMkdirAll_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DriverService_FSRemove_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FSPathRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DriverServiceServer).FSRemove(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DriverService_FSRemove_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DriverServiceServer).FSRemove(ctx, req.(*FSPathRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DriverService_FSRename_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FSRenameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DriverServiceServer).FSRename(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DriverService_FSRename_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DriverServiceServer).FSRename(ctx, req.(*FSRenameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DriverService_Teardown_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(JSONPayload)
 	if err := stream.RecvMsg(m); err != nil {
@@ -588,6 +656,14 @@ var DriverService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "FSMkdirAll",
 			Handler:    _DriverService_FSMkdirAll_Handler,
+		},
+		{
+			MethodName: "FSRemove",
+			Handler:    _DriverService_FSRemove_Handler,
+		},
+		{
+			MethodName: "FSRename",
+			Handler:    _DriverService_FSRename_Handler,
 		},
 		{
 			MethodName: "DiscoverOrphans",

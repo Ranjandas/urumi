@@ -583,6 +583,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/fs/write", s.withSecurity(true, s.handleFSWrite))
 	s.mux.HandleFunc("PUT /api/sessions/{id}/targets/{target}/fs/write", s.withSecurity(true, s.handleFSWrite))
 	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/fs/mkdir", s.withSecurity(true, s.handleFSMkdir))
+	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/fs/delete", s.withSecurity(true, s.handleFSDelete))
+	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/fs/rename", s.withSecurity(true, s.handleFSRename))
 	s.mux.HandleFunc("/", s.withSecurity(false, s.handleSPA))
 }
 
