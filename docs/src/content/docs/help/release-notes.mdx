@@ -5,6 +5,19 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.3.0
+
+A preview that catches programs the sandbox can't run before you start, and lets a profile list the programs it needs. Nothing breaks: packs, sessions and reports from 0.2 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Taking scenarios**
+
+- The scenario page checks programs the way the sandbox will run them. A program installed only in your home folder, such as in `~/.local/bin` or `~/go/bin`, now fails the check on the scenario page, which says where it was found and where to install it instead. Before, the check passed and the lab failed when you pressed **Start**.
+- The official catalog is at `packs.urumi.dev`, and these docs are at `urumi.dev`. If you subscribed with 0.2, the old catalog address keeps working: it redirects to the new one.
+
+**Writing scenarios**
+
+- A profile can list programs that only it needs, under [`preflight.binaries`](/write-packs/lab/#programs-for-one-profile). A profile that runs on the person's computer can ask for `tofu` without blocking people who choose a `docker` profile. It needs `metadata.minAppVersion` 0.3.0.
+
 ## 0.2.1
 
 A fix for the sandbox on macOS. To install it, see [Install a preview](/get-started/install/#install-a-preview).
