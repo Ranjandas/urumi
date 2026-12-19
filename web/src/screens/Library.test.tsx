@@ -269,6 +269,68 @@ describe('Library collections', () => {
     fireEvent.click(start());
     expect(onLaunch).not.toHaveBeenCalled();
   });
+
+  // The cards of the flat list are the buttons that carry aria-pressed.
+  const listCard = (title: string) =>
+    screen
+      .queryAllByRole('button')
+      .filter((b) => b.hasAttribute('aria-pressed') && b.textContent?.includes(title));
+
+  const renderLibrary = (packs: PackSummary[]) =>
+    render(
+      <ThemeProvider>
+        <Library
+          packs={packs}
+          collections={[path]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={async () => {}}
+          onLaunch={async () => {}}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+  it('selects the first step of the first collection to begin with', async () => {
+    const loose: PackSummary = { ...samplePack, id: 'loose', title: 'On its own', references: [] };
+    // The server lists the locked second step first; the sidebar shows the collection first.
+    renderLibrary([loose, second, first]);
+    expect(await screen.findByRole('heading', { name: 'First steps' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Step 1: First steps, open' })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+  });
+
+  it('lists a scenario in its collection only, not a second time in the list', async () => {
+    const loose: PackSummary = { ...samplePack, id: 'loose', title: 'On its own', references: [] };
+    renderLibrary([first, second, loose]);
+    await screen.findByRole('button', { name: /The Path/ });
+
+    expect(screen.getByRole('button', { name: 'Step 1: First steps, open' })).toBeInTheDocument();
+    expect(listCard('First steps')).toHaveLength(0);
+    expect(listCard('Second steps')).toHaveLength(0);
+    expect(listCard('On its own')).toHaveLength(1);
+    expect(screen.queryByText(/No scenarios match/)).toBeNull();
+  });
+
+  it('filters the steps of a collection with the search, and opens it', async () => {
+    renderLibrary([first, second]);
+    await screen.findByRole('button', { name: /The Path/ });
+
+    fireEvent.change(screen.getByLabelText('Search scenarios'), { target: { value: 'second' } });
+    expect(screen.getByRole('button', { name: /The Path/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Step 2: Second steps, locked' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Step 1:/ })).toBeNull();
+    expect(screen.queryByText(/No scenarios match/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Search scenarios'), { target: { value: 'nothing like this' } });
+    expect(screen.queryByRole('button', { name: /The Path/ })).toBeNull();
+    expect(screen.getByText(/No scenarios match/)).toBeInTheDocument();
+  });
 });
 
 describe('Library official catalog', () => {
