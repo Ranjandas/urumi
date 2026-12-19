@@ -1,0 +1,109 @@
+---
+// A picture of how the parts of Urumi nest: a catalog lists packs, a pack
+// holds scenarios and collections, and a scenario holds questions and lab
+// tasks. One pack has two collections that share a scenario, and a scenario
+// that is in no collection, so the picture shows why a collection is not
+// the same thing as its pack. Plain HTML and CSS, so it reflows on a phone
+// and follows the theme.
+type Scenario = { id: string; tone: string; note?: string };
+const scenarios: Scenario[] = [
+  { id: 'warmup', tone: 'a' },
+  { id: 'permissions', tone: 'b', note: 'in both collections' },
+  { id: 'logs', tone: 'c' },
+  { id: 'outage', tone: 'd' },
+  { id: 'sandbox', tone: 'e', note: 'in no collection' },
+];
+const tone = Object.fromEntries(scenarios.map((s) => [s.id, s.tone]));
+const collections = [
+  { title: 'First Steps', rule: 'Pass each step to open the next', steps: ['warmup', 'permissions'] },
+  { title: 'On Call', rule: 'Every step open', steps: ['logs', 'permissions', 'outage'] },
+];
+---
+
+<figure class="cmap not-content">
+  <div
+    class="cmap-catalog"
+    role="img"
+    aria-label="A catalog lists two packs. The Shell Path pack holds five scenarios: warmup, permissions, logs, outage and sandbox. It also holds two collections. First Steps is warmup then permissions, and each step opens when the one before it is passed. On Call is logs, then permissions, then outage, all open. Permissions is in both collections, and sandbox is in none. Another author's pack holds its own scenarios. Inside each scenario are a lab, questions and lab tasks, and checks. One run of a scenario is a session, which ends in a score report."
+  >
+    <div aria-hidden="true">
+      <div class="cmap-head">
+        <span class="cmap-kind">Catalog</span>
+        <span class="cmap-what">Where people find packs, from any author</span>
+        <code class="cmap-file">catalog.json</code>
+      </div>
+
+      <div class="cmap-packs">
+        <div class="cmap-pack">
+          <div class="cmap-head">
+            <span class="cmap-kind">Pack</span>
+            <span class="cmap-name">Shell Path <span class="cmap-ver">v0.3.0</span></span>
+            <code class="cmap-file">kind: Pack</code>
+          </div>
+          <p class="cmap-what cmap-sub">What people add, update, remove and trust, as one piece</p>
+
+          <div class="cmap-group">
+            <div class="cmap-group-label">
+              <span class="cmap-kind cmap-kind-sm">Scenarios</span> what people start
+            </div>
+            <ul class="cmap-scenarios">
+              {scenarios.map((s) => (
+                <li class="cmap-chip" data-tone={s.tone}>
+                  <span class="cmap-dot" />
+                  <span class="cmap-id">{s.id}</span>
+                  {s.note && <span class="cmap-note">{s.note}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div class="cmap-group">
+            <div class="cmap-group-label">
+              <span class="cmap-kind cmap-kind-sm">Collections</span> suggested routes through the pack
+            </div>
+            <ul class="cmap-routes">
+              {collections.map((c) => (
+                <li class="cmap-route">
+                  <div class="cmap-route-head">
+                    <span class="cmap-name">{c.title}</span>
+                    <span class="cmap-rule">{c.rule}</span>
+                  </div>
+                  <ol class="cmap-steps">
+                    {c.steps.map((id, i) => (
+                      <li class="cmap-step" data-tone={tone[id]}>
+                        <span class="cmap-num">{i + 1}</span>
+                        <span class="cmap-id">{id}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div class="cmap-pack cmap-pack-other">
+          <div class="cmap-head">
+            <span class="cmap-kind">Pack</span>
+            <span class="cmap-name">Another author's pack</span>
+          </div>
+          <ul class="cmap-scenarios">
+            <li class="cmap-chip cmap-chip-quiet"><span class="cmap-dot" /><span class="cmap-id">linux-basics</span></li>
+            <li class="cmap-chip cmap-chip-quiet"><span class="cmap-dot" /><span class="cmap-id">networking</span></li>
+          </ul>
+          <p class="cmap-what cmap-sub">Its scenarios and collections stay inside it</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cmap-zoom" aria-hidden="true">
+    <div class="cmap-zoom-title">Inside each scenario</div>
+    <ol class="cmap-flow">
+      <li><strong>Lab</strong><span>built by a profile's driver</span></li>
+      <li><strong>Questions and lab tasks</strong><span>what the person answers and does</span></li>
+      <li><strong>Checks</strong><span>score the lab tasks</span></li>
+    </ol>
+    <p class="cmap-zoom-foot">One run of a scenario is a <strong>session</strong>. It ends in a score report.</p>
+  </div>
+</figure>

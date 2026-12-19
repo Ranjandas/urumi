@@ -1,18 +1,18 @@
 ---
 title: How packs work
-description: The parts of a pack, what happens when someone starts it, and where its lab runs.
+description: The parts of a scenario, what happens when someone starts it, and where its lab runs.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for scenario authors who have tried [Write your first pack](/write-packs/first-pack/) and want to understand the whole picture before they write their own.
+This page is for scenario authors who have tried [Write your first pack](/write-packs/first-pack/) and want to understand the whole picture before they write their own. For how scenarios, packs, collections and catalogs relate, see [How Urumi fits together](/write-packs/concepts/).
 
-## The parts of a pack
+## The parts of a scenario
 
-A pack is a folder. Urumi finds it by its `urumi.yaml` file.
+A scenario is a folder. Urumi finds it by its `urumi.yaml` file, with `kind: Scenario`. A pack is a folder of scenarios: see [Share your pack](/write-packs/share/).
 
 ```text
-my-pack/
+my-scenario/
 ├── urumi.yaml          settings, lab, topics and questions
 ├── INFRA.md           the Lab Brief (any name you like)
 ├── prompts/           one Markdown file per question
@@ -24,13 +24,13 @@ my-pack/
 
 Only `urumi.yaml` and the files it names are required. The `prompts/`, `infra/`, `graders/` and `solutions/` names are the usual layout, and the rest of this guide uses them.
 
-All paths in `urumi.yaml` are relative to the pack folder and start with `./`. A path that leads outside the pack folder is an error.
+All paths in `urumi.yaml` are relative to the scenario folder and start with `./`. A path that leads outside the scenario folder is an error.
 
 `urumi.yaml` has five parts:
 
 | Part | What it holds |
 | --- | --- |
-| `metadata` | The pack's ID, title, version, authors and the text shown in the library. |
+| `metadata` | The scenario's ID, title, version, authors and the text shown in the Library. |
 | `settings` | The time limit, the pass mark, which modes are allowed, and what the computer needs. |
 | `infrastructure` | One or more **profiles**. Each profile says how to build the lab and which machines, or **targets**, it has. |
 | `domains` | The topics. Every question belongs to one, and the score report shows a bar for each. |
@@ -59,15 +59,15 @@ The driver decides where the lab is, and so how far it is kept from the person's
 | `terraform` | Resources made with OpenTofu or Terraform, often cloud machines reached over SSH. | Yes, but it may cost money, and it uses the person's cloud credentials. |
 | A plugin, such as `kind` | Whatever the plugin builds. | Depends on the plugin. |
 
-<Aside type="caution" title="exec packs can read anything the person can">
-With `exec`, the lab is the person's own computer. Their terminal can read the pack folder too, including `solutions/` and `graders/`, so an exec pack can't keep answers secret. Use exec for quick packs and for tasks that really are about the person's own machine. Use Docker Compose when you want the answers out of reach, or when tasks change system settings.
+<Aside type="caution" title="exec scenarios can read anything the person can">
+With `exec`, the lab is the person's own computer. Their terminal can read the scenario folder too, including `solutions/` and `graders/`, so an exec scenario can't keep answers secret. Use exec for quick scenarios and for tasks that really are about the person's own machine. Use Docker Compose when you want the answers out of reach, or when tasks change system settings.
 </Aside>
 
-With `docker-compose`, keep `urumi.yaml`, `graders/` and `solutions/` out of the containers. Don't mount the pack folder into a container. Urumi refuses a profile `config` that points into `graders/` or `solutions/`.
+With `docker-compose`, keep `urumi.yaml`, `graders/` and `solutions/` out of the containers. Don't mount the scenario folder into a container. Urumi refuses a profile `config` that points into `graders/` or `solutions/`.
 
 ## Profiles
 
-A pack can have more than one profile, for example a free `local` profile with Docker Compose and a `cloud` profile with Terraform. Each profile has its own driver, targets and outputs. `defaultProfile` names the one used unless the person picks another on the scenario page.
+A scenario can have more than one profile, for example a free `local` profile with Docker Compose and a `cloud` profile with Terraform. Each profile has its own driver, targets and outputs. `defaultProfile` names the one used unless the person picks another on the scenario page.
 
 Questions and checks name targets by ID, so give the same targets the same IDs in every profile. `pack validate` checks questions against the default profile only, so test each profile with `urumi pack test --profile <name>`.
 
