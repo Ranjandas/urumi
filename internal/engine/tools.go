@@ -100,7 +100,7 @@ func toolChecks(plans []ToolPlan) []driver.PreflightResult {
 		case p.Cached != "":
 			res.Message = fmt.Sprintf("uses %s %s, which Urumi downloaded (%s)", p.Tool.Name, p.Tool.Version, p.Reason)
 		default:
-			res.Message = fmt.Sprintf("downloads %s %s from %s at Start, %s (%s)", p.Tool.Name, p.Tool.Version, toolcache.Host(*p.File), FormatSize(p.File.Size), p.Reason)
+			res.Message = fmt.Sprintf("downloads %s %s from %s at Start, %s (%s)", p.Tool.Name, p.Tool.Version, toolcache.Host(*p.File), toolcache.FormatSize(p.File.Size), p.Reason)
 			res.Download = &driver.ToolDownload{Name: p.Tool.Name, Version: p.Tool.Version, Host: toolcache.Host(*p.File), Size: p.File.Size}
 		}
 		out = append(out, res)
@@ -203,21 +203,6 @@ func DefaultToolCache() *toolcache.Cache {
 	return toolcache.New(filepath.Join(home, ".urumi", "tools"))
 }
 
-// FormatSize is a size for people to read, such as 26 MB.
-func FormatSize(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
-	case n >= 10<<20:
-		return fmt.Sprintf("%d MB", (n+(1<<19))>>20)
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%d KB", (n+(1<<9))>>10)
-	}
-	return fmt.Sprintf("%d bytes", n)
-}
-
 // DescribeToolPlans says, one line per tool, where the lab's copy comes from and why.
 func DescribeToolPlans(plans []ToolPlan) []string {
 	out := make([]string, 0, len(plans))
@@ -230,7 +215,7 @@ func DescribeToolPlans(plans []ToolPlan) []string {
 		case p.Cached != "":
 			out = append(out, fmt.Sprintf("%s: uses %s %s, downloaded before (%s)", p.Tool.Name, p.Tool.Name, p.Tool.Version, p.Reason))
 		default:
-			out = append(out, fmt.Sprintf("%s: downloads %s %s from %s, %s, checked by SHA-256 (%s)", p.Tool.Name, p.Tool.Name, p.Tool.Version, toolcache.Host(*p.File), FormatSize(p.File.Size), p.Reason))
+			out = append(out, fmt.Sprintf("%s: downloads %s %s from %s, %s, checked by SHA-256 (%s)", p.Tool.Name, p.Tool.Name, p.Tool.Version, toolcache.Host(*p.File), toolcache.FormatSize(p.File.Size), p.Reason))
 		}
 	}
 	return out

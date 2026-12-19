@@ -18,8 +18,9 @@ import (
 // needs allowUnsandboxed, which the page sends after asking a second time.
 func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req createSessionRequest, packDir, packID, profile string, review pack.HostReview, asked pack.Grant) bool {
 	if !sandbox.Enabled() || review.Why == pack.WhyContainers {
-		// Nothing to grant: the sandbox isn't running commands, or nothing runs on the computer.
-		asked = pack.Grant{}
+		// Nothing to grant to the sandbox: it isn't running commands, or nothing runs on the computer.
+		// Tools are still downloaded, so a new or changed one is still asked about.
+		asked = pack.Grant{Tools: asked.Tools}
 	}
 	c, err := s.packMgr.CheckConsent(r.Context(), packDir, packID, profile, asked)
 	if err == nil && c.Needed() && req.TrustSource && (!c.NeedsUnsandboxed() || req.AllowUnsandboxed) {
