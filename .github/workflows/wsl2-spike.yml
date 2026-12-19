@@ -1,0 +1,21 @@
+# Spike for #89. Lives only on the wsl2-spike branch; not for main.
+name: WSL2 spike
+on:
+  push:
+    branches: [wsl2-spike]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Probe WSL2 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Probe
+        shell: pwsh
+        run: ./scripts/wsl2-spike/probe.ps1
