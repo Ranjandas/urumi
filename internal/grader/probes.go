@@ -50,6 +50,11 @@ func (g gradeExecEnv) mergedHostEnv() map[string]string {
 	return driver.BuildEnvMap(nil, nil, g.HostBase, g.Vars, g.urumiKeys())
 }
 
+// defaultCheckTimeout limits each check of a question that sets no grading.timeout, so a command that
+// hangs, such as a plan waiting on an endpoint that never answers, can't stall grading. Tests shorten it.
+var defaultCheckTimeout = 2 * time.Minute
+
+// runCheck runs one check under the question's time limit, or defaultCheckTimeout without one.
 func runCheck(
 	ctx context.Context,
 	packDir string,
@@ -64,7 +69,20 @@ func runCheck(
 	targets map[string]driver.TargetEndpoint,
 	scrubber *Scrubber,
 ) CheckResult {
-	res := runCheckUnscrubbed(ctx, packDir, defaultTarget, qTimeout, chk, rc, env, hostBase, cleanEnv, drv, targets, scrubber)
+	limit := qTimeout
+	if limit <= 0 {
+		limit = defaultCheckTimeout
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	res := runCheckUnscrubbed(checkCtx, packDir, defaultTarget, chk, rc, env, hostBase, cleanEnv, drv, targets, scrubber)
+	if ctx.Err() == nil && errors.Is(checkCtx.Err(), context.DeadlineExceeded) && !res.Passed {
+		msg := fmt.Sprintf("the check did not finish within %s; it was stopped (set grading.timeout on the question to change the limit)", limit)
+		res.Status = CheckStatusError
+		res.Score = 0
+		res.Got = msg
+		res.Error = msg
+	}
 	if scrubber != nil {
 		res = scrubber.ScrubCheckResult(res)
 	}
@@ -75,7 +93,6 @@ func runCheckUnscrubbed(
 	ctx context.Context,
 	packDir string,
 	defaultTarget string,
-	qTimeout time.Duration,
 	chk schema.CheckSpec,
 	rc engine.RuntimeContext,
 	env map[string]string,
@@ -89,12 +106,6 @@ func runCheckUnscrubbed(
 	maxScore := chk.Weight
 	if maxScore <= 0 {
 		maxScore = 100
-	}
-
-	if qTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, qTimeout)
-		defer cancel()
 	}
 
 	checkEnv := env

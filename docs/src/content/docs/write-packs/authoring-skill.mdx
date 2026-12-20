@@ -3,8 +3,6 @@ title: Write packs with an AI agent
 description: Use the urumi-pack-author skill to have a coding agent turn your study notes into a tested pack.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
 This page is for scenario authors who use an AI coding agent. Urumi includes an agent skill, `urumi-pack-author`, that teaches an agent how to turn study notes, a workshop guide or a repository of exercises into a pack, and how to test it.
 
 ## Install the skill
@@ -24,10 +22,13 @@ The folder holds:
 ```text
 urumi-pack-author/
 ├── SKILL.md                    the steps the agent follows
-└── references/
-    ├── schema-cheatsheet.md    urumi.yaml fields, targets and hooks
-    ├── probes-and-envfrom.md   probes, matchers and secrets
-    └── starter-pack/           a small pack to start from
+├── references/
+│   ├── schema-cheatsheet.md    urumi.yaml fields, targets and hooks
+│   ├── probes-and-envfrom.md   probes, matchers, time limits, portable shell and secrets
+│   ├── terraform.md            offline providers, grading destroys, Gopherstack notes
+│   └── starter-pack/           a small pack to start from
+└── scripts/
+    └── terraform-tools.py      writes tools entries for Terraform and its providers
 ```
 
 ## Ask your agent
@@ -43,6 +44,10 @@ The skill tells the agent to:
 - use the real probe fields, not guesses
 - load passwords and tokens with `envFrom`, so they are hidden in reports
 - write `solutions/solve-all.sh` and keep going until `urumi pack test` passes
+- write shell that works with BusyBox, GNU and macOS tools
+- install Terraform providers from a local mirror, so a Terraform lab needs no internet
+- keep scenarios that share one lab in step with a generator
+- clean up afterwards with `urumi cleanup --yes`, without waiting for a prompt
 
 ## Check the result yourself
 
@@ -51,10 +56,6 @@ The skill tells the agent to:
 - Take it yourself in practice mode, and read every prompt in the workbench.
 - Check that the questions are your own work, or that you have the right to use them.
 - If the lab uses `exec`, read every script: it runs on the computer of whoever takes the scenario.
-
-<Aside type="caution">
-The skill's schema cheat sheet mentions a `match` field for short answer questions. That field doesn't exist, and `pack validate` rejects it ([#71](https://github.com/Ranjandas/urumi/issues/71)). If your agent adds it, ask it to remove it and list each accepted answer instead.
-</Aside>
 
 ## Try the starter pack
 

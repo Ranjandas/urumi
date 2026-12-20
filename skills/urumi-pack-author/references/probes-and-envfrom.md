@@ -68,6 +68,49 @@ assert:
   "parsed.sealed": false
 ```
 
+## Time Limits
+
+Checks have no `timeout` field; `pack validate` rejects one. Limits per probe:
+
+- Every check of a question stops after the question's `grading.timeout`, or after 2 minutes without it (in Urumi after 0.4.0; up to 0.4.0 there is no limit, and a `command` or `script` check that hangs stalls grading).
+- `http` requests also stop after 15 seconds, and `port`/`tcp` connections after 3.
+
+A check that runs out of time counts as an error, not a fail, and the report is marked incomplete.
+
+```yaml
+questions:
+  - id: q07-plan-clean
+    type: lab
+    domain: config
+    title: "Leave the plan clean"
+    weight: 10
+    target: workstation
+    promptFile: ./prompts/q07.md
+    grading:
+      timeout: "5m"          # each check of this question may run up to 5 minutes
+      checks:
+        - id: plan
+          weight: 1
+          probe: command
+          cmd: "terraform plan -detailed-exitcode -input=false"
+          assert:
+            exit_code: 0
+```
+
+## Portable Shell
+
+The same check or solve often runs in three places: BusyBox in Alpine-based images (including `hashicorp/terraform`), GNU tools in Debian or Ubuntu images, and macOS's BSD tools on the host in a `local` profile. Write for all three:
+
+- Don't use `grep -r --include`: BusyBox has no `--include`. Use `find`:
+  ```sh
+  find . -name '*.tf' -not -path '*/.terraform/*' -exec grep -qE 'resource +"aws_s3_bucket"' {} +
+  ```
+- Don't use `sed -i`: GNU takes `-i`, BSD needs `-i ''`, and one solve can't serve both. In solve scripts, write whole files with a heredoc (`cat > main.tf <<'EOF'`), or append with `>>`.
+- Avoid other GNU-only flags, such as `grep -P`, `readlink -f`, `date -d`, `stat -c`, `sort -V` and `xargs -r`. Use `[ ]`, not `[[ ]]`, and run scripts with `sh`, not `bash`.
+- `jq` and `curl` may be missing in a container; check before relying on them, or parse with `parse: json` and CEL instead.
+
+Test both profiles with `urumi pack test --profile <name>` before calling the scenario done.
+
 ## Runtime Credentials (`envFrom`) & Secret Redaction
 
 Bind credentials produced during the session at Scenario (`grading.envFrom`), Question (`question.grading.envFrom`), or Check (`check.envFrom`) scope:

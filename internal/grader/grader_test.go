@@ -950,7 +950,35 @@ func TestCheckErrorStatusAndIncompleteReport(t *testing.T) {
 		t.Fatalf("expected q-timeout incomplete with Status=error, got %+v", qErr)
 	}
 	cErr := qErr.Checks[0]
-	if cErr.Status != CheckStatusError || cErr.Error == "" {
-		t.Fatalf("expected c-timeout Status=error and non-empty Error, got %+v", cErr)
+	if cErr.Status != CheckStatusError || !strings.Contains(cErr.Error, "did not finish within 40ms") {
+		t.Fatalf("expected c-timeout Status=error naming the limit, got %+v", cErr)
+	}
+}
+
+// A check whose question sets no grading.timeout still stops, so a hung command can't stall grading.
+func TestCheckWithoutTimeoutStopsAtDefault(t *testing.T) {
+	old := defaultCheckTimeout
+	defaultCheckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { defaultCheckTimeout = old })
+
+	pack := &schema.Scenario{
+		Metadata: schema.Metadata{ID: "default-timeout", Title: "Default timeout"},
+		Settings: schema.Settings{Duration: "10m", PassingScore: 70},
+		Domains:  []schema.Domain{{ID: "core", Title: "Core"}},
+		Questions: []schema.Question{{
+			ID: "q-hang", Type: "lab", Domain: "core", Title: "Hangs", Weight: 10,
+			Grading: &schema.QuestionGrading{Checks: []schema.CheckSpec{
+				{ID: "c-hang", Weight: 100, Probe: "command", Where: "host", Cmd: "sleep 30", Assert: map[string]any{"exit_code": 0}},
+			}},
+		}},
+	}
+	start := time.Now()
+	rep := Grade(context.Background(), Options{SessionID: "s-default-timeout", Pack: pack})
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("grading waited %s for a hung check", elapsed)
+	}
+	c := rep.Questions[0].Checks[0]
+	if c.Status != CheckStatusError || !strings.Contains(c.Error, "did not finish within 50ms") {
+		t.Fatalf("expected the hung check to stop with an error naming the limit, got %+v", c)
 	}
 }
