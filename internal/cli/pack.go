@@ -100,6 +100,7 @@ func newPackValidateCmd() *cobra.Command {
 func newPackTestCmd() *cobra.Command {
 	var profile string
 	var keepOnFail bool
+	var processLogs bool
 	var asJSON bool
 	var trust bool
 	var allowUnsandboxed bool
@@ -186,12 +187,13 @@ func newPackTestCmd() *cobra.Command {
 			}
 
 			rep, runErr := packtest.Run(ctx, packtest.Options{
-				PackDir:    args[0],
-				Profile:    profile,
-				Registry:   reg,
-				Store:      st,
-				KeepOnFail: keepOnFail,
-				Log:        logFn,
+				PackDir:     args[0],
+				Profile:     profile,
+				Registry:    reg,
+				Store:       st,
+				KeepOnFail:  keepOnFail,
+				ProcessLogs: processLogs,
+				Log:         logFn,
 			})
 
 			if asJSON && rep != nil {
@@ -235,6 +237,7 @@ func newPackTestCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&trust, "trust", false, "Run the pack's commands on this computer without asking")
 	cmd.Flags().BoolVar(&allowUnsandboxed, "allow-unsandboxed", false, "With --trust, run a scenario that turns the sandbox off")
 	cmd.Flags().BoolVar(&keepOnFail, "keep-on-fail", false, "Preserve provisioned environment on failure for debugging")
+	cmd.Flags().BoolVar(&processLogs, "process-logs", false, "Show the output of the lab's supervised processes as it comes")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output test report as JSON")
 	return cmd
 }
