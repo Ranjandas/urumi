@@ -1,36 +1,18 @@
 ---
 title: Take your first scenario
-description: Add a small practice pack, solve one lab task and one quiz question, and read your score. About 10 minutes.
+description: Install the Ops Bootcamp from the official catalog, solve its first lab in practice mode and read your score. About 15 minutes.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page is for you if you have just installed Urumi and want to see how a scenario works. You will add a small scenario, solve it in practice mode and read your score report. It takes about 10 minutes.
+This page is for you if you have just installed Urumi and want to see how a scenario works. You will install a pack from the official catalog, solve its first scenario in practice mode and read your score report. It takes about 15 minutes.
 
 You need:
 
 - Urumi, installed as described in [Install Urumi](/get-started/install/). Run `urumi version` to check.
-- `git`, so that Urumi can download the scenario.
+- `git`, so that Urumi can download the pack.
+- Docker with Docker Compose, running. The lab is a small Linux container. Docker Desktop, OrbStack, Colima and Docker Engine all work.
 - A terminal and a web browser.
-
-You don't need Docker. The scenario runs its lab on your own computer.
-
-## Add the scenario
-
-A scenario comes in an **pack**: a folder with the questions, the instructions to build the lab and the checks that score your work. Urumi's own repository has a small pack called `smoke-local`.
-
-Add it to your library:
-
-```sh
-urumi pack add https://github.com/Ranjandas/urumi.git \
-  --subpath packs/smoke-local
-```
-
-Urumi downloads the pack and prints where it put it:
-
-```text
-Installed smoke-local v1.0.0 (git) -> ~/.urumi/packs/urumi-…/packs/smoke-local
-```
 
 ## Open Urumi
 
@@ -46,26 +28,40 @@ Urumi opens the **Library** in your browser. If no browser opens, copy the addre
 The address contains a one-time key that signs your browser in. Don't share it. Urumi only accepts connections from your own computer.
 </Aside>
 
+## Install the Ops Bootcamp
+
+Urumi doesn't come with scenarios built in. They come in **packs**: folders with the questions, the instructions to build the lab and the checks that score your work. The first time you open the app, Urumi subscribes you to the official catalog, [Urumi Packs](https://packs.urumi.dev/), which lists the packs the Urumi maintainers look after.
+
+![The Catalog tab of the Library. The Urumi Packs catalog at packs.urumi.dev is subscribed, with 6 packs. The search box says bootcamp, and the Ops Bootcamp pack is listed with its Install button, its Ops Bootcamp collection of 5 scenarios, and scenarios such as Git First Aid and Processes and Logs.](../../../assets/screenshots/catalog.png)
+
+1. Select the **Catalog** tab at the top of the Library.
+2. Find **Ops Bootcamp**. Type `bootcamp` in the search box if you don't see it.
+3. Select **Install**.
+
+Urumi downloads the pack, checks it and switches back to the **Installed** tab. You can do the same from the terminal with `urumi pack add ops-bootcamp`.
+
 ## Choose the scenario
 
-![The Library. The Urumi CI Smoke Trial is selected on the left. On the right are its time limit, pass mark, the two profiles docker and exec, the Practice / Strict switch and the Start button, and the Your machine checks, all marked Ready.](../../../assets/screenshots/library.png)
+The Ops Bootcamp is a **collection**: five short scenarios in order, from your first shell to your first OpenTofu apply. Each one opens when you pass the one before it, so only the first is open now.
 
-1. Select **Urumi CI Smoke Trial** in the list on the left. Its details open on the right: 15 minutes, 70% to pass.
-2. Under **Infrastructure profile**, choose **exec**. A profile is one way of building the lab. The `exec` profile runs the lab on your computer, so it needs nothing else installed. The `docker` profile builds the same lab in a container.
-3. Look at **Your machine**. Urumi checks that your computer has what the profile needs. Every row should say **Ready**. If a row is not ready, open it to see how to fix it, then select **Re-check**.
+![The Library. The Ops Bootcamp collection on the left shows 0 of 5 passed, with Files and Permissions open and the other four steps locked. On the right are the details of Files and Permissions: 15 minutes, 70% to pass, Contained, the Practice / Strict switch and the Start button, and the Your machine checks, all marked Ready.](../../../assets/screenshots/library.png)
+
+1. Select **Files and Permissions** in the collection. Its details open on the right: 15 minutes, 70% to pass.
+2. Look at **On your computer**. It says **Contained**, because the lab runs only in a container.
+3. Look at **Your machine**. Urumi checks that your computer has what the lab needs, here Docker and Docker Compose. Every row should say **Ready**. If a row is not ready, it says how to fix it. Fix it, then select **Re-check**.
 
 Above the **Start** button, a switch picks the mode:
 
 - **Practice** lets you check each answer as you go and see hints.
 - **Strict** works like the real thing: the clock runs, with no hints and no checks until you submit.
 
-Leave it on **Practice** and select **Start**. The first time, Urumi asks whether you trust the scenario, because it can run commands on your computer. It lists what the scenario does there. This one runs its lab scripts, a terminal and its checks on your computer, in a folder of its own, and its commands see only a few of your environment variables. Select **Trust and start**.
+Leave it on **Practice** and select **Start**. The first time, Urumi asks whether you trust the pack, because a pack can run commands on your computer. It lists what the pack does there. This one runs nothing on your computer: everything happens in containers. Select **Trust and start**. You won't be asked again for the other scenarios in this pack.
 
 ## Wait for the lab
 
-Urumi builds the lab and shows each step. This one takes a second or two. A larger lab, such as a set of containers, can take a few minutes.
+Urumi builds the lab and shows each step. The first time, Docker downloads a small Linux image, which takes a few seconds. After that, the lab is ready in a second or two. A larger lab, such as a Kubernetes cluster, can take a few minutes.
 
-![The lab build screen titled Your lab is ready. Five steps are ticked, from Verify machine pre-flight requirements to Resolve topology and questions. The build log on the right shows the up script and the setup hook running. The Enter practice button is at the bottom left.](../../../assets/screenshots/lab-ready.png)
+![The lab build screen titled Your lab is ready. Five steps are ticked, from Verify machine pre-flight requirements to Resolve topology and questions. The build log on the right shows Docker Compose creating the network and the workstation container, and the Set up the lab hook running. The Enter practice button is at the bottom left.](../../../assets/screenshots/lab-ready.png)
 
 When you see **Your lab is ready**, select **Enter practice**. If you change your mind, **Cancel and clean up** removes the lab.
 
@@ -73,61 +69,83 @@ When you see **Your lab is ready**, select **Enter practice**. If you change you
 
 The workbench is where you work on the questions.
 
-![The workbench. The question rail on the far left shows questions 1 and 2. The question pane shows question 1, Create Verified Smoke Artifact. The Lab Brief is at the top right and an empty terminal is at the bottom right. The clock at the top shows 14:53.](../../../assets/screenshots/workbench.png)
+![The workbench. The question rail on the far left shows questions 1, 2 and 3. The question pane shows question 1, Make a script run, with buttons that open the terminal and the files the question names. The file tree and the Lab Brief are at the top right, and a terminal at the /workspace prompt is at the bottom right. The clock at the top shows 14:46.](../../../assets/screenshots/workbench.png)
 
 - **The question rail**, on the far left, has one entry for each question and its points. Select a number to jump to that question.
-- **The question pane** shows the task. Values you need, such as folder names, appear as chips with a copy button.
-- **Lab Brief**, at the top right, describes the lab. The file tree next to it shows files in the lab, and you can open them in the editor.
-- **The terminal**, at the bottom right, is a shell in the lab. For this pack, it is a shell on your own computer.
+- **The question pane** shows the task. Buttons under the title take you to the terminal or open the files the question names.
+- **Lab Brief**, at the top right, describes the lab. The file tree next to it shows the files in the lab, and you can open them in the editor.
+- **The terminal**, at the bottom right, is a shell in the lab. Here it is a shell in a small Linux container, in the `/workspace` folder.
 - **The clock** counts down. It turns yellow when 15 minutes are left and red at 5 minutes. This scenario is only 15 minutes long, so it starts yellow.
 - **Environment** lists the machines in the lab and the values the lab produced.
 
-## Solve the lab question
+## Solve the first question
 
-Question 1 asks you to create a file called `artifact.txt` that contains `urumi-smoke-verified`, inside a folder that Urumi made for this session.
+Question 1, **Make a script run**, says that running `/workspace/bin/deploy.sh` fails with "Permission denied". You need to make it executable, then run it so that it writes `/workspace/deployed.txt`.
 
 ### See the check fail
 
 Before you change anything, scroll down to **Practice check** and select **Run check**. Urumi runs the question's checks against the lab and shows what it ran, what it expected and what it found.
 
-![The Practice check panel showing Failed, 0 out of 70. Both checks are red. The first says the file artifact.txt is missing. The second says the cat command exited with code 1 instead of 0.](../../../assets/screenshots/check-failed.png)
+![The Practice check panel showing Failed, 0 out of 35. Both checks are red. The first ran test -x on deploy.sh and got exit code 1 instead of 0. The second says the file deployed.txt is missing.](../../../assets/screenshots/check-failed.png)
 
-Both checks fail, because the file does not exist yet. The question icon in the rail turns red.
+Both checks fail, because you haven't done anything yet. The question's number in the rail turns red.
 
 ### Do the task
 
-1. In the question pane, open **Lab values** and select the copy button next to **workdir**. This copies the session folder, which is inside `.urumi/sessions` in your home folder.
-2. Select the terminal and type `cd `, then paste the folder name and press <kbd>Enter</kbd>.
-3. Create the file:
+Select the terminal and run the script, to see the problem for yourself:
 
-   ```sh
-   printf 'urumi-smoke-verified\n' > artifact.txt
-   cat artifact.txt
-   ```
+```sh
+./bin/deploy.sh
+```
 
-   The terminal prints `urumi-smoke-verified`.
+The shell says `Permission denied`: the file isn't allowed to run. Add that permission, then run the script again:
+
+```sh
+chmod +x bin/deploy.sh
+./bin/deploy.sh
+cat deployed.txt
+```
+
+The script prints `Deploy done`, and `cat` prints `deployed`.
 
 <Aside type="tip">
-When you are focused in the terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> go to the shell, not to your browser.
+When you are focused in the terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> go to the shell, not to your browser. Press <kbd>F6</kbd> to leave the terminal.
 </Aside>
 
 ### See the check pass
 
 Select **Run check** again.
 
-![The Practice check panel showing Passed, 70 out of 70. Both checks are green. The file check found the expected text, and the cat command exited with code 0.](../../../assets/screenshots/check-passed.png)
+![The workbench with the Practice check showing Passed, 35 out of 35. Both checks are green. The terminal on the right shows the Permission denied error, then chmod +x, the script printing Deploy done, and cat printing deployed.](../../../assets/screenshots/question-solved.png)
 
 Both checks pass and question 1 turns green in the rail. Practice checks don't lock in your score. Urumi scores every question again when you submit.
 
-## Answer the quiz question
+## Solve the other two
 
-Select **Next** to go to question 2. It is a multiple choice question about how Urumi keeps the checks away from the lab. Choose the answer you think is right. In practice mode you can select **Run check** to see if you are right.
+Select **Next** for each of the other questions. Try them yourself first. If you get stuck, open **Practice Hints**.
+
+- **Keep a config file private**: `/workspace/app/app.conf` holds a password that anyone can read. Make it readable and writable by its owner only.
+- **Find the error**: one of the 40 log files in `/workspace/logs` has an `ERROR` line. Copy that file to `/workspace/found.log`.
+
+<details>
+<summary>Show the answers</summary>
+
+```sh
+chmod 600 app/app.conf
+cp "$(grep -rl ERROR logs)" found.log
+```
+
+`chmod 600` gives the owner read and write, and nobody else anything. `grep -rl` searches every file under a folder and prints only the names of the files that match.
+
+</details>
+
+Select **Run check** on each to see it pass.
 
 ## Submit
 
 Select **Submit** at the top right. Urumi shows a summary of your questions.
 
-![The Finish practice session dialog. It lists question 1 as Passed and question 2 as Answered, a checkbox to keep the lab running after closing, and the Keep working and Confirm submit buttons.](../../../assets/screenshots/submit.png)
+![The Finish practice session dialog. It lists Make a script run, Keep a config file private and Find the error, all Passed, a checkbox to keep the lab running after closing, and the Keep working and Confirm submit buttons.](../../../assets/screenshots/submit.png)
 
 Leave **Keep lab environment running** cleared, so that Urumi removes the lab when you finish. Select **Confirm submit**.
 
@@ -135,7 +153,7 @@ Leave **Keep lab environment running** cleared, so that Urumi removes the lab wh
 
 Urumi scores every question and opens the score report.
 
-![The score report. A dark blue banner says Passed with 100% and Earned 100 of 100 points across 2 questions. It has the Export PDF, Export JSON and Export Markdown buttons, and a coiled blade filled to the tip. Below it are a points breakdown by topic, and the questions one by one with the time spent on each.](../../../assets/screenshots/report.png)
+![The score report. A dark blue banner says Passed with 100% and Earned 100 of 100 points across 3 questions. It has the Export PDF, Export JSON and Export Markdown buttons, and a coiled blade filled to the tip. Below it are a points breakdown by topic, and the questions one by one with the time spent on each.](../../../assets/screenshots/report.png)
 
 - The banner shows whether you passed and your score.
 - **Where the points went** shows your score for each topic in the scenario.
@@ -144,9 +162,36 @@ Urumi scores every question and opens the score report.
 
 To see this report again later, select **History** in the Library. [Read your score report](/take-scenarios/score-report/) explains each part.
 
+## Keep going
+
+Select **Library** to go back. The collection now says **1 of 5 passed**, and the next step is open.
+
+![The Ops Bootcamp collection in the Library, showing 1 of 5 passed. Files and Permissions has a green tick and 100%. Processes and Logs is open and selected. Git First Aid, Secrets with OpenBao and Infrastructure as Code are still locked.](../../../assets/screenshots/collection-unlocked.png)
+
+The rest of the bootcamp takes about 80 minutes:
+
+| Step | What you do | Time |
+| --- | --- | --- |
+| Processes and Logs | Stop a runaway process that fills a log, and answer two questions from a web server's access log | 20 min |
+| Git First Aid | Get back a file you deleted, and undo a bad commit without losing its history | 15 min |
+| Secrets with OpenBao | Read a secret your application needs from OpenBao, and store a new one, instead of keeping them in files | 15 min |
+| Infrastructure as Code | Apply an OpenTofu configuration someone else wrote, then change it and apply the change | 15 min |
+
+The official catalog has more. Install any of these from the **Catalog** tab, or with `urumi pack add` and the pack's ID:
+
+| Pack | Try this first | What you do | Time |
+| --- | --- | --- | --- |
+| [Linux Labs](https://github.com/Ranjandas/urumi-packs/tree/main/linux) (`linux`) | Linux Operations | Look after a small web server: share a folder safely, bring a broken website back, find errors in a log and schedule a backup | 30 min |
+| [Kubernetes Labs](https://github.com/Ranjandas/urumi-packs/tree/main/kubernetes) (`kubernetes`) | Kubernetes Operations | Deploy an app to a real cluster, repair a broken one, pass it settings and limit who can do what | 40 min |
+| [OpenBao Labs](https://github.com/Ranjandas/urumi-packs/tree/main/openbao) (`openbao`) | OpenBao from Scratch | A collection of three: store secrets, write policies and tokens, then bring a sealed server online | 65 min |
+| [OpenTofu Labs](https://github.com/Ranjandas/urumi-packs/tree/main/opentofu) (`opentofu`) | AWS on Your Laptop | Build AWS resources with the real AWS provider, against a local emulator, with no AWS account | 30 min |
+| [Git Rescue](https://github.com/Ranjandas/urumi-packs/tree/main/git-rescue) (`git-rescue`) | Recover Lost Work | Get back a deleted branch and a commit thrown away with a hard reset | 20 min |
+
+Every scenario in the catalog runs its lab in containers. Two can also run without Docker: Kubernetes Operations has a `minikube` profile, which needs the [minikube plugin](/get-started/install/#add-the-minikube-plugin), and AWS on Your Laptop has a `local` profile that runs in Urumi's sandbox on your computer.
+
 ## What's next
 
-- [Find and add scenarios](/take-scenarios/add-packs/) from Git repositories and catalogs.
+- [Find and add scenarios](/take-scenarios/add-packs/) from Git repositories, folders and other catalogs.
 - [Use the workbench](/take-scenarios/workbench/) to learn the editor, web tabs and breaks.
 - [Take a scenario in strict mode](/take-scenarios/modes/), with no checks until the end.
 - [Write your first pack](/write-packs/first-pack/) if you want to make your own scenario.
