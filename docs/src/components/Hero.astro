@@ -2,7 +2,7 @@
 // Home page hero. Replaces Starlight's default Hero, which only appears on
 // pages that set `hero` in their frontmatter (the home page).
 import { Image } from 'astro:assets';
-import { Code } from '@astrojs/starlight/components';
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components';
 import LabLoop from './LabLoop.astro';
 import workbench from '../assets/screenshots/workbench-solved.png';
 import workbenchDark from '../assets/screenshots/workbench-dark.png';
@@ -18,8 +18,33 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
     {eyebrow && <p class="urumi-home-eyebrow">{eyebrow}</p>}
     <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
     {tagline && <p set:html={tagline} />}
-    <Code code="brew install Ranjandas/tap/urumi" lang="sh" title="Install with Homebrew" />
-    <Code code="curl -fsSL https://urumi.dev/install.sh | sh" lang="sh" title="Or with the install script, on Linux or macOS" />
+    <div class="urumi-home-install">
+      {/* Picks the visitor's system the first time, before the tabs restore a saved choice. */}
+      <script is:inline>
+        try {
+          const key = 'starlight-synced-tabs__home-os';
+          if (!localStorage.getItem(key)) {
+            const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+            const os = /win/i.test(p) ? 'Windows' : /mac/i.test(p) ? 'macOS' : /linux|x11/i.test(p) ? 'Linux' : '';
+            if (os) localStorage.setItem(key, os);
+          }
+        } catch {}
+      </script>
+      <Tabs syncKey="home-os">
+        <TabItem label="Windows">
+          <Code code="irm https://urumi.dev/install.ps1 | iex" lang="sh" title="In PowerShell" />
+          <p class="urumi-home-install-note">
+            Windows is in preview. Labs need Windows 11 24H2 or later and Git for Windows. <a href="/get-started/install/">Requirements</a>
+          </p>
+        </TabItem>
+        <TabItem label="macOS">
+          <Code code="curl -fsSL https://urumi.dev/install.sh | sh" lang="sh" title="In Terminal" />
+        </TabItem>
+        <TabItem label="Linux">
+          <Code code="curl -fsSL https://urumi.dev/install.sh | sh" lang="sh" title="In a terminal" />
+        </TabItem>
+      </Tabs>
+    </div>
     {
       actions.length > 0 && (
         <div class="urumi-home-actions">
