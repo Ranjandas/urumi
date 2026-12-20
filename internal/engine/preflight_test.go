@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -153,6 +154,41 @@ func TestBinaryVersionLimitsOutput(t *testing.T) {
 	}
 	if !out.full || out.buf.Len() != maxVersionOutput {
 		t.Errorf("kept %d bytes, full = %v", out.buf.Len(), out.full)
+	}
+}
+
+// A profile that asks for Docker can't run sandboxed on Windows yet. The scenario page says so before
+// Start, instead of the lab failing at its first command.
+func TestRunPreflightBlocksWhatTheSandboxCantGive(t *testing.T) {
+	t.Setenv(sandbox.EnvVar, "")
+	prof := schema.ProfileSpec{Driver: "docker-compose", Sandbox: &schema.SandboxSpec{Docker: true}}
+	results, err := RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{}, "", "", prof, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocked *driver.PreflightResult
+	for i := range results {
+		if results[i].Name == "sandbox" {
+			blocked = &results[i]
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if blocked != nil {
+			t.Fatalf("want no sandbox check where the sandbox can give Docker, got %+v", *blocked)
+		}
+		return
+	}
+	if blocked == nil || blocked.OK || !strings.Contains(blocked.Message, "Docker on Windows") {
+		t.Fatalf("want a failed sandbox check, got %+v", results)
+	}
+
+	// With the sandbox off, nothing needs giving.
+	t.Setenv(sandbox.EnvVar, "off")
+	results, _ = RunPreflight(context.Background(), preflightDriver{}, driver.DriverConfig{}, "", "", prof, nil)
+	for _, r := range results {
+		if r.Name == "sandbox" {
+			t.Fatalf("want no sandbox check with the sandbox off, got %+v", r)
+		}
 	}
 }
 

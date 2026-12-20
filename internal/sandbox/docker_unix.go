@@ -54,6 +54,8 @@ func dockerSocket() (string, string, error) {
 // prepareDocker lets commands use Docker: it finds the socket, and lets them run the person's docker
 // plugins, such as compose. The plugins live in the person's ~/.docker, which the sandbox hides, so each
 // one is linked into the session home's .docker/cli-plugins, and the program it points at may be read.
+func dockerUnsupported() error { return nil }
+
 func prepareDocker(r *resolved) error {
 	var err error
 	if r.DockerSocket, r.DockerHost, err = dockerSocket(); err != nil {

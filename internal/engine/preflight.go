@@ -47,6 +47,16 @@ func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfi
 	if err != nil {
 		results = nil
 	}
+	if perms, permErr := sandbox.PermissionsOf(prof.Sandbox); permErr == nil && sandbox.Applies(perms) {
+		if why := sandbox.Unsupported(perms); why != nil {
+			results = append(results, driver.PreflightResult{
+				Name:    "sandbox",
+				OK:      false,
+				Message: why.Error() + ".",
+				FixHint: "Use another of the scenario's profiles, if it has one.",
+			})
+		}
+	}
 	sandboxed := runsInSandbox(prof)
 	checked := map[string]bool{}
 	// A tool's own check replaces any check of a program with its name.

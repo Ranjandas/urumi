@@ -102,6 +102,7 @@ func ValidatePack(dir string) (*ValidationReport, error) {
 	}
 
 	firstFolder := map[string]string{}
+	var shared sharedWarnings
 	for _, sub := range found.Scenarios {
 		prefix := filepath.ToSlash(sub) + "/"
 		sr, err := Validate(filepath.Join(absDir, sub))
@@ -114,7 +115,7 @@ func ValidatePack(dir string) (*ValidationReport, error) {
 			report.Issues = append(report.Issues, Issue{Path: inFolder(prefix, is.Path), Message: is.Message})
 		}
 		for _, w := range sr.Warnings {
-			report.Warnings = append(report.Warnings, Issue{Path: inFolder(prefix, w.Path), Message: w.Message})
+			shared.add(filepath.ToSlash(sub), w)
 		}
 		report.Scenarios = append(report.Scenarios, ScenarioResult{Path: filepath.ToSlash(sub), ID: sr.PackID, Version: sr.Version, Valid: sr.Valid})
 		if sr.PackID == "" {
@@ -126,11 +127,13 @@ func ValidatePack(dir string) (*ValidationReport, error) {
 			firstFolder[sr.PackID] = filepath.ToSlash(sub)
 		}
 	}
+	report.Warnings = append(report.Warnings, shared.issues()...)
 	scenarioIDs := make(map[string]bool, len(firstFolder))
 	for id := range firstFolder {
 		scenarioIDs[id] = true
 	}
 	firstCollection := map[string]string{}
+
 	for _, sub := range found.Collections {
 		prefix := filepath.ToSlash(sub) + "/"
 		id, steps, issues := validateCollection(filepath.Join(absDir, sub), scenarioIDs)
@@ -188,4 +191,44 @@ func ImplicitPackID(name string) string {
 // their own.
 func inFolder(prefix, path string) string {
 	return prefix + strings.TrimPrefix(path, "/")
+}
+
+// sharedWarnings groups the warnings of a pack's scenarios, so that one that many scenarios share, as
+// happens when they all use the same lab, shows once with a count instead of once per scenario.
+type sharedWarnings struct {
+	order   []Issue
+	folders map[Issue][]string
+}
+
+func (s *sharedWarnings) add(folder string, w Issue) {
+	if s.folders == nil {
+		s.folders = map[Issue][]string{}
+	}
+	if _, seen := s.folders[w]; !seen {
+		s.order = append(s.order, w)
+	}
+	s.folders[w] = append(s.folders[w], folder)
+}
+
+// issues returns each warning once, in the order first seen, inside the first folder that has it.
+func (s *sharedWarnings) issues() []Issue {
+	out := make([]Issue, 0, len(s.order))
+	for _, w := range s.order {
+		folders := s.folders[w]
+		msg := w.Message
+		if others := folders[1:]; len(others) > 0 {
+			msg += fmt.Sprintf(" (also in %s)", describeFolders(others))
+		}
+		out = append(out, Issue{Path: inFolder(folders[0]+"/", w.Path), Message: msg})
+	}
+	return out
+}
+
+// describeFolders names up to three folders, and counts the rest.
+func describeFolders(folders []string) string {
+	const named = 3
+	if len(folders) <= named {
+		return strings.Join(folders, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(folders[:named], ", "), len(folders)-named)
 }

@@ -218,7 +218,7 @@ profiles:
 | --- | --- |
 | `network: internet` | Connections to any address, and looking up names. Without it, `local`: this computer only. |
 | `read` | Reading these files and folders. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
-| `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet. |
+| `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet: there the scenario page blocks the profile before Start. |
 
 The person sees what you ask for before the scenario starts: the start panel says **Asks for more** in amber, and the trust question says, for example, "This scenario can use the internet and read `~/.kube/config`." Reading files and the internet together, or Docker, is marked high risk, because that is how what a command reads could leave the computer. If an update asks for more than the person agreed to, Urumi asks again. A running session keeps what was agreed when it started.
 
