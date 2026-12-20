@@ -134,26 +134,65 @@ sboms:
   - artifacts: archive
 
 release:
-  # Every release before 1.0 is a quiet preview: a GitHub pre-release, never marked latest, and not in the
-  # Homebrew tap (see brews below). Set this back to auto for the 1.0 tag.
+  # Every release before 1.0 is a quiet preview: a GitHub pre-release, never marked latest. Set this back to
+  # auto for the 1.0 tag.
   prerelease: "true"
 
+# The tap is Ranjandas/homebrew-tap. Releases push to it with a deploy key, kept in the
+# HOMEBREW_TAP_SSH_KEY secret. Every 0.x preview goes to the tap; after 1.0, a pre-release such as 1.1.0-rc.1
+# doesn't. Without the key (trial releases, forks), the formulae are built but not pushed. The driver formulae don't depend on urumi: Homebrew doesn't trust a
+# dependency from the same tap on its own, so `brew install Ranjandas/tap/urumi-driver-kind` would fail.
 brews:
   - name: urumi
     ids:
       - urumi
-    repository:
+    repository: &tap
       owner: Ranjandas
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+      branch: main
+      git:
+        url: "git@github.com:Ranjandas/homebrew-tap.git"
+        private_key: "{{ .Env.HOMEBREW_TAP_SSH_KEY }}"
     directory: Formula
+    commit_author: &author
+      name: urumi-release
+      email: noreply@urumi.dev
     homepage: "https://urumi.dev/"
     description: "Real labs and real problems on your own computer, checked automatically"
     license: "Apache-2.0"
-    # Releases before 1.0 are quiet previews, so they never reach the Homebrew tap.
-    skip_upload: '{{ if or (eq .Env.HOMEBREW_TAP_TOKEN "") (eq .Major 0) }}true{{ else }}auto{{ end }}'
+    skip_upload: &skip '{{ if or (eq .Env.HOMEBREW_TAP_SSH_KEY "") (and (ne .Major 0) (ne .Prerelease "")) }}true{{ else }}false{{ end }}'
     test: |
       system "#{bin}/urumi", "version"
+
+  - name: urumi-driver-kind
+    ids:
+      - urumi-driver-kind
+    repository: *tap
+    directory: Formula
+    commit_author: *author
+    homepage: "https://urumi.dev/get-started/install/#add-the-kind-plugin"
+    description: "Urumi driver for scenarios that run Kubernetes in Docker with kind"
+    license: "Apache-2.0"
+    dependencies:
+      - name: kind
+    skip_upload: *skip
+    test: |
+      assert_predicate bin/"urumi-driver-kind", :executable?
+
+  - name: urumi-driver-minikube
+    ids:
+      - urumi-driver-minikube
+    repository: *tap
+    directory: Formula
+    commit_author: *author
+    homepage: "https://urumi.dev/get-started/install/#add-the-minikube-plugin"
+    description: "Urumi driver for scenarios that run Kubernetes in a minikube virtual machine"
+    license: "Apache-2.0"
+    dependencies:
+      - name: minikube
+    skip_upload: *skip
+    test: |
+      assert_predicate bin/"urumi-driver-minikube", :executable?
 
 changelog:
   sort: asc

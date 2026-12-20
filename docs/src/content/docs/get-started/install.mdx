@@ -9,7 +9,13 @@ This page is for anyone setting up Urumi for the first time. Urumi is one progra
 
 ## Install a preview
 
-Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/help/release-notes/) say what changed and what to do. Until 1.0, the install script installs the newest preview:
+Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/help/release-notes/) say what changed and what to do. Until 1.0, Homebrew and the install script install the newest preview:
+
+```sh
+brew install Ranjandas/tap/urumi
+```
+
+Or with the install script:
 
 ```sh
 curl -fsSL https://urumi.dev/install.sh | sh
@@ -21,14 +27,14 @@ On Windows, in PowerShell:
 irm https://urumi.dev/install.ps1 | iex
 ```
 
-To upgrade, run it again. To install one preview, add its version: `sh -s -- --version 0.5.0`. Or download it, as in the **Download** tab below, with `VERSION=0.5.0`.
+To upgrade, run `brew upgrade urumi`, or run the script again. To install one preview, add its version: `sh -s -- --version 0.5.0`. Or download it, as in the **Download** tab below, with `VERSION=0.5.0`.
 
-After 1.0, the plain command installs the latest stable release. Add `--preview` to get a newer preview, such as a release candidate.
+After 1.0, Homebrew and the plain command install the latest stable release. Add `--preview` to get a newer preview, such as a release candidate.
 
 ## Install
 
 <Aside type="caution" title="Urumi is in preview">
-Until 1.0, every release is a preview, and Homebrew doesn't find one. Use the install script, which [installs the newest preview](#install-a-preview).
+Until 1.0, every release is a preview, and Homebrew and the install scripts [install the newest one](#install-a-preview).
 </Aside>
 
 <Tabs syncKey="install">
@@ -41,6 +47,15 @@ brew install Ranjandas/tap/urumi
 ```
 
 To upgrade later, run `brew upgrade urumi`.
+
+The kind and minikube drivers are separate formulae. Add the ones your scenarios need:
+
+```sh
+brew install Ranjandas/tap/urumi-driver-kind
+brew install Ranjandas/tap/urumi-driver-minikube
+```
+
+Each one also installs `kind` or `minikube`.
 
 </TabItem>
 <TabItem label="Install script">
@@ -189,7 +204,7 @@ Urumi calls the `docker` command. Docker Desktop and Docker Engine work. Podman 
 
 ### Add the kind plugin
 
-The `kind` driver is a separate program. If you used the install script, run it again with `--with-kind`. Otherwise, download the `urumi-driver-kind` archive for your system from the same release, then put it in Urumi's plugin folder:
+The `kind` driver is a separate program. If you used Homebrew, run `brew install Ranjandas/tap/urumi-driver-kind`. If you used the install script, run it again with `--with-kind`. Otherwise, download the `urumi-driver-kind` archive for your system from the same release, then put it in Urumi's plugin folder:
 
 ```sh
 mkdir -p ~/.urumi/plugins
@@ -211,7 +226,7 @@ The `minikube` driver gives each attempt its own virtual machine. It works on ma
 
 On macOS, QEMU also works if you have it instead of `vfkit`.
 
-Add the plugin like the kind one: run the install script with `--with-minikube`, or download the `urumi-driver-minikube` archive and put the program in `~/.urumi/plugins/`.
+Add the plugin like the kind one: run `brew install Ranjandas/tap/urumi-driver-minikube`, run the install script with `--with-minikube`, or download the `urumi-driver-minikube` archive and put the program in `~/.urumi/plugins/`.
 
 The first lab downloads about 800 MB. Urumi keeps these files and its clusters in `~/.urumi/.minikube`, so it never sees or changes your own minikube clusters. To get the disk space back, delete that folder when no lab is running.
 
