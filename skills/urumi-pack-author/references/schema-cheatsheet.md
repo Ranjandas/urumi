@@ -154,7 +154,7 @@ Host and target hooks (`where: target`) both receive `URUMI_SESSION_ID`, `URUMI_
 
 ## Question Types
 
-1. **`lab`** (`type: lab`): Hands-on task graded by `grading.checks[]` (total check weights distribute points partially). Supports `target`, `connectionHint`, `promptFile`, `hints[]`, and `steps[]`.
+1. **`lab`** (`type: lab`): Hands-on task graded by `grading.checks[]` (total check weights distribute points partially). Supports `target`, `connectionHint`, `promptFile`, `hints[]`, and `steps[]`. `grading.timeout` (such as `"5m"`) limits each of its checks; the default is 2 minutes. Checks themselves have no `timeout` field: only processes, healthchecks, stop and hooks do.
 2. **`single_choice`** (`type: single_choice`): Radio options (`options: [{ id, text }]`), `answer: { correct: ["a"], explanation: "..." }`.
 3. **`multi_choice`** (`type: multi_choice`): Checkboxes (`answer: { correct: ["a", "c"], explanation: "..." }`).
 4. **`short_answer`** (`type: short_answer`): Free text, compared with each entry in `accepted`. Spaces at the start and end are removed, and capital letters are ignored unless `caseSensitive: true`. Otherwise the answer must be identical to an entry: there is no pattern matching, so list every form you will accept.
