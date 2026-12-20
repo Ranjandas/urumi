@@ -106,9 +106,10 @@ echo "ok: URUMI_INSTALL_DIR"
 refused "Check that it exists" --version 0.0.0
 refused "not a version" --version "../x"
 refused "unknown option" --nope
-# Before 1.0 there is no latest release, so the script installs the newest preview.
+# Before 1.0 there is no latest release, so the script installs the newest preview. The other
+# versions are older than any real one, even the 0.0.0-SNAPSHOT-<commit> of a trial release.
 fake_curl "https://github.com/Ranjandas/urumi/releases"
-feed 0.0.1 "$V" 0.0.2-rc.1
+feed 0.0.0-0 "$V" 0.0.0-0.1
 install --prefix "$T/preview" || die "install the newest preview"
 "$T/preview/urumi" version | grep -q "$V" || die "did not install the newest preview"
 echo "ok: no stable release installs the newest preview"
@@ -116,8 +117,8 @@ feed
 refused "could not find the newest version"
 
 # --preview skips the latest stable release when a preview is newer.
-fake_curl "https://github.com/Ranjandas/urumi/releases/tag/v0.0.1"
-feed "$V" 0.0.1
+fake_curl "https://github.com/Ranjandas/urumi/releases/tag/v0.0.0-0"
+feed "$V" 0.0.0-0
 install --prefix "$T/preview2" --preview || die "install with --preview"
 "$T/preview2/urumi" version | grep -q "$V" || die "--preview did not install the newest release"
 echo "ok: --preview"
