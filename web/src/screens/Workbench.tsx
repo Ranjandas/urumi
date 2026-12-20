@@ -9,7 +9,6 @@ import type {
   SessionDetailResponse,
   SessionState,
   TimerSnapshot,
-  VersionInfo,
 } from '../api/types';
 import { TerminalPane } from '../components/terminal/TerminalPane';
 import { EditorWorkspace } from '../components/editor/EditorWorkspace';
@@ -23,23 +22,20 @@ import { SubmitReviewModal } from '../components/workbench/SubmitReviewModal';
 import { normalizeTargets } from '../components/workbench/targetSelection';
 import { WorkbenchHeader } from '../components/workbench/WorkbenchHeader';
 import { isPaneKey, nextPaneIndex } from '../components/workbench/paneCycle';
+import { useZenMode } from '../components/workbench/zenMode';
 
 type WorkspaceLayout = 'editor' | 'split' | 'terminal';
 
 export interface WorkbenchProps {
   sessionId: string;
-  versionInfo: VersionInfo | null;
   initialQuestionId?: string;
   onCompleted: () => void;
-  onOpenAbout?: () => void;
 }
 
 export function Workbench({
   sessionId,
-  versionInfo,
   initialQuestionId,
   onCompleted,
-  onOpenAbout,
 }: WorkbenchProps) {
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null);
   const [answersMap, setAnswersMap] = useState<Record<string, AnswerRecord>>({});
@@ -80,6 +76,8 @@ export function Workbench({
   const [newTermReq, setNewTermReq] = useState<{ targetId: string; seq: number } | null>(
     null,
   );
+
+  const zenMode = useZenMode(`urumi-zen:${sessionId}`);
 
   const containerRef = useRef<HTMLElement | null>(null);
   const questionRegionRef = useRef<HTMLDivElement | null>(null);
@@ -496,11 +494,11 @@ export function Workbench({
         remainingSeconds={remainingSeconds}
         breaksUsed={breaksUsed}
         maxBreaks={maxBreaks}
-        versionInfo={versionInfo}
         onOpenEnvironment={() => setEnvOpen(true)}
         onTakeBreak={() => void handlePause()}
         onOpenSubmit={() => setSubmitOpen(true)}
-        onOpenAbout={onOpenAbout}
+        zen={zenMode.zen}
+        onToggleZen={zenMode.toggle}
       />
 
       {exitedProcesses
@@ -538,14 +536,16 @@ export function Workbench({
         ))}
 
       <main ref={containerRef} className="flex-1 min-h-0 flex">
-        <QuestionRail
-          questions={questions}
-          answers={answersMap}
-          checkResults={checkResults}
-          visited={visited}
-          activeIndex={activeIndex}
-          onSelect={setActiveIndex}
-        />
+        {!zenMode.zen && (
+          <QuestionRail
+            questions={questions}
+            answers={answersMap}
+            checkResults={checkResults}
+            visited={visited}
+            activeIndex={activeIndex}
+            onSelect={setActiveIndex}
+          />
+        )}
 
         {/* Resizable Question Pane */}
         <div

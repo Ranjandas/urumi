@@ -1,8 +1,10 @@
 import { Clock, Pause, Server } from 'lucide-react';
-import type { SessionMode, SessionState, VersionInfo } from '../../api/types';
+import type { SessionMode, SessionState } from '../../api/types';
 import { UrumiMark } from '../brand/UrumiMark';
 import { Button } from '../ui/Button';
 import { ThemeMenu } from '../../theme/ThemeMenu';
+import { ZenIcon } from '../brand/ZenIcon';
+import { FullscreenButton } from '../ui/fullscreen';
 
 export interface WorkbenchHeaderProps {
   title: string;
@@ -13,11 +15,12 @@ export interface WorkbenchHeaderProps {
   remainingSeconds: number;
   breaksUsed: number;
   maxBreaks: number;
-  versionInfo: VersionInfo | null;
   onOpenEnvironment: () => void;
   onTakeBreak: () => void;
   onOpenSubmit: () => void;
-  onOpenAbout?: () => void;
+  /** Zen Mode is on: the header becomes a thin strip. */
+  zen?: boolean;
+  onToggleZen?: () => void;
 }
 
 export function formatClock(totalSeconds: number): string {
@@ -40,11 +43,11 @@ export function WorkbenchHeader({
   remainingSeconds,
   breaksUsed,
   maxBreaks,
-  versionInfo,
   onOpenEnvironment,
   onTakeBreak,
   onOpenSubmit,
-  onOpenAbout,
+  zen = false,
+  onToggleZen,
 }: WorkbenchHeaderProps) {
   const isStrict = mode === 'strict';
 
@@ -79,7 +82,9 @@ export function WorkbenchHeader({
   return (
     <header data-surface={isStrict ? 'hero' : undefined} className="shrink-0">
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b ${
+        className={`flex items-center justify-between border-b ${
+          zen ? 'gap-2 px-3 py-1' : 'flex-wrap gap-3 px-4 py-2.5'
+        } ${
           isStrict
             ? 'bg-[var(--hero)] text-on-hero border-on-hero/20'
             : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)]'
@@ -87,31 +92,39 @@ export function WorkbenchHeader({
       >
         <div className="flex items-center gap-3 min-w-0">
           <UrumiMark
-            size={26}
+            size={zen ? 18 : 26}
             className={isStrict ? 'text-on-hero shrink-0' : 'text-[var(--ink)] shrink-0'}
           />
           <div className="min-w-0">
-            <div className="font-display text-sm lg:text-base font-semibold truncate">
-              {title}
-            </div>
             <div
-              className={`text-[11px] font-mono-tabular flex items-center gap-2 ${
-                isStrict ? 'text-on-hero/80' : 'text-[var(--ink2)]'
+              className={`font-display font-semibold truncate ${
+                zen ? 'text-xs' : 'text-sm lg:text-base'
               }`}
             >
-              <span className="uppercase tracking-wider font-semibold">
-                {isStrict ? 'Strict mode' : 'Practice mode'}
-              </span>
-              <span>•</span>
-              <span>profile: {profile}</span>
+              {title}
             </div>
+            {!zen && (
+              <div
+                className={`text-[11px] font-mono-tabular flex items-center gap-2 ${
+                  isStrict ? 'text-on-hero/80' : 'text-[var(--ink2)]'
+                }`}
+              >
+                <span className="uppercase tracking-wider font-semibold">
+                  {isStrict ? 'Strict mode' : 'Practice mode'}
+                </span>
+                <span>•</span>
+                <span>profile: {profile}</span>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center ${zen ? 'gap-1.5' : 'gap-2'}`}>
           <div
             aria-label="Remaining time"
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 font-mono-tabular text-sm font-semibold transition-colors ${clockBadgeClass}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border font-mono-tabular font-semibold transition-colors ${
+              zen ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm'
+            } ${clockBadgeClass}`}
           >
             <Clock className="w-3.5 h-3.5" />
             <span>{formatClock(remainingSeconds)}</span>
@@ -121,9 +134,11 @@ export function WorkbenchHeader({
             variant={isStrict ? 'hero-outline' : 'secondary'}
             size="sm"
             onClick={onOpenEnvironment}
+            aria-label={zen ? 'Environment' : undefined}
+            title={zen ? 'Environment' : undefined}
           >
             <Server className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Environment</span>
+            {!zen && <span className="hidden sm:inline">Environment</span>}
           </Button>
 
           {isStrict && maxBreaks > 0 && (
@@ -139,27 +154,36 @@ export function WorkbenchHeader({
               }
             >
               <Pause className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                Break ({maxBreaks - breaksUsed}/{maxBreaks})
-              </span>
+              {!zen && (
+                <span className="hidden sm:inline">
+                  Break ({maxBreaks - breaksUsed}/{maxBreaks})
+                </span>
+              )}
             </Button>
           )}
 
-          {versionInfo && (
+          {onToggleZen && (
             <button
               type="button"
-              onClick={onOpenAbout}
-              className={`hidden md:inline-flex rounded px-2 py-1 text-[11px] font-mono-tabular border cursor-pointer ${
-                isStrict
-                  ? 'border-on-hero/25 bg-on-hero/10 text-on-hero hover:bg-on-hero/20'
-                  : 'border-[var(--line)] bg-[var(--well)] text-[var(--ink2)] hover:text-[var(--ink)]'
+              onClick={onToggleZen}
+              aria-pressed={zen}
+              title={zen ? 'Leave Zen mode: show the full workbench' : 'Zen mode: hide the extras and keep the work'}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                zen
+                  ? isStrict
+                    ? 'border-on-hero/40 bg-on-hero/15 text-on-hero'
+                    : 'border-[var(--accent)]/40 bg-[var(--tint)] text-[var(--accent)]'
+                  : isStrict
+                    ? 'border-on-hero/35 text-on-hero hover:bg-on-hero/10'
+                    : 'border-transparent text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)]'
               }`}
             >
-              v{versionInfo.version.replace(/^v/, '')}
+              <ZenIcon className="w-4 h-4" />
+              <span>Zen</span>
             </button>
           )}
 
-          <ThemeMenu variant={isStrict ? 'hero-outline' : 'ghost'} />
+          {!zen && <ThemeMenu variant={isStrict ? 'hero-outline' : 'ghost'} />}
 
           <Button
             variant={isStrict ? 'hero-invert' : 'primary'}
@@ -168,11 +192,13 @@ export function WorkbenchHeader({
           >
             Submit
           </Button>
+
+          <FullscreenButton variant={isStrict ? 'hero-outline' : 'ghost'} />
         </div>
       </div>
 
       {/* Hairline Time-Progress Rail */}
-      <div className="h-[3px] w-full bg-[var(--well)] overflow-hidden">
+      <div className={`${zen ? 'h-[2px]' : 'h-[3px]'} w-full bg-[var(--well)] overflow-hidden`}>
         <div
           className="h-full transition-all duration-500 ease-linear"
           style={{ width: `${progressPct}%`, backgroundColor: progressColor }}

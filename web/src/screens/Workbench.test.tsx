@@ -55,7 +55,7 @@ afterEach(() => {
 describe('Workbench question focus', () => {
   it('reports the open question on load, on change and when the tab regains focus', async () => {
     const focus = vi.spyOn(apiClient, 'focusQuestion').mockResolvedValue({ questionId: '' });
-    render(<Workbench sessionId="s1" versionInfo={null} onCompleted={() => {}} />);
+    render(<Workbench sessionId="s1" onCompleted={() => {}} />);
 
     await waitFor(() => expect(focus.mock.calls).toEqual([['s1', 'q1']]));
     fireEvent.click(screen.getByTitle(/^Q2:/));
