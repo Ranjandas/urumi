@@ -214,6 +214,39 @@ describe('EditorWorkspace per-target web tabs', () => {
     );
   });
 
+  it('keeps the web tab page loaded when switching to another tab and back', async () => {
+    const openWebTabSpy = vi.spyOn(apiClient, 'openWebTab').mockResolvedValue({
+      url: 'http://127.0.0.1:41003/_urumi_auth?token=once&next=%2Fdashboard',
+      displayUrl: 'http://127.0.0.1:41003/dashboard',
+      origin: 'http://127.0.0.1:41003',
+      entryPath: '/dashboard',
+      targetId: 'gopherstack',
+      urlKey: 'web',
+    });
+
+    render(
+      <EditorWorkspace
+        sessionId="sess-1"
+        targets={[gopherstackTarget]}
+        topologyMarkdown="# Brief"
+        openWebRequest={{ targetId: 'gopherstack', urlKey: 'web', label: 'Gopherstack Dashboard', seq: 1 }}
+      />,
+    );
+
+    const iframe = await screen.findByTitle('Gopherstack Dashboard');
+
+    fireEvent.click(screen.getByRole('button', { name: /Lab Brief/ }));
+    expect(screen.getByRole('region', { name: 'Lab Brief' })).toBeInTheDocument();
+    // Hidden, not removed: the one-time bootstrap token is not loaded a second time.
+    expect(iframe).toBeInTheDocument();
+    expect(iframe).not.toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Gopherstack Dashboard$/ }));
+    expect(screen.getByTitle('Gopherstack Dashboard')).toBe(iframe);
+    expect(iframe).toBeVisible();
+    expect(openWebTabSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('shows inline error with Retry button if opening the web tab fails', async () => {
     const openWebTabSpy = vi
       .spyOn(apiClient, 'openWebTab')
@@ -421,5 +454,113 @@ describe('EditorWorkspace file tree', () => {
       expect(screen.queryByLabelText('Close main.tf')).not.toBeInTheDocument(),
     );
     expect(await screen.findByText('Directory empty')).toBeInTheDocument();
+  });
+
+  describe('drag and drop', () => {
+    const dt = () => ({ setData: () => {}, effectAllowed: '', dropEffect: '' });
+    const row = (name: string) =>
+      within(screen.getByTestId('file-tree'))
+        .getByText(name)
+        .closest('[draggable="true"]') as HTMLElement;
+    const drag = (from: HTMLElement, onto: HTMLElement) => {
+      fireEvent.dragStart(from, { dataTransfer: dt() });
+      fireEvent.dragOver(onto, { dataTransfer: dt() });
+      fireEvent.drop(onto, { dataTransfer: dt() });
+      fireEvent.dragEnd(from, { dataTransfer: dt() });
+    };
+
+    it('moves a file into a folder, and its open tab follows it', async () => {
+      const disk = {
+        '.': [entry('/workspace/challenge-1', true), entry('/workspace/tfvars.json')],
+        '/workspace/challenge-1': [entry('/workspace/challenge-1/main.tf')],
+      };
+      fakeDisk(disk);
+      vi.spyOn(apiClient, 'fsRead').mockResolvedValue({ path: 'tfvars.json', content: '{}', size: 2 });
+      const rename = vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+        disk['.'] = [entry('/workspace/challenge-1', true)];
+        disk['/workspace/challenge-1'] = [
+          entry('/workspace/challenge-1/main.tf'),
+          entry('/workspace/challenge-1/tfvars.json'),
+        ];
+        return { from, to };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('tfvars.json'));
+      await screen.findByLabelText('Close tfvars.json');
+
+      drag(row('tfvars.json'), row('challenge-1'));
+
+      await waitFor(() =>
+        expect(rename).toHaveBeenCalledWith(
+          'sess-1',
+          'workstation',
+          '/workspace/tfvars.json',
+          '/workspace/challenge-1/tfvars.json',
+        ),
+      );
+      // The folder opens to show where the file went.
+      expect(await screen.findByText('main.tf')).toBeInTheDocument();
+      expect(screen.getByLabelText('Close tfvars.json')).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Rename tfvars.json'));
+      expect(screen.getByLabelText('New name for tfvars.json')).toBeInTheDocument();
+    });
+
+    it('moves a file out of a folder when dropped on the empty part of the tree', async () => {
+      const disk = {
+        '.': [entry('/workspace/challenge-1', true)],
+        '/workspace/challenge-1': [entry('/workspace/challenge-1/main.tf')],
+      };
+      fakeDisk(disk);
+      const rename = vi
+        .spyOn(apiClient, 'fsRename')
+        .mockImplementation(async (_s, _t, from, to) => ({ from, to }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('challenge-1'));
+      await screen.findByText('main.tf');
+
+      drag(row('main.tf'), screen.getByTestId('file-tree'));
+
+      await waitFor(() =>
+        expect(rename).toHaveBeenCalledWith(
+          'sess-1',
+          'workstation',
+          '/workspace/challenge-1/main.tf',
+          '/workspace/main.tf',
+        ),
+      );
+    });
+
+    it('does not move a folder into itself, or a file to where it already is', async () => {
+      const disk = {
+        '.': [entry('/workspace/challenge-1', true), entry('/workspace/main.tf')],
+        '/workspace/challenge-1': [],
+      };
+      fakeDisk(disk);
+      const rename = vi.spyOn(apiClient, 'fsRename');
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await screen.findByText('main.tf');
+
+      drag(row('challenge-1'), row('challenge-1'));
+      drag(row('main.tf'), screen.getByTestId('file-tree'));
+      drag(row('main.tf'), row('main.tf'));
+
+      expect(rename).not.toHaveBeenCalled();
+    });
+
+    it('says so when the folder already has an item with that name', async () => {
+      fakeDisk({
+        '.': [entry('/workspace/challenge-1', true), entry('/workspace/main.tf')],
+        '/workspace/challenge-1': [entry('/workspace/challenge-1/main.tf')],
+      });
+      vi.spyOn(apiClient, 'fsRename').mockRejectedValue(new APIError(409, 'File already exists'));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await screen.findByText('main.tf');
+
+      drag(row('main.tf'), row('challenge-1'));
+
+      expect(
+        await screen.findByText('Move main.tf: challenge-1 already has an item named main.tf'),
+      ).toBeInTheDocument();
+    });
   });
 });
