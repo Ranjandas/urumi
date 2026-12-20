@@ -72,7 +72,7 @@ assert:
 
 Checks have no `timeout` field; `pack validate` rejects one. Limits per probe:
 
-- Every check of a question stops after the question's `grading.timeout`, or after 2 minutes without it (in Urumi after 0.4.0; up to 0.4.0 there is no limit, and a `command` or `script` check that hangs stalls grading).
+- Every check of a question stops after the question's `grading.timeout`, or after 2 minutes without it (in Urumi 0.5.0 and later; before 0.5.0 there is no limit, and a `command` or `script` check that hangs stalls grading).
 - `http` requests also stop after 15 seconds, and `port`/`tcp` connections after 3.
 
 A check that runs out of time counts as an error, not a fail, and the report is marked incomplete.
