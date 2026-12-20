@@ -471,6 +471,46 @@ starlight-tabs [role='tab'][aria-selected='true'] {
   max-width: 34rem;
 }
 
+/* Install tabs on the dark hero: white on the fill colour, like the rest of the hero. */
+.urumi-home-install {
+  max-width: 34rem;
+}
+
+.urumi-home-hero .urumi-home-install [role='tablist'] {
+  margin: 0;
+  border-bottom-color: color-mix(in srgb, white 25%, transparent);
+}
+
+.urumi-home-hero .urumi-home-install [role='tab'] {
+  --sl-tab-color-border: color-mix(in srgb, white 25%, transparent);
+  padding: 0.35rem 1.1rem;
+  color: color-mix(in srgb, white 72%, transparent);
+}
+
+.urumi-home-hero .urumi-home-install [role='tab']:hover {
+  color: white;
+}
+
+.urumi-home-hero .urumi-home-install [role='tab'][aria-selected='true'] {
+  --sl-tab-color-border: white;
+  color: white;
+}
+
+.urumi-home-hero .urumi-home-install [role='tabpanel'] {
+  margin-top: 1rem;
+}
+
+.urumi-home-hero .urumi-home-install-note {
+  margin-top: 0.75rem;
+  font-size: 0.95rem;
+  color: color-mix(in srgb, white 82%, transparent);
+}
+
+.urumi-home-hero .urumi-home-install-note a {
+  color: white;
+  text-underline-offset: 0.2em;
+}
+
 .urumi-home-actions {
   display: flex;
   flex-wrap: wrap;

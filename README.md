@@ -44,6 +44,12 @@ Or, on Linux or macOS, with the install script:
 curl -fsSL https://urumi.dev/install.sh | sh
 ```
 
+On Windows, in PowerShell (a preview):
+
+```powershell
+irm https://urumi.dev/install.ps1 | iex
+```
+
 Then add a scenario and start Urumi:
 
 ```sh
