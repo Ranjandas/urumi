@@ -529,7 +529,13 @@ func platformEnv(r resolved) []string {
 	return env
 }
 
-// prepareDocker refuses: Docker on Windows is a named pipe, which the container can't be given yet.
+// errNoDocker is why Docker can't be given to commands here: Docker on Windows is a named pipe, which
+// the container can't be given yet.
+var errNoDocker = errors.New("this scenario needs Docker, and Urumi's sandbox can't give commands Docker on Windows yet")
+
+func dockerUnsupported() error { return errNoDocker }
+
+// prepareDocker refuses, for the reason dockerUnsupported gives.
 func prepareDocker(*resolved) error {
-	return errors.New("this scenario needs Docker, and Urumi's sandbox can't give commands Docker on Windows yet")
+	return errNoDocker
 }

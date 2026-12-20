@@ -102,6 +102,44 @@ func TestValidatePackChecksEveryScenario(t *testing.T) {
 	}
 }
 
+// A warning that many scenarios share, as when they all use the same lab, shows once with where else it is.
+func TestValidatePackGroupsSharedWarnings(t *testing.T) {
+	root := packFixture(t) // scenarios/one and two
+	for _, id := range []string{"three", "four", "five", "six"} {
+		writeScenarioAt(t, filepath.Join(root, id), id)
+	}
+	// six has a warning of its own.
+	own := filepath.Join(root, "six", ManifestFileName)
+	raw, err := os.ReadFile(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(own, []byte(strings.Replace(string(raw), "minAppVersion: 0.0.9", "minAppVersion: 0.0.8", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := ValidatePack(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Warnings) != 2 {
+		t.Fatalf("want the shared warning once and six's own, got %+v", rep.Warnings)
+	}
+	for _, w := range rep.Warnings {
+		switch {
+		case strings.Contains(w.Message, "current: 0.0.8"):
+			if w.Path != "six/metadata.minAppVersion" || strings.Contains(w.Message, "also in") {
+				t.Errorf("six's own warning = %+v", w)
+			}
+		default:
+			// Scenarios are found in folder order: five, four, scenarios/one, three, two.
+			if w.Path != "five/metadata.minAppVersion" || !strings.HasSuffix(w.Message, "(also in four, scenarios/one, three and 1 more)") {
+				t.Errorf("shared warning = %+v", w)
+			}
+		}
+	}
+}
+
 func TestValidatePackProblems(t *testing.T) {
 	cases := map[string]struct {
 		setup func(t *testing.T, root string)

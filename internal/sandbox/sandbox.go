@@ -139,6 +139,16 @@ func Applies(perms Permissions) bool {
 	return Enabled() && !perms.Off
 }
 
+// Unsupported says why the sandbox can't give commands what perms asks for on this computer, or returns
+// nil. Checks before Start use it, so the scenario page says so before the lab starts, instead of the
+// lab failing at its first command.
+func Unsupported(perms Permissions) error {
+	if perms.Docker {
+		return dockerUnsupported()
+	}
+	return nil
+}
+
 // Hides reports whether the sandbox hides path from a pack's commands, before any session exists:
 // the person's home folder and the other folders the sandbox never shows, such as other users' and
 // shared temporary folders. Checks before Start use it, so that a program the sandbox can't run is
