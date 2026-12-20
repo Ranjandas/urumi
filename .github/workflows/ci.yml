@@ -209,6 +209,7 @@ jobs:
           name: trial-release
           path: |
             dist/urumi*.tar.gz
+            dist/urumi*_windows_*.zip
             dist/checksums.txt
           retention-days: 1
           if-no-files-found: error
@@ -231,6 +232,24 @@ jobs:
         run: shellcheck --severity=warning docs/public/install.sh scripts/test-install.sh
       - name: Test
         run: scripts/test-install.sh "$RUNNER_TEMP/release"
+
+  install-script-windows:
+    name: Install Script (Windows, ${{ matrix.shell }})
+    needs: trial-release
+    strategy:
+      matrix:
+        # Windows PowerShell 5.1 is what most people have; pwsh is PowerShell 7.
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trial-release
+          path: ${{ runner.temp }}/release
+      - name: Test
+        shell: pwsh
+        run: scripts/test-install.ps1 "$env:RUNNER_TEMP/release" ${{ matrix.shell }}
 
   web:
     name: Frontend Typecheck & Build
