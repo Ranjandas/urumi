@@ -30,11 +30,7 @@ Urumi builds a lab, starts the clock and checks what you did. You work in a real
 ## Try it
 
 > [!NOTE]
-> Urumi is in preview: the format may change before 1.0. Until then, Homebrew and the plain install script don't find a release. Install a preview by its version:
->
-> ```sh
-> curl -fsSL https://urumi.dev/install.sh | sh -s -- --version 0.4.0
-> ```
+> Urumi is in preview: the format may change before 1.0. Until then, Homebrew doesn't find a release, and the install script below installs the newest preview.
 
 Install it with Homebrew:
 

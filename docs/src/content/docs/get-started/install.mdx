@@ -9,18 +9,20 @@ This page is for anyone setting up Urumi for the first time. Urumi is one progra
 
 ## Install a preview
 
-Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/help/release-notes/) say what changed and what to do. To install the latest preview with the script:
+Previews are on the [releases page](https://github.com/Ranjandas/urumi/releases), marked as pre-releases. The format may still change between minor versions: the [release notes](/help/release-notes/) say what changed and what to do. Until 1.0, the install script installs the newest preview:
 
 ```sh
-curl -fsSL https://urumi.dev/install.sh | sh -s -- --version 0.4.0
+curl -fsSL https://urumi.dev/install.sh | sh
 ```
 
-Or download it, as in the **Download** tab below, with `VERSION=0.4.0`. To upgrade, run the script again with the newer version.
+To upgrade, run it again. To install one preview, add its version: `sh -s -- --version 0.4.0`. Or download it, as in the **Download** tab below, with `VERSION=0.4.0`.
+
+After 1.0, the plain command installs the latest stable release. Add `--preview` to get a newer preview, such as a release candidate.
 
 ## Install
 
 <Aside type="caution" title="Urumi is in preview">
-Until 1.0, every release is a preview, and Homebrew and the plain install script don't find one. [Install a preview](#install-a-preview) by its version instead.
+Until 1.0, every release is a preview, and Homebrew doesn't find one. Use the install script, which [installs the newest preview](#install-a-preview).
 </Aside>
 
 <Tabs syncKey="install">
@@ -43,7 +45,7 @@ On Linux or macOS:
 curl -fsSL https://urumi.dev/install.sh | sh
 ```
 
-The script downloads the latest release, checks it against the release's checksums and puts `urumi` in `~/.local/bin`. It doesn't need `sudo`. If that folder isn't on your `PATH`, it tells you what to add.
+The script downloads the latest release (until 1.0, the newest preview), checks it against the release's checksums and puts `urumi` in `~/.local/bin`. It doesn't need `sudo`. If that folder isn't on your `PATH`, it tells you what to add.
 
 To upgrade later, run the same command again. If you installed Urumi with Homebrew, the script stops and asks you to use `brew upgrade urumi` instead.
 
@@ -52,6 +54,7 @@ Put options after `sh -s --`:
 | Option | What it does |
 | --- | --- |
 | `--version <version>` | Install this version, such as `1.0.0`. |
+| `--preview` | Install the newest release, even if it's a preview. Until there's a stable release, the script does this anyway. |
 | `--prefix <folder>` | Put the program in this folder. You can also set `URUMI_INSTALL_DIR`. |
 | `--with-kind` | Also install the [kind plugin](#add-the-kind-plugin), next to `urumi`. |
 | `--with-minikube` | Also install the [minikube plugin](#add-the-minikube-plugin), next to `urumi`. |

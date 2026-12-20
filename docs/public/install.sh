@@ -3,13 +3,14 @@
 #
 #   curl -fsSL https://urumi.dev/install.sh | sh
 #   curl -fsSL https://urumi.dev/install.sh | sh -s -- --with-kind
+#   curl -fsSL https://urumi.dev/install.sh | sh -s -- --preview
 #
 # Everything is in functions, and main runs on the last line, so a download that is cut off
 # does nothing.
 set -eu
 
 REPO="https://github.com/Ranjandas/urumi"
-API="https://api.github.com/repos/Ranjandas/urumi/releases/latest"
+API="https://api.github.com/repos/Ranjandas/urumi/releases"
 
 usage() {
   cat <<'USAGE'
@@ -17,6 +18,8 @@ Install or upgrade Urumi.
 
 Options:
   --version <version>  Install this version instead of the latest, such as 1.0.0
+  --preview            Install the newest release, even if it is a preview.
+                       Until there is a stable release, the script does this anyway.
   --prefix <folder>    Put the program in this folder (default: ~/.local/bin).
                        You can also set URUMI_INSTALL_DIR.
   --with-kind          Also install the driver plugin for kind (Kubernetes) labs
@@ -52,10 +55,27 @@ latest_version() {
   case "$url" in
     */releases/tag/v*) printf '%s\n' "${url##*/tag/v}" | tr -d '\r' ;;
     *)
-      download "$API" "$TMP/latest.json" || return 1
+      download "$API/latest" "$TMP/latest.json" 2>/dev/null || return 1
       sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' "$TMP/latest.json" | head -n 1
       ;;
   esac
+}
+
+# Prints the highest version of all releases, previews included. GitHub's latest release skips
+# previews, so this reads the releases feed, which is not rate limited, and then the API.
+newest_version() {
+  { download "$REPO/releases.atom" "$TMP/releases.atom" 2>/dev/null &&
+    tags=$(sed -n 's/.*\/releases\/tag\/v\([^"<]*\).*/\1/p' "$TMP/releases.atom") &&
+    [ -n "$tags" ]; } ||
+    { download "$API?per_page=50" "$TMP/releases.json" 2>/dev/null &&
+      tags=$(sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' "$TMP/releases.json"); } ||
+    return 1
+  # Sort by major, minor and patch, and put 1.0.0-rc.1 before 1.0.0.
+  printf '%s\n' "$tags" | awk -F. '/^[0-9]+\.[0-9]+\.[0-9]+/ {
+    core = $0; sub(/[-+].*/, "", core); split(core, n, ".")
+    pre = substr($0, length(core) + 1); sub(/\+.*/, "", pre)
+    printf "%09d.%09d.%09d.%d%s %s\n", n[1], n[2], n[3], (pre == ""), pre, $0
+  }' | sort -r | head -n 1 | cut -d ' ' -f 2
 }
 
 sha256_of() {
@@ -120,6 +140,7 @@ main() {
   VERSION=""
   DIR=${URUMI_INSTALL_DIR:-}
   PLUGINS=""
+  PREVIEW=""
   TMP=""
   STAGED=""
 
@@ -132,6 +153,7 @@ main() {
         ;;
       --version=*) VERSION=${1#*=}; shift ;;
       --prefix=*) DIR=${1#*=}; shift ;;
+      --preview) PREVIEW=1; shift ;;
       --with-kind | --with-minikube) PLUGINS="$PLUGINS ${1#--with-}"; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; fail "unknown option: $1" ;;
@@ -170,9 +192,14 @@ To upgrade it, run: brew upgrade urumi"
   trap 'exit 1' HUP INT TERM
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/urumi-install.XXXXXX")
 
-  if [ -z "$VERSION" ]; then
+  if [ -z "$VERSION" ] && [ -z "$PREVIEW" ]; then
     VERSION=$(latest_version) || VERSION=""
-    [ -n "$VERSION" ] || fail "could not find the latest version. Before 1.0 every release is a preview: choose one with --version, from $REPO/releases"
+    # Until 1.0 every release is a preview, so there is no latest release to find.
+    [ -n "$VERSION" ] || PREVIEW=1
+  fi
+  if [ -z "$VERSION" ]; then
+    VERSION=$(newest_version) || VERSION=""
+    [ -n "$VERSION" ] || fail "could not find the newest version. Choose one with --version, from $REPO/releases"
   fi
   VERSION=${VERSION#v}
   case "$VERSION" in
@@ -190,6 +217,9 @@ To upgrade it, run: brew upgrade urumi"
   else
     say "Installing Urumi $VERSION ($OS/$ARCH) in $DIR"
   fi
+  case "$VERSION" in
+    0.* | *-*) say "This is a preview: the scenario format may still change. Release notes: $REPO/releases/tag/v$VERSION" ;;
+  esac
 
   download "$REPO/releases/download/v$VERSION/checksums.txt" "$TMP/checksums.txt" ||
     fail "could not download the checksums for version $VERSION. Check that it exists: $REPO/releases"
