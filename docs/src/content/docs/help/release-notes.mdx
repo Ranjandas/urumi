@@ -5,6 +5,40 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.5.0
+
+A preview that brings full screen and a Zen mode to the workbench, an editor that keeps up with the terminal, and an install script for Windows. One thing can break: a check that runs longer than 2 minutes now stops, unless its question sets `grading.timeout`. Packs, sessions and reports from 0.4 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Breaking changes**
+
+- Each check now stops after its question's `grading.timeout`, or after 2 minutes if the question doesn't set one, and then counts as an error. Before, a `command` or `script` check that hung stalled grading forever, and one that took longer than 2 minutes still passed. If a check really needs longer, set `grading.timeout` on its question. See [How long a check may run](/write-packs/checks/#how-long-a-check-may-run).
+
+**Installing**
+
+- Windows has an install script: `irm https://urumi.dev/install.ps1 | iex` in PowerShell. It installs Urumi for you alone, without an administrator, checks every file against the release's checksums, and adds Urumi to your `PATH`. See the **Windows** tab in [Install](/get-started/install/#install).
+- The install script for macOS and Linux installs the newest preview when there's no stable release yet, and says it's a preview. Before, it found nothing until 1.0. `--preview` asks for a newer preview after 1.0.
+
+**Taking scenarios**
+
+- **Ctrl+Shift+F** turns full screen on and off on every screen, and the header has a button for it. In Chrome and Edge, Esc stays with the terminal and the editor while in full screen; hold Esc to leave.
+- **Zen** in the workbench shrinks the header to a thin strip and hides the question list. Previous and Next still move between questions. Urumi remembers it for each session.
+- The editor's file tree keeps up with changes made in the terminal, within a few seconds, and **Refresh** now reloads open folders too.
+- You can rename and delete files in the editor, with the pencil and bin on each row, or F2 and Delete. Rename never replaces an existing file, and Delete asks first.
+- The Library lists each scenario once. A scenario in a collection is listed only inside it, and search and tag filters reach inside collections. The Library opens on the first step of the first collection.
+- On Windows, a profile that asks the sandbox for Docker is blocked on the scenario page before **Start**, with the reason. Before, it failed at its first command.
+
+**Writing scenarios**
+
+- A new page, [How Urumi fits together](/write-packs/concepts/), shows how catalogs, packs, collections and scenarios relate, and why a collection's order isn't part of the pack.
+- `urumi pack test` no longer prints everything a lab's `processes` print. It shows the last 20 lines of a process that stops early, and of each process when the test fails. `--process-logs` shows everything again.
+- `urumi pack validate` shows a warning that many scenarios share once, in the first scenario that has it, followed by "(also in …)".
+- [Containers](/write-packs/lab/#containers-docker-compose) explains that Docker keeps its build cache after a lab is torn down, and how to order a Dockerfile so the cache stays useful.
+- The pack author skill covers cleaning up after `pack test`, Terraform providers without the internet, checks after a destroy, shell that works with BusyBox, GNU and BSD tools, and scenarios that share one lab.
+
+**Writing drivers**
+
+- The plugin protocol has two new calls, `FSRemove` and `FSRename`, for renaming and deleting files in the editor. Both are optional: a plugin built before 0.5.0 keeps working, and the editor tells people to use the terminal instead.
+
 ## 0.4.0
 
 A preview in which a lab can download the programs it needs, so people who can't install them can still take it. One thing breaks: Urumi 0.3.0 can't read a catalog that lists such programs, and the official catalog will soon list them. Upgrade to 0.4.0 to keep using the **Catalog** tab. Packs, sessions and reports from 0.3 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).

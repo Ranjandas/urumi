@@ -21,7 +21,7 @@ On Windows, in PowerShell:
 irm https://urumi.dev/install.ps1 | iex
 ```
 
-To upgrade, run it again. To install one preview, add its version: `sh -s -- --version 0.4.0`. Or download it, as in the **Download** tab below, with `VERSION=0.4.0`.
+To upgrade, run it again. To install one preview, add its version: `sh -s -- --version 0.5.0`. Or download it, as in the **Download** tab below, with `VERSION=0.5.0`.
 
 After 1.0, the plain command installs the latest stable release. Add `--preview` to get a newer preview, such as a release candidate.
 
@@ -89,7 +89,7 @@ To upgrade later, run the same command again. It works while Urumi is running: t
 To pass options, run the script as a script block:
 
 ```powershell
-& ([scriptblock]::Create((irm https://urumi.dev/install.ps1))) -Version 0.4.0 -WithKind
+& ([scriptblock]::Create((irm https://urumi.dev/install.ps1))) -Version 0.5.0 -WithKind
 ```
 
 | Option | Environment variable | What it does |
