@@ -32,7 +32,7 @@ mkdir -p "$HOME" "$BIN"
 
 # Only these programs are available, which also shows that the script needs nothing else.
 for tool in awk cat chmod cp cut dirname env find grep gzip head ln ls mkdir mktemp mv readlink rm \
-  sed sha256sum shasum tail tar tr uname; do
+  sed sha256sum shasum sort tail tar tr uname; do
   if p=$(command -v "$tool"); then ln -s "$p" "$BIN/$tool"; fi
 done
 PATH="$BIN"
@@ -41,6 +41,12 @@ fake() { # fake NAME: reads a script for a stand-in program
   rm -f "$BIN/$1"
   cat >"$BIN/$1"
   chmod +x "$BIN/$1"
+}
+feed() { # feed VERSION...: writes the releases feed, in the order given
+  : >"$T/releases.atom"
+  for v in "$@"; do
+    printf '<link rel="alternate" type="text/html" href="https://github.com/Ranjandas/urumi/releases/tag/v%s"/>\n' "$v" >>"$T/releases.atom"
+  done
 }
 fake_curl() { # fake_curl [LATEST_URL]
   latest=${1:-"https://github.com/Ranjandas/urumi/releases/tag/v$V"}
@@ -54,6 +60,7 @@ done
 case "\$url" in
   https://api.github.com/*) exit 22 ;;
   */releases/latest) printf %s "$latest" ;;
+  */releases.atom) [ -s "$T/releases.atom" ] && cp "$T/releases.atom" "\$out" ;;
   */download/v$V/*) cp "$RELEASE/\${url##*/}" "\$out" ;;
   *) exit 22 ;;
 esac
@@ -99,8 +106,22 @@ echo "ok: URUMI_INSTALL_DIR"
 refused "Check that it exists" --version 0.0.0
 refused "not a version" --version "../x"
 refused "unknown option" --nope
+# Before 1.0 there is no latest release, so the script installs the newest preview.
 fake_curl "https://github.com/Ranjandas/urumi/releases"
-refused "could not find the latest version"
+feed 0.0.1 "$V" 0.0.2-rc.1
+install --prefix "$T/preview" || die "install the newest preview"
+"$T/preview/urumi" version | grep -q "$V" || die "did not install the newest preview"
+echo "ok: no stable release installs the newest preview"
+feed
+refused "could not find the newest version"
+
+# --preview skips the latest stable release when a preview is newer.
+fake_curl "https://github.com/Ranjandas/urumi/releases/tag/v0.0.1"
+feed "$V" 0.0.1
+install --prefix "$T/preview2" --preview || die "install with --preview"
+"$T/preview2/urumi" version | grep -q "$V" || die "--preview did not install the newest release"
+echo "ok: --preview"
+fake_curl
 
 rm "$BIN/curl"
 refused "curl or wget is needed"
