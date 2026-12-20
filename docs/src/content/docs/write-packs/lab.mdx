@@ -282,7 +282,7 @@ Here is a complete lab from the **Web Warm-up** example in [`docs/examples/web-w
 How the parts fit:
 
 - Each attempt is a Compose project called `urumi-` and the session ID. The output `compose_project` holds the name.
-- Urumi labels the project's containers, networks and volumes, and removes them after the attempt together with any images built for it.
+- Urumi labels the project's containers, networks and volumes, and removes them after the attempt together with any images built for it. Docker keeps its build cache, so the next attempt, or the next `urumi pack test`, builds from cache in seconds. Steps after a `COPY` of a file that changed, or an `ADD` of a URL whose content changed, run again, so install tools before you `COPY` files that change often.
 - A target's host is its service name.
 - If a target sets `transport.port`, and the Compose file publishes that port, Urumi adds the outputs `<id>_port` and `<id>_url`, here `web_port` and `web_url`. Use them for `http` checks and web tabs, because those run from the person's computer, not inside Docker. Publish to `127.0.0.1` with no fixed host port, as above, so attempts never clash.
 - `docker compose up -d` doesn't wait for your services to be ready. Use a `post_start` hook that waits, like this one:
