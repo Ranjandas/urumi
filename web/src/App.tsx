@@ -16,6 +16,7 @@ import { UrumiMark } from './components/brand/UrumiMark';
 import { useConfirm } from './components/ui/useConfirm';
 import { Button } from './components/ui/Button';
 import { TooltipProvider } from './components/ui/Tooltip';
+import { useFullscreenShortcut } from './components/ui/fullscreen';
 import { BuildingLab } from './screens/BuildingLab';
 import { Library } from './screens/Library';
 import { ScoreReport } from './screens/ScoreReport';
@@ -366,10 +367,8 @@ function AppShell() {
       {route.view === 'active' && (
         <Workbench
           sessionId={route.sessionId}
-          versionInfo={versionInfo}
           initialQuestionId={focusQuestionBySession[route.sessionId]}
           onCompleted={() => handleCompleted(route.sessionId)}
-          onOpenAbout={() => setAboutOpen(true)}
         />
       )}
 
@@ -442,6 +441,9 @@ function AppShell() {
 }
 
 export function App() {
+  // Ctrl+Shift+F makes Urumi full screen on every screen.
+  useFullscreenShortcut();
+
   return (
     <ThemeProvider>
       <TooltipProvider>

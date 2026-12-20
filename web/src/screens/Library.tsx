@@ -42,6 +42,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useConfirm } from '../components/ui/useConfirm';
 import { ThemeMenu } from '../theme/ThemeMenu';
+import { FullscreenButton } from '../components/ui/fullscreen';
 import { ContainmentMark, SandboxStatusBanner, SandboxUnavailableNotice } from '../components/Containment';
 import { HostAccessPanel } from '../components/HostAccessPanel';
 import { FixHint } from '../components/FixHint';
@@ -511,6 +512,7 @@ export function Library({
               </button>
             )}
             <ThemeMenu />
+            <FullscreenButton />
           </div>
         </header>
 
