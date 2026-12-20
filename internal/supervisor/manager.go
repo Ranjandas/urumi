@@ -42,6 +42,11 @@ type ProcessExitInfo struct {
 	LogTail  []string `json:"logTail,omitempty"`
 }
 
+// LogPath is where a session kept in stateDir writes the output of its process name.
+func LogPath(stateDir, name string) string {
+	return filepath.Join(stateDir, "logs", name+".log")
+}
+
 // TargetPortBinding maps a supervised process port onto a scenario TargetEndpoint.
 type TargetPortBinding struct {
 	Target     string
@@ -72,7 +77,10 @@ type StartOptions struct {
 	Store            *store.Store
 	SupervisorBinary string
 	LogSink          func(string)
-	OnProcessExit    func(ProcessExitInfo)
+	// HideLogs keeps the processes' own output out of LogSink. It still goes to each process's log
+	// file, and the last lines still show when a process fails to start.
+	HideLogs      bool
+	OnProcessExit func(ProcessExitInfo)
 }
 
 // StartResult returns dynamic `<process>_<port>_port` outputs and target bindings.
@@ -289,7 +297,7 @@ func (m *Manager) readEventsLoop(r io.Reader) {
 				ps.tail = appendTail(ps.tail, ev.Line, defaultTailLines)
 			}
 			m.mu.Unlock()
-			if m.opts.LogSink != nil && !m.detached.Load() {
+			if m.opts.LogSink != nil && !m.opts.HideLogs && !m.detached.Load() {
 				m.opts.LogSink(fmt.Sprintf("[%s] %s", ev.Name, ev.Line))
 			}
 		case "error":
@@ -445,7 +453,7 @@ func (m *Manager) startSingleWithRetry(
 
 		logPath := ""
 		if m.opts.StateDir != "" {
-			logPath = filepath.Join(m.opts.StateDir, "logs", proc.Name+".log")
+			logPath = LogPath(m.opts.StateDir, proc.Name)
 		}
 
 		ps := &procRuntimeState{

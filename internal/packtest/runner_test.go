@@ -543,6 +543,8 @@ infrastructure:
             - %q
             - "--child-pid-file"
             - %q
+            - "--log-lines"
+            - "noisy-process-line"
           ports: ["http"]
           target: dash
           port: http
@@ -605,14 +607,20 @@ questions:
 	reg := pkgdriver.NewRegistry()
 	_ = reg.Register(intdriver.NewExecDriver())
 
-	// 1. Passing run starts helper, solves, grades, and stops both helper & child cleanly.
+	// 1. Passing run starts helper, solves, grades, and stops both helper & child cleanly. The
+	// process's own output stays out of the test's output.
+	var passLog strings.Builder
 	rep, err := Run(context.Background(), Options{
 		PackDir:  packDir,
 		Profile:  "local",
 		Registry: reg,
+		Log:      func(line string) { passLog.WriteString(line + "\n") },
 	})
 	if err != nil || !rep.Passed {
 		t.Fatalf("supervised packtest failed: err=%v rep=%+v", err, rep)
+	}
+	if strings.Contains(passLog.String(), "noisy-process-line") {
+		t.Fatalf("process output leaked into a passing pack test:\n%s", passLog.String())
 	}
 	readPID := func(p string) int {
 		raw, err := os.ReadFile(p)
@@ -645,17 +653,26 @@ questions:
 	defer st.Close()
 	_ = os.WriteFile(filepath.Join(packDir, "solutions", "solve-all.sh"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
 
+	var failLog strings.Builder
 	failRep, failErr := Run(context.Background(), Options{
 		PackDir:    packDir,
 		Profile:    "local",
 		Registry:   reg,
 		Store:      st,
 		KeepOnFail: true,
+		Log:        func(line string) { failLog.WriteString(line + "\n") },
 	})
 	if failErr == nil || failRep.Passed {
 		t.Fatal("expected packtest failure when solve-all exits 1")
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(failRep.StateDir) })
+	// A failed test shows the process's last log lines once, and where its log file is kept.
+	if got := strings.Count(failLog.String(), "[api] noisy-process-line"); got != 1 {
+		t.Fatalf("want the process's last log lines once in a failed pack test, got %d:\n%s", got, failLog.String())
+	}
+	if !strings.Contains(failLog.String(), filepath.Join(failRep.StateDir, "logs")) {
+		t.Fatalf("want the kept log folder named in a failed pack test:\n%s", failLog.String())
+	}
 
 	p2 := readPID(pidFile)
 	c2 := readPID(childPIDFile)

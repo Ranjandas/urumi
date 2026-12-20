@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/engine"
@@ -33,8 +34,16 @@ type Options struct {
 	Store            *store.Store
 	SupervisorBinary string
 	KeepOnFail       bool
-	Log              func(string)
+	// ProcessLogs shows the output of the profile's supervised processes as it comes. Without it, the
+	// output goes only to each process's log file, and its last lines show when a process stops or the
+	// test fails.
+	ProcessLogs bool
+	Log         func(string)
 }
+
+// processLogTailLines is how many of a process's last log lines pack test shows when it stops early or
+// the test fails.
+const processLogTailLines = 20
 
 // BaselinePassingCheck identifies a grading check that already passed before any solution ran.
 type BaselinePassingCheck struct {
@@ -181,10 +190,35 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	var mergedOutputs map[string]any
 	var hookEnv map[string]string
 
+	// shownTails records the processes whose last log lines were already shown, so a failed test
+	// doesn't show them twice.
+	var shownTails sync.Map
+	showTail := func(name string, lines []string) {
+		if len(lines) > processLogTailLines {
+			lines = lines[len(lines)-processLogTailLines:]
+		}
+		if len(lines) == 0 {
+			return
+		}
+		if _, loaded := shownTails.LoadOrStore(name, true); loaded {
+			return
+		}
+		logLine(fmt.Sprintf("[process:%s] last %d log lines:", name, len(lines)))
+		for _, line := range lines {
+			logLine(fmt.Sprintf("[%s] %s", name, line))
+		}
+	}
+
 	defer func() {
+		if supMgr != nil && !report.Passed && !opts.ProcessLogs {
+			for _, proc := range profSpec.Processes {
+				showTail(proc.Name, supervisor.ReadLastLogLines(supervisor.LogPath(stateDir, proc.Name), processLogTailLines))
+			}
+		}
 		if opts.KeepOnFail && !report.Passed {
 			if supMgr != nil {
 				_ = supMgr.Detach(context.Background())
+				logLine(fmt.Sprintf("[cleanup] process logs are in %s", filepath.Join(stateDir, "logs")))
 			}
 			logLine(fmt.Sprintf("[cleanup] --keep-on-fail set; preserving lab environment at %s", stateDir))
 			return
@@ -298,7 +332,11 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 
 	var procBindings []supervisor.TargetPortBinding
 	if len(profSpec.Processes) > 0 {
-		logLine("[processes] starting supervised lab processes...")
+		if opts.ProcessLogs {
+			logLine("[processes] starting supervised lab processes...")
+		} else {
+			logLine("[processes] starting supervised lab processes (their output shows only if one stops or the test fails; add --process-logs to see all of it)...")
+		}
 		startedMgr, procRes, procErr := supervisor.StartProcesses(ctx, supervisor.StartOptions{
 			SessionID:        sessionID,
 			PackID:           p.Metadata.ID,
@@ -316,6 +354,17 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 			Store:            opts.Store,
 			SupervisorBinary: opts.SupervisorBinary,
 			LogSink:          logLine,
+			HideLogs:         !opts.ProcessLogs,
+			OnProcessExit: func(info supervisor.ProcessExitInfo) {
+				why := info.Error
+				if info.ExitCode != nil {
+					why = fmt.Sprintf("exit code %d", *info.ExitCode)
+				}
+				logLine(fmt.Sprintf("[process:%s] stopped unexpectedly (%s)", info.Name, why))
+				if !opts.ProcessLogs {
+					showTail(info.Name, info.LogTail)
+				}
+			},
 		})
 		if procErr != nil {
 			report.FailureReason = fmt.Sprintf("processes: %v", procErr)
