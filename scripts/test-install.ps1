@@ -157,8 +157,9 @@ try {
   if (-not (Test-Path -LiteralPath (Join-Path $T 'a dir\urumi.exe'))) { Die 'ignored URUMI_INSTALL_DIR' }
   Write-Host 'ok: URUMI_INSTALL_DIR'
 
-  # Before 1.0 there is no latest release, so the script installs the newest preview.
-  Set-Served $Release '' @('0.0.1', $V, '0.0.2-rc.1')
+  # Before 1.0 there is no latest release, so the script installs the newest preview. The other
+  # versions are older than any real one, even the 0.0.0-SNAPSHOT-<commit> of a trial release.
+  Set-Served $Release '' @('0.0.0-0', $V, '0.0.0-0.1')
   if (-not (Install "-Prefix '$T\preview' -NoModifyPath")) { Die 'install the newest preview' }
   if ((& "$T\preview\urumi.exe" version | Out-String) -notlike "*$V*") { Die 'did not install the newest preview' }
   Write-Host 'ok: no stable release installs the newest preview'
@@ -166,7 +167,7 @@ try {
   Refused 'Could not find the newest version' ''
 
   # -Preview skips the latest stable release when a preview is newer.
-  Set-Served $Release '0.0.1' @($V, '0.0.1')
+  Set-Served $Release '0.0.0-0' @($V, '0.0.0-0')
   if (-not (Install "-Prefix '$T\preview2' -NoModifyPath -Preview")) { Die 'install with -Preview' }
   if ((& "$T\preview2\urumi.exe" version | Out-String) -notlike "*$V*") { Die '-Preview did not install the newest release' }
   Write-Host 'ok: -Preview'
