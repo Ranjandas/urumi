@@ -186,6 +186,8 @@ try {
   Refused 'does not match' ''
 
   Write-Host 'All install script tests passed.'
+  # The last install was meant to fail. Don't let its exit code become this script's.
+  $global:LASTEXITCODE = 0
 } finally {
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
   if ($null -eq $savedPath) {
