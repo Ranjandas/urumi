@@ -14,6 +14,8 @@ A profile that runs Terraform on the person's computer doesn't need `sandbox: {n
 
    Paste the first block under the profile's `tools:`. Each provider's tool is named after the program in its zip, such as `terraform-provider-aws_v6.27.0_x5`, so it's on `PATH` under that name. Set `metadata.minAppVersion: "0.4.0"`. Only `hashicorp/*` providers are on `releases.hashicorp.com`; write other providers' entries by hand from their releases.
 
+   If a provider has no build for a platform, the lab can't work there, so the script also prints a `platforms:` line that leaves it out. Paste it into the profile and set `minAppVersion: "0.5.0"`: the profile is then blocked on that platform before Start instead of failing in `terraform init`, and `pack validate` stops warning about it. Urumi 0.4.0 has no `platforms`: for a pack that must run there, leave it out and expect one warning per tool.
+
 2. **Point Terraform at the mirror** with `TF_CLI_CONFIG_FILE`, and lay the mirror out from `up.sh` (step 3). Leave `sandbox` out:
 
    ```yaml

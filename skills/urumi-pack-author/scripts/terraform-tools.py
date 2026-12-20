@@ -80,7 +80,7 @@ def release_files(product, version, program=None):
         files[platform] = {"url": url, "sha256": sums[name], "size": n, "path": program + exe}
     if missing:
         print(f"# {product} {version} has no file for {', '.join(missing)}: "
-              "people there need it installed, and pack validate warns about it.", file=sys.stderr)
+              "people there need it installed, and pack validate warns about it unless the profile's platforms leaves it out.", file=sys.stderr)
     return files, program
 
 
@@ -112,9 +112,10 @@ def main():
     if not args.terraform and not args.providers:
         ap.error("give --terraform, providers, or both")
 
-    blocks, mirror = [], []
+    blocks, mirror, all_files = [], [], []
     if args.terraform:
         files, _ = release_files("terraform", args.terraform, "terraform")
+        all_files.append(files)
         blocks.append(emit("terraform", args.terraform, files, args.terraform_min, ["version"]))
     for spec in args.providers:
         name, sep, version = spec.partition("=")
@@ -124,9 +125,17 @@ def main():
         # The program inside a provider's zip, such as terraform-provider-aws_v6.27.0_x5, is also
         # the tool's name, so it is on PATH under that name.
         files, program = release_files(f"terraform-provider-{name}", version)
+        all_files.append(files)
         blocks.append(emit(program, version, files))
         mirror.append(f"{name} {version} {program}")
 
+    # A platform that some tool has no file for can't run the lab, so suggest leaving it out.
+    runs_on = [p for p in PLATFORMS if all(p in files for files in all_files)]
+    if len(runs_on) < len(PLATFORMS):
+        print("# Not every tool has a file for every platform. In Urumi after 0.4.0, add this to the")
+        print('# profile and set minAppVersion: "0.5.0", so other platforms are blocked before Start:')
+        print(f"platforms: [{', '.join(runs_on)}]")
+        print()
     print("# Paste under the profile's tools:")
     print("\n".join(blocks))
     if mirror:

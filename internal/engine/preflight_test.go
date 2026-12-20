@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -153,6 +154,30 @@ func TestBinaryVersionLimitsOutput(t *testing.T) {
 	}
 	if !out.full || out.buf.Len() != maxVersionOutput {
 		t.Errorf("kept %d bytes, full = %v", out.buf.Len(), out.full)
+	}
+}
+
+func TestRunPreflightOnAComputerTheProfileDoesNotRunOn(t *testing.T) {
+	other := "linux/arm64"
+	if toolcache.Platform() == other {
+		other = "darwin/arm64"
+	}
+	prof := schema.ProfileSpec{Platforms: []string{other}, Tools: []schema.ToolSpec{{Name: "urumi-test-missing", Version: "1.0.0"}}}
+	cfg := driver.DriverConfig{Preflight: &schema.Preflight{EnvVars: []string{"URUMI_TEST_UNSET"}}}
+	results, err := RunPreflight(context.Background(), preflightDriver{}, cfg, "", "", prof, nil)
+	if err != nil || len(results) != 1 || results[0].Name != "platform" || results[0].OK {
+		t.Fatalf("want only a failed platform check, got %+v, err = %v", results, err)
+	}
+	if want := "doesn't run on " + toolcache.Platform() + ". It runs on " + other + "."; !strings.Contains(results[0].Message, want) {
+		t.Fatalf("message = %q, want it to contain %q", results[0].Message, want)
+	}
+
+	prof.Platforms = append(prof.Platforms, toolcache.Platform())
+	results, _ = RunPreflight(context.Background(), preflightDriver{}, cfg, "", "", prof, nil)
+	for _, r := range results {
+		if r.Name == "platform" {
+			t.Fatalf("want no platform check on a listed platform, got %+v", results)
+		}
 	}
 }
 

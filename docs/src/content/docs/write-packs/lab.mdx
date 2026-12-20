@@ -461,4 +461,18 @@ infrastructure:
 
 A platform without a file needs the program installed, as with `preflight.binaries`; `urumi pack validate` warns about the platforms you left out. A tool replaces any `preflight.binaries` entry with the same name, so don't list it in both. Tools need `metadata.minAppVersion` 0.4.0.
 
+#### Platforms the lab runs on
+
+When a lab can't work on a platform at all, for example because a Terraform provider it needs has no `windows/arm64` build, list the platforms it does work on:
+
+```yaml
+infrastructure:
+  profiles:
+    local:
+      driver: exec
+      platforms: [darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64]
+```
+
+On any other computer, the scenario page shows the profile as blocked with "This lab doesn't run on windows/arm64", before anything starts, and so does `urumi pack test`. `urumi pack validate` then warns about missing tool downloads only for the platforms you listed. Without `platforms`, a profile runs everywhere. `platforms` needs `metadata.minAppVersion` 0.5.0.
+
 To get a release file's SHA-256 and size, GitHub lists both on the release page, or run `gh release view TAG -R OWNER/REPO --json assets --jq '.assets[] | "\(.name) \(.size) \(.digest)"'`.

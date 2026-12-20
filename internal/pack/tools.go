@@ -59,8 +59,12 @@ func validateTools(issues, warnings *[]Issue, profName string, prof schema.Profi
 		for _, platform := range sortedMapKeys(tool.Files) {
 			validateToolFile(issues, fmt.Sprintf("%s.files.%s", p, platform), platform, tool.Name, tool.Files[platform])
 		}
+		// Only the platforms the profile runs on need a download.
 		var missing []string
 		for _, platform := range ToolPlatforms {
+			if !prof.RunsOn(platform) {
+				continue
+			}
 			if _, ok := tool.Files[platform]; !ok {
 				missing = append(missing, platform)
 			}

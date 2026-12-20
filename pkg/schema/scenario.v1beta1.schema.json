@@ -213,6 +213,13 @@
             "binaries": { "$ref": "#/properties/settings/properties/preflight/properties/binaries" }
           }
         },
+        "platforms": {
+          "description": "The computers, as os/arch, that this profile's lab works on. Elsewhere Urumi says the profile doesn't run there, and pack validate doesn't warn about tools with no download there. Default: all.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^(darwin|linux|windows)/(amd64|arm64)$" }
+        },
         "tools": {
           "description": "Programs the profile's commands need, which Urumi downloads and checks by SHA-256 when the computer has no good enough copy that the sandbox can run. Each tool's folder goes first on PATH.",
           "type": "array",

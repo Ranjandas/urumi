@@ -1,5 +1,7 @@
 package schema
 
+import "slices"
+
 // Scenario is a parsed scenario manifest (urumi.yaml with apiVersion urumi.dev/v1beta1 and kind: Scenario): one
 // timed run in a lab, with its questions and lab tasks.
 type Scenario struct {
@@ -172,12 +174,15 @@ type EnvPolicy struct {
 
 // ProfileSpec defines one infrastructure provisioning profile.
 type ProfileSpec struct {
-	Driver        string            `yaml:"driver" json:"driver"`
-	Config        map[string]any    `yaml:"config,omitempty" json:"config,omitempty"`
-	Vars          map[string]string `yaml:"vars,omitempty" json:"vars,omitempty"`
-	Env           *EnvPolicy        `yaml:"env,omitempty" json:"env,omitempty"`
-	Sandbox       *SandboxSpec      `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
-	Preflight     *ProfilePreflight `yaml:"preflight,omitempty" json:"preflight,omitempty"`
+	Driver    string            `yaml:"driver" json:"driver"`
+	Config    map[string]any    `yaml:"config,omitempty" json:"config,omitempty"`
+	Vars      map[string]string `yaml:"vars,omitempty" json:"vars,omitempty"`
+	Env       *EnvPolicy        `yaml:"env,omitempty" json:"env,omitempty"`
+	Sandbox   *SandboxSpec      `yaml:"sandbox,omitempty" json:"sandbox,omitempty"`
+	Preflight *ProfilePreflight `yaml:"preflight,omitempty" json:"preflight,omitempty"`
+	// Platforms lists the computers, as os/arch, that the profile's lab works on. Empty means all of
+	// them.
+	Platforms     []string          `yaml:"platforms,omitempty" json:"platforms,omitempty"`
 	Tools         []ToolSpec        `yaml:"tools,omitempty" json:"tools,omitempty"`
 	Processes     []ProcessSpec     `yaml:"processes,omitempty" json:"processes,omitempty"`
 	Outputs       []string          `yaml:"outputs,omitempty" json:"outputs,omitempty"`
@@ -185,6 +190,11 @@ type ProfileSpec struct {
 	TopologyFile  string            `yaml:"topologyFile,omitempty" json:"topologyFile,omitempty"`
 	Targets       []TargetSpec      `yaml:"targets" json:"targets"`
 	Hooks         HookGroups        `yaml:"hooks,omitempty" json:"hooks,omitempty"`
+}
+
+// RunsOn reports whether the profile's lab works on platform, given as os/arch.
+func (p ProfileSpec) RunsOn(platform string) bool {
+	return len(p.Platforms) == 0 || slices.Contains(p.Platforms, platform)
 }
 
 // ProcessSpec configures a foreground local lab process managed by Urumi's supervisor.

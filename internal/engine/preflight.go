@@ -43,6 +43,10 @@ var (
 // tools is the cache of downloaded tools. If the driver can't run its checks, the other results are
 // still returned with the error.
 func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfig, packDir, stateDir string, prof schema.ProfileSpec, tools *toolcache.Cache) ([]driver.PreflightResult, error) {
+	// On a computer the profile doesn't run on, every other check would only add noise.
+	if platform := toolcache.Platform(); !prof.RunsOn(platform) {
+		return []driver.PreflightResult{platformCheck(platform, prof.Platforms)}, nil
+	}
 	results, err := drv.Preflight(ctx, cfg)
 	if err != nil {
 		results = nil
@@ -79,6 +83,16 @@ func RunPreflight(ctx context.Context, drv driver.Driver, cfg driver.DriverConfi
 		return len(p.Command) > 0 && checked[p.Command[0]]
 	})
 	return append(results, PreflightProcesses(packDir, procs)...), err
+}
+
+// platformCheck is the failed check for a computer the profile doesn't run on.
+func platformCheck(platform string, platforms []string) driver.PreflightResult {
+	return driver.PreflightResult{
+		Name:    "platform",
+		OK:      false,
+		Message: fmt.Sprintf("This lab doesn't run on %s. It runs on %s.", platform, strings.Join(platforms, ", ")),
+		FixHint: "Use another profile, if the scenario has one, or a computer it runs on.",
+	}
 }
 
 // preflightBinaries are the programs settings.preflight and the profile's preflight ask for. A

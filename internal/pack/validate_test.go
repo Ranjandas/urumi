@@ -730,6 +730,37 @@ func TestValidateTools(t *testing.T) {
 		}
 	})
 
+	t.Run("only the profile's platforms need a download", func(t *testing.T) {
+		withoutWindowsARM := ""
+		for _, p := range ToolPlatforms {
+			if p != "windows/arm64" {
+				withoutWindowsARM += file(p, "https://example.com/tofu_"+strings.ReplaceAll(p, "/", "_")+".tar.gz", "              path: tofu\n")
+			}
+		}
+		platforms := "      platforms: [darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64]\n"
+		rep := validate(t, withTools("0.5.0", "exec", platforms+tool(withoutWindowsARM)))
+		if !rep.Valid || len(rep.Warnings) != 0 {
+			t.Fatalf("want a valid pack without warnings, got issues %+v, warnings %+v", rep.Issues, rep.Warnings)
+		}
+		rep = validate(t, withTools("0.5.0", "exec", "      platforms: [darwin/arm64, linux/amd64]\n"+tool(file("darwin/arm64", "https://example.com/tofu", ""))))
+		if !hasMessage(rep.Warnings, "infrastructure.profiles.local.tools[0].files", "no download for linux/amd64;") {
+			t.Fatalf("want a warning about linux/amd64 only, got %+v", rep.Warnings)
+		}
+	})
+
+	t.Run("platforms needs Urumi 0.5.0", func(t *testing.T) {
+		rep := validate(t, withTools("0.4.0", "exec", "      platforms: [linux/amd64]\n"))
+		if !hasMessage(rep.Warnings, "metadata.minAppVersion", "platforms (>= 0.5.0)") {
+			t.Fatalf("want a minAppVersion warning, got %+v", rep.Warnings)
+		}
+	})
+
+	t.Run("refuses an unknown platform in platforms", func(t *testing.T) {
+		if rep := validate(t, withTools("0.5.0", "exec", "      platforms: [plan9/amd64]\n")); rep.Valid {
+			t.Error("want an error")
+		}
+	})
+
 	t.Run("it needs Urumi 0.4.0", func(t *testing.T) {
 		rep := validate(t, withTools("0.3.0", "exec", tool(allPlatforms)))
 		if !hasMessage(rep.Warnings, "metadata.minAppVersion", "tools (>= 0.4.0)") {

@@ -85,6 +85,7 @@ infrastructure:
         binaries:            # Same fields as settings.preflight.binaries; same name replaces the scenario-wide entry
           - name: tofu       # In the sandbox, a program found only in ~ (e.g. ~/.local/bin) fails the check before Start
             minVersion: "1.6"
+      platforms: [darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64] # Optional (minAppVersion 0.5.0): where the lab works; elsewhere it's blocked before Start (default: all)
       tools:                 # Optional (minAppVersion 0.4.0, exec/terraform only): Urumi downloads these when no good enough copy is installed
         - name: tofu         # Program name on PATH; replaces a preflight.binaries entry with the same name
           version: "1.11.2"  # What Urumi downloads (and what you tested with)
