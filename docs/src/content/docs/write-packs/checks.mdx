@@ -44,6 +44,23 @@ A question's points are shared between its checks by `weight`. With checks weigh
 
 The `http`, `port` and `dns` probes always run from the computer running Urumi. In a Docker Compose lab, give the service a `transport.port` so that Urumi publishes it, and use the address in the outputs. See [Build the lab](/write-packs/lab/#containers-docker-compose).
 
+## How long a check may run
+
+Each check stops after 2 minutes, so a command that hangs, such as a plan waiting on an address that never answers, can't hold up grading. A check that runs out of time counts as an error: the person sees the limit in the result, and the report is marked incomplete. If a question's checks need longer, set `grading.timeout` on the question:
+
+```yaml
+grading:
+  timeout: "5m"     # each check of this question may run up to 5 minutes
+  checks:
+    - id: plan
+      probe: command
+      cmd: terraform plan -detailed-exitcode -input=false
+      assert:
+        exit_code: 0
+```
+
+Checks themselves have no `timeout` field. HTTP requests also stop after 15 seconds, and port checks after 3.
+
 ## Common checks
 
 ### A file's content

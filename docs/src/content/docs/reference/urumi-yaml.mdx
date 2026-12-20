@@ -185,7 +185,7 @@ See [Write questions](/write-packs/questions/).
 | `answer.accepted` | list of text | The accepted answers for `short_answer`. |
 | `answer.caseSensitive` | true or false | Make `short_answer` care about capital letters. Default `false`. |
 | `answer.explanation` | text | Shown in the score report. |
-| `grading.timeout` | duration | A time limit for the question's checks. |
+| `grading.timeout` | duration | How long each of the question's checks may run before it is stopped and counts as an error. Default `2m`. |
 | `grading.envFrom` | list of [envFrom sources](#envfrom-sources) | Values loaded for this question's checks. |
 | `grading.checks` | list of [checks](#checks) | Required for `lab` questions. |
 

@@ -81,6 +81,7 @@ Notes:
 
 - `command`, `file`, `service`, `process`, `package`, `user`, `group`, `env` and `script` run on the check's target, or on the computer running Urumi with `where: host`.
 - `http`, `port`, `tcp` and `dns` always run from the computer running Urumi. HTTP requests time out after 15 seconds, and port checks after 3.
+- Every check stops after the question's `grading.timeout`, or after 2 minutes without one, and then counts as an error. Checks have no `timeout` field of their own.
 - With `parse`, `stdout` (for `command`) and `content` (for `file`) hold the parsed value, and `raw_stdout` and `raw_content` keep the text.
 - `service` uses `systemctl`, or `service` where there is no `systemctl`. `process` matches the exact process name while excluding the grading shell itself. `package` uses `dpkg-query`, `rpm` or `apk`, whichever is there.
 - A `script` prints one line of JSON: `{"passed": true, "message": "..."}`. It can add `score` and `maxScore`.
