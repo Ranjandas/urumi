@@ -117,8 +117,12 @@ type Report struct {
 	ScenarioTitle   string `json:"scenarioTitle"`
 	ScenarioVersion string `json:"scenarioVersion,omitempty"`
 	// ScenarioHash identifies the scenario's files when the session started.
-	ScenarioHash string           `json:"scenarioHash,omitempty"`
-	Mode         string           `json:"mode,omitempty"`
+	ScenarioHash string `json:"scenarioHash,omitempty"`
+	Mode         string `json:"mode,omitempty"`
+	// DurationSec is the time limit. TimeTakenSec is the time spent outside breaks, and is more
+	// than DurationSec when a practice run went over.
+	DurationSec  int              `json:"durationSec,omitempty"`
+	TimeTakenSec int              `json:"timeTakenSec,omitempty"`
 	PassingScore float64          `json:"passingScore"`
 	Passed       bool             `json:"passed"`
 	Incomplete   bool             `json:"incomplete,omitempty"`

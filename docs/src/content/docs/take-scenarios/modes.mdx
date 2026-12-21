@@ -15,7 +15,7 @@ Use **strict mode** when you want to know if you are ready. It works like the re
 
 | | Strict mode | Practice mode |
 | --- | --- | --- |
-| Clock | Yes | Yes |
+| Clock | Counts down, and submits for you at zero | Counts the time you spend, and never submits for you |
 | Breaks | If the scenario allows them | No |
 | **Run check** on lab tasks | No | If the scenario allows it |
 | Hints | No | If the scenario has them |
@@ -39,7 +39,11 @@ If the scenario allows breaks, the header has a **Break** button that shows how 
 
 ## When the clock runs out
 
-In both modes, Urumi submits the scenario for you when the clock reaches zero. It scores what is in the lab at that moment, removes the lab and opens your [score report](/take-scenarios/score-report/).
+In strict mode, Urumi submits the scenario for you when the clock reaches zero. It scores what is in the lab at that moment, removes the lab and opens your [score report](/take-scenarios/score-report/).
+
+In practice mode, the clock shows the time you have spent against the scenario's time, such as **12:30 / 30:00**. When you pass the scenario's time, it keeps counting and shows how far over you are, such as **34:12 · 04:12 over**. Nothing is submitted until you select **Submit**. The score report says how long you took.
+
+Closing the browser tab doesn't stop the clock in either mode. The lab keeps running.
 
 <Aside type="tip">
 To drill one question you got wrong, open its row in the score report and select **Practice this one**. It starts a new practice run of the same scenario.

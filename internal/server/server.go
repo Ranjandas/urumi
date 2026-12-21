@@ -1938,6 +1938,8 @@ func (s *Server) provisionSession(
 		SessionID:        sessionID,
 		InitialState:     engine.StateActive,
 		RemainingSeconds: rec.RemainingSeconds,
+		DurationSeconds:  rec.DurationSeconds,
+		RunsOver:         rec.Mode == store.ModePractice,
 		BreaksUsed:       rec.BreaksUsed,
 		MaxBreaks:        rec.MaxBreaks,
 		BreakDurationSec: breakDurSec,
@@ -2240,6 +2242,8 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 		PackDir:      rec.PackDir,
 		ScenarioHash: rec.PackHash,
 		Mode:         rec.Mode,
+		Duration:     rec.DurationSeconds,
+		TimeTaken:    max(0, rec.DurationSeconds-rec.RemainingSeconds),
 		Pack:         p,
 		Answers:      ansMap,
 		Runtime:      rc,
@@ -3142,14 +3146,8 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var buildReplay []sseEvent
-	snap := engine.TimerSnapshot{
-		SessionID:             rec.ID,
-		State:                 rec.State,
-		RemainingSeconds:      rec.RemainingSeconds,
-		BreaksUsed:            rec.BreaksUsed,
-		MaxBreaks:             rec.MaxBreaks,
-		BreakRemainingSeconds: rec.BreakRemainingSeconds,
-	}
+	snap := engine.NewTimerSnapshot(rec.ID, rec.State, rec.DurationSeconds, rec.RemainingSeconds,
+		rec.Mode == store.ModePractice, rec.BreaksUsed, rec.MaxBreaks, rec.BreakRemainingSeconds)
 	s.mu.RLock()
 	if ls := s.sessions[sessionID]; ls != nil {
 		if ls.timer != nil {
