@@ -245,6 +245,8 @@ export interface SessionRecord {
   report?: ReportSummary;
   /** No process runs this session any more, but its lab may still exist. */
   interrupted?: boolean;
+  /** This run of Urumi is building or running the session, and a page can go back to it. */
+  running?: boolean;
 }
 
 export interface AnswerRecord {

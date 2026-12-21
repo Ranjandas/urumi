@@ -85,6 +85,7 @@ func newUICmd() *cobra.Command {
 			authURL := srv.AuthURL()
 			fmt.Fprintf(out, "Urumi UI listening on %s\n", srv.BaseURL())
 			fmt.Fprintf(out, "Open browser: %s\n", authURL)
+			fmt.Fprintln(out, "Closed the browser tab? Open this link again to get back to your lab. It works until Urumi stops.")
 			if w := sandbox.Warning(); w != "" {
 				fmt.Fprintf(cmd.ErrOrStderr(), "\n%s\n\n", w)
 			}

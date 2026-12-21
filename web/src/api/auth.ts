@@ -1,3 +1,7 @@
+// The token is kept in localStorage, so a tab that was closed by mistake, or a new tab, still signs in and can go back
+// to a running lab. localStorage belongs to one origin, port included, so the lab web pages Urumi serves on other
+// 127.0.0.1 ports can't read it. Not a cookie: cookies ignore the port and would reach those pages. Each run of
+// Urumi makes a new token, so one left from an earlier run gets a 401 and is cleared.
 const AUTH_TOKEN_KEY = 'urumi.auth.token';
 
 export type AuthBootstrapStatus = 'ready' | 'missing' | 'expired';
@@ -7,7 +11,7 @@ const authRequiredListeners = new Set<() => void>();
 export function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const tok = window.sessionStorage.getItem(AUTH_TOKEN_KEY);
+    const tok = window.localStorage.getItem(AUTH_TOKEN_KEY);
     return tok && tok.trim().length > 0 ? tok.trim() : null;
   } catch {
     return null;
@@ -19,7 +23,7 @@ export function setAuthToken(token: string): void {
   const trimmed = token.trim();
   if (!trimmed) return;
   try {
-    window.sessionStorage.setItem(AUTH_TOKEN_KEY, trimmed);
+    window.localStorage.setItem(AUTH_TOKEN_KEY, trimmed);
   } catch {
     // Ignore storage errors in restricted contexts.
   }
@@ -28,7 +32,7 @@ export function setAuthToken(token: string): void {
 export function clearAuthToken(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    window.localStorage.removeItem(AUTH_TOKEN_KEY);
   } catch {
     // Ignore storage errors in restricted contexts.
   }
@@ -82,7 +86,7 @@ function replaceCleanHash(params: URLSearchParams): void {
 
 /**
  * Extracts a #token= or single-use #boot= code from the URL fragment, strips it from browser
- * history immediately, and stores the resulting bearer token in sessionStorage.
+ * history immediately, and stores the resulting bearer token in localStorage.
  */
 export async function bootstrapAuthFromHash(): Promise<AuthBootstrapStatus> {
   if (typeof window === 'undefined') return 'missing';

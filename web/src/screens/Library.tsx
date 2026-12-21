@@ -31,6 +31,7 @@ import type {
 import { UrumiMark } from '../components/brand/UrumiMark';
 import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InterruptedSessionsNotice, KeptLabsNotice, StopLabButton } from '../components/KeptLabs';
+import { RunningSessionsNotice } from '../components/RunningSessions';
 import { FoundPacksDialog, type FoundPacks } from '../components/FoundPacksDialog';
 import { PackProblems } from '../components/PackProblems';
 import { Collections } from '../components/Collections';
@@ -62,6 +63,12 @@ export interface LibraryProps {
   onLaunch: (pack: PackSummary, profile: string, mode: SessionMode) => Promise<void>;
   onStopLab: (sessionId: string) => Promise<void>;
   onSubmitInterrupted: (sessionId: string) => Promise<void>;
+  /** Go back to a session this run of Urumi is building or running. */
+  onContinueSession?: (session: SessionRecord) => void;
+  /** Ask first, then submit a running session. */
+  onSubmitRunning?: (session: SessionRecord) => Promise<void>;
+  /** Ask first, then stop a running session's lab without a score. */
+  onStopRunning?: (session: SessionRecord) => Promise<void>;
   onViewReport: (sessionId: string) => void;
   onOpenAbout?: () => void;
   onOpenStory?: () => void;
@@ -93,6 +100,9 @@ export function Library({
   onLaunch,
   onStopLab,
   onSubmitInterrupted,
+  onContinueSession,
+  onSubmitRunning,
+  onStopRunning,
   onViewReport,
   onOpenAbout,
   onOpenStory,
@@ -802,7 +812,16 @@ export function Library({
           aria-label="Selected scenario"
           className="bg-[var(--hero)] text-on-hero px-6 py-8 lg:p-10"
         >
-          <div className="empty:hidden mb-6 max-w-4xl mx-auto">
+          <div className="empty:hidden mb-6 max-w-4xl mx-auto space-y-3">
+            {onContinueSession && onSubmitRunning && onStopRunning && (
+              <RunningSessionsNotice
+                sessions={sessions}
+                titleOf={titleOfSession}
+                onContinue={onContinueSession}
+                onSubmit={onSubmitRunning}
+                onStop={onStopRunning}
+              />
+            )}
             <InterruptedSessionsNotice
               sessions={sessions}
               titleOf={titleOfSession}
