@@ -107,7 +107,7 @@ func TestResolveEnvFromAllSourceTypes(t *testing.T) {
 		},
 	}
 	targets := map[string]driver.TargetEndpoint{
-		"node1": {ID: "node1", Host: "127.0.0.1"},
+		"node1": {ID: "node1", Host: "127.0.0.1", Transport: schema.TransportSpec{Type: "docker-exec"}},
 	}
 
 	falseVal := false

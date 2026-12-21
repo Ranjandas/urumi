@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/schema"
 	"github.com/Ranjandas/urumi/pkg/version"
@@ -153,6 +155,7 @@ func Validate(packDir string) (*ValidationReport, error) {
 	validateSemantics(absDir, &p, &report.Issues, &report.Warnings)
 	warnOutsidePaths(absDir, &p, &report.Warnings)
 	warnComposeHostReach(absDir, &p, &report.Warnings)
+	warnRefusedChecks(&p, &report.Warnings)
 	warnPictures(absDir, &p, &report.Warnings)
 	for _, name := range slices.Sorted(maps.Keys(p.Infrastructure.Profiles)) {
 		checkSandboxSpec("infrastructure.profiles."+name+".sandbox", p.Infrastructure.Profiles[name].Sandbox, &report.Issues, &report.Warnings)
@@ -787,8 +790,70 @@ func warnComposeHostReach(packDir string, p *schema.Scenario, warnings *[]Issue)
 			continue
 		}
 		file, _ := prof.Config["file"].(string)
-		for _, found := range composeHostReach(packDir, file) {
+		for _, found := range composeHostReach(packDir, file, ownEnv(prof)) {
 			addIssue(warnings, fmt.Sprintf("infrastructure.profiles.%s.config.file", name), found+"; people are told about this before the scenario starts")
+		}
+	}
+}
+
+// warnRefusedChecks warns about checks that Urumi will refuse when they run: those that connect to the
+// internet without the profile's permission, and those that read a file above the lab's folders.
+func warnRefusedChecks(p *schema.Scenario, warnings *[]Issue) {
+	for _, name := range sortedMapKeys(p.Infrastructure.Profiles) {
+		spec := p.Infrastructure.Profiles[name].Sandbox
+		if spec != nil && (spec.Off || spec.Internet()) {
+			continue
+		}
+		// The lab's own machines are known only when it runs, so private addresses may be theirs.
+		net := sandbox.Policy{Allow: sandbox.Permissions{Checks: &sandbox.CheckAccess{NoCommands: true}}}.CheckNetwork()
+		for i, q := range p.Questions {
+			if q.Grading == nil {
+				continue
+			}
+			for j, chk := range q.Grading.Checks {
+				host := ""
+				switch strings.ToLower(strings.TrimSpace(chk.Probe)) {
+				case "http":
+					if u, err := url.Parse(chk.URL); err == nil {
+						host = u.Hostname()
+					}
+				case "port", "tcp":
+					host = chk.Host
+				case "dns":
+					host = chk.Name
+				}
+				if host == "" || strings.ContainsAny(host, "${}") {
+					continue
+				}
+				if err := net.CheckHost(host); err != nil {
+					addIssue(warnings, fmt.Sprintf("questions[%d].grading.checks[%d]", i, j), fmt.Sprintf("connects to %s, which Urumi refuses with the profile %s; add sandbox.network: internet to the profile, and people are asked", host, name))
+				}
+			}
+		}
+	}
+	above := func(path, file string) {
+		if tmpl.Has(file) && slices.Contains(strings.Split(filepath.ToSlash(file), "/"), "..") {
+			addIssue(warnings, path, fmt.Sprintf("%q goes up a folder; Urumi refuses a path that leaves the lab's folders", file))
+		}
+	}
+	sources := func(path string, list []schema.EnvSource) {
+		for i, src := range list {
+			above(fmt.Sprintf("%s.envFrom[%d].path", path, i), src.Path)
+		}
+	}
+	if p.Grading != nil {
+		sources("grading", p.Grading.EnvFrom)
+	}
+	for i, q := range p.Questions {
+		if q.Grading == nil {
+			continue
+		}
+		path := fmt.Sprintf("questions[%d].grading", i)
+		sources(path, q.Grading.EnvFrom)
+		for j, chk := range q.Grading.Checks {
+			chkPath := fmt.Sprintf("%s.checks[%d]", path, j)
+			sources(chkPath, chk.EnvFrom)
+			above(chkPath+".path", chk.Path)
 		}
 	}
 }

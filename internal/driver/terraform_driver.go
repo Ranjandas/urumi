@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
@@ -156,7 +157,17 @@ func (d *TerraformDriver) Provision(ctx context.Context, session driver.SessionC
 	}
 
 	res := resolveTerraformTargets(cfg, outputs)
+	policy, err := sandbox.CheckPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, ep := range res.Targets {
+		// Urumi connects to the lab's machines itself, outside the sandbox.
+		if ep.Transport.Type == "ssh" {
+			if err := policy.CheckNetwork(ep.Host).CheckHost(ep.Host); err != nil {
+				return nil, fmt.Errorf("connect to the lab's machine %s: %w", ep.ID, err)
+			}
+		}
 		ep.Metadata[metaHostKeyFile] = filepath.Join(filepath.Dir(workDir), "host_keys.json")
 	}
 	res.SensitiveOutputs = collectSensitiveOutputKeys(rawOuts, cfg.OutputMapping)

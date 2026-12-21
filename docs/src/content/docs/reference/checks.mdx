@@ -80,7 +80,7 @@ A probe looks at one thing and produces values. `assert` tests those values.
 Notes:
 
 - `command`, `file`, `service`, `process`, `package`, `user`, `group`, `env` and `script` run on the check's target, or on the computer running Urumi with `where: host`.
-- `http`, `port`, `tcp` and `dns` always run from the computer running Urumi. HTTP requests time out after 15 seconds, and port checks after 3.
+- `http`, `port`, `tcp` and `dns` always run from the computer running Urumi. Unless the profile sets `sandbox.network: internet`, they connect only to that computer and the lab's own machines. See [Where a check runs](/write-packs/checks/#where-a-check-runs). HTTP requests time out after 15 seconds, and port checks after 3.
 - Every check stops after the question's `grading.timeout`, or after 2 minutes without one, and then counts as an error. Checks have no `timeout` field of their own.
 - With `parse`, `stdout` (for `command`) and `content` (for `file`) hold the parsed value, and `raw_stdout` and `raw_content` keep the text.
 - `service` uses `systemctl`, or `service` where there is no `systemctl`. `process` matches the exact process name while excluding the grading shell itself. `package` uses `dpkg-query`, `rpm` or `apk`, whichever is there.
@@ -151,7 +151,7 @@ These keys go directly under `assert`:
 
 `host_env` reads your computer's environment directly, even when the profile sets `env.inherit: allowlist`. Naming a variable here is an explicit exception to that list, for this check only: the lab still doesn't see it.
 
-`file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`.
+`file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`. On the computer running Urumi, a `path` with a template must stay in the lab's folders or in the profile's `sandbox.read`. Any other file needs its full path, which people see before the scenario starts.
 
 Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it.
 

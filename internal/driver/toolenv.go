@@ -1,12 +1,14 @@
 package driver
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
 
@@ -60,13 +62,24 @@ func hasPrefixFold(prefixes []string, name string) bool {
 	return false
 }
 
-// dockerEnv keeps docker's own settings, so contexts, OrbStack, Colima and rootless Docker work.
-func dockerEnv(session driver.SessionContext) []string {
-	names := []string{"HOME", "USERPROFILE", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME"}
+// dockerEnv keeps docker's own settings, so contexts, OrbStack, Colima and rootless Docker work. Of the
+// person's other variables, docker gets only extra: a Compose file can pass any variable that docker has to
+// a container, so the person is told which ones it uses.
+func dockerEnv(session driver.SessionContext, extra ...string) []string {
+	names := append([]string{"HOME", "USERPROFILE", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME"}, extra...)
 	if strings.HasPrefix(os.Getenv("DOCKER_HOST"), "ssh://") {
 		names = append(names, "SSH_AUTH_SOCK")
 	}
+	session.CleanEnv = true
 	return driver.BuildEnv(nil, nil, toolEnv(session, names, []string{"DOCKER_", "BUILDKIT_", "BUILDX_"}))
+}
+
+// composeEnvNames are the variables that the person was told the lab's Compose file uses.
+func composeEnvNames(ctx context.Context) []string {
+	if p, ok := sandbox.FromContext(ctx); ok && p.Allow.Checks != nil {
+		return p.Allow.Checks.ComposeEnv
+	}
+	return nil
 }
 
 // InstanceID identifies an Urumi data folder. Labs are labelled with it, so that each installation

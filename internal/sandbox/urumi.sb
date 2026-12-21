@@ -22,7 +22,10 @@
     (require-not (subpath "/Volumes"))
     (require-not (subpath "/private/var/folders"))
     (require-not (subpath "/private/tmp"))
-    (require-not (subpath "/private/var/tmp"))))
+    (require-not (subpath "/private/var/tmp"))
+    ; Urumi puts its own data here, wherever it is.
+    ;HIDDEN
+  ))
 ; The pack may be read; the session's folders may be read and written.
 (allow file-read* (subpath (param "PACK")))
 (allow file-read* file-write*

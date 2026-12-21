@@ -586,7 +586,7 @@ func containerNameFromTarget(t driver.TargetEndpoint) (string, error) {
 func runDocker(ctx context.Context, session driver.SessionContext, dir string, onLine func(string), args ...string) (runcmd.Result, error) {
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Dir = dir
-	cmd.Env = dockerEnv(session)
+	cmd.Env = dockerEnv(session, composeEnvNames(ctx)...)
 	return runcmd.Run(ctx, cmd, runcmd.Options{Grace: composeGrace, OnLine: onLine})
 }
 

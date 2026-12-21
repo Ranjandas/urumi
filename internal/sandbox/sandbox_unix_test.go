@@ -531,3 +531,23 @@ func TestABadPermissionsRecordRunsNothing(t *testing.T) {
 		t.Fatal("Wrap ran a command whose permissions couldn't be read")
 	}
 }
+
+func TestSandboxHidesUrumisDataWhereverItIs(t *testing.T) {
+	l := newLab(t)
+	// A system file stands in for the database, because a test can't make files in a folder that
+	// commands may read.
+	HideData("/etc/hosts")
+	t.Cleanup(func() { dataPaths = nil })
+	if out, ok := l.run(t, false, "cat /etc/hosts"); !ok {
+		t.Fatalf("without the sandbox it failed too, so the test proves nothing: %s", out)
+	}
+	if out, ok := l.run(t, true, "cat /etc/hosts"); ok {
+		t.Errorf("a command read Urumi's data: %s", out)
+	}
+	if out, ok := l.run(t, true, "cat /etc/services > f && echo hi > g && cat g"); !ok || out != "hi" {
+		t.Errorf("hiding the data broke its neighbours or the session: %s", out)
+	}
+	if !Hides("/etc/hosts") || Hides("/etc/services") {
+		t.Error("Hides doesn't agree with the sandbox")
+	}
+}

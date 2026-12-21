@@ -1442,7 +1442,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review, pack.GrantFor(profSpec)) {
+	if !s.requireTrust(w, r, req, absPackDir, p.Metadata.ID, profileName, review) {
 		return
 	}
 	perms, err := sandbox.PermissionsOf(profSpec.Sandbox)
@@ -1450,6 +1450,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	perms.Checks = &review.Checks
 	packHash, err := pack.ContentHash(absPackDir)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("read the pack's files: %v", err))

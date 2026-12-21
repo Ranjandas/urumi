@@ -552,3 +552,32 @@ func TestCtrlCInASandboxedTerminal(t *testing.T) {
 		t.Fatalf("the terminal didn't answer after Ctrl+C:\n%s", tm.output())
 	}
 }
+
+func TestSandboxHidesUrumisDataWhereverItIs(t *testing.T) {
+	l := newLab(t)
+	db := filepath.Join(l.readable, "data", "urumi.db")
+	other := filepath.Join(l.readable, "data", "other.txt")
+	must(t, os.MkdirAll(filepath.Join(l.readable, "data", "sessions", "s2"), 0o700))
+	must(t, os.WriteFile(db, []byte("DATA\n"), 0o600))
+	must(t, os.WriteFile(other, []byte("other\n"), 0o600))
+	must(t, os.WriteFile(filepath.Join(l.readable, "data", "sessions", "s2", "f"), []byte("DATA\n"), 0o600))
+	HideData(db)
+	t.Cleanup(func() { dataPaths = nil })
+	roots := readRoots(resolved{Hidden: hiddenData()})
+	for _, dir := range roots {
+		if within(db, []string{dir}) || within(filepath.Join(l.readable, "data", "sessions"), []string{dir}) {
+			t.Errorf("%s is readable, and holds Urumi's data", dir)
+		}
+	}
+	for _, path := range []string{db, filepath.Join(l.readable, "data", "sessions", "s2", "f")} {
+		if out, ok := l.run(t, false, "cat "+slash(path)); !ok {
+			t.Fatalf("without the sandbox it failed too, so the test proves nothing: %s", out)
+		}
+		if out, ok := l.run(t, true, "cat "+slash(path)); ok {
+			t.Errorf("a command read Urumi's data: %s", out)
+		}
+	}
+	if out, ok := l.run(t, true, "cat "+slash(other)); !ok || out != "other" {
+		t.Errorf("hiding the data broke its neighbours: %s", out)
+	}
+}

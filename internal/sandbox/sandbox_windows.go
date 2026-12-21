@@ -254,7 +254,7 @@ func checkShell(outer []string, sh string) error {
 // hiddenRoots are the folders commands can't read: the person's files and everyone else's, the shared
 // program data, the recycle bin and similar system folders, old Windows installations, and other disks.
 func hiddenRoots(r resolved) []string {
-	roots := []string{r.RealHome}
+	roots := append([]string{r.RealHome}, r.Hidden...)
 	sys := systemDrive()
 	for _, name := range hiddenTopFolders {
 		roots = append(roots, filepath.Join(sys, name))
@@ -299,26 +299,34 @@ func otherDrives(sys string) []string {
 // system drive's root that isn't hidden, such as Windows, Program Files and tool folders. A volume
 // root itself can't be granted, and links are skipped because they can lead into hidden folders.
 func readRoots(r resolved) []string {
-	sys := systemDrive()
-	entries, err := os.ReadDir(sys)
+	return readRootsIn(systemDrive(), hiddenRoots(r), true)
+}
+
+// readRootsIn returns the folders in dir that aren't hidden. A folder that holds a hidden one is opened
+// up, and its other folders and files are listed instead.
+func readRootsIn(dir string, hidden []string, top bool) []string {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	hidden := hiddenRoots(r)
 	var out []string
 	for _, e := range entries {
-		dir := filepath.Join(sys, e.Name())
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() {
+		path := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(path)
+		if err != nil || (top && !info.IsDir()) {
 			continue
 		}
 		if a, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && a.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 			continue
 		}
-		if within(dir, hidden) {
+		if within(path, hidden) {
 			continue
 		}
-		out = append(out, dir)
+		if info.IsDir() && holdsHidden(path, hidden) {
+			out = append(out, readRootsIn(path, hidden, false)...)
+			continue
+		}
+		out = append(out, path)
 	}
 	return out
 }

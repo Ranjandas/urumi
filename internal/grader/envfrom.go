@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
@@ -53,6 +54,11 @@ func ResolveEnvFromWithOptions(
 		return merged, nil
 	}
 
+	policy, err := sandbox.CheckPolicy(ctx)
+	if err != nil {
+		return merged, err
+	}
+
 	renderWithVars := func(raw string) (string, error) {
 		if raw == "" || !tmpl.Has(raw) {
 			return raw, nil
@@ -94,6 +100,9 @@ func ResolveEnvFromWithOptions(
 		switch strings.ToLower(strings.TrimSpace(src.Type)) {
 		case "host_env":
 			for _, name := range src.Names {
+				if err := policy.AllowsEnv(name); err != nil {
+					return merged, err
+				}
 				val, ok := os.LookupEnv(name)
 				if !ok {
 					if src.Optional {
@@ -109,7 +118,7 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "file":
-			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
 			if err != nil {
 				return merged, err
 			}
@@ -125,7 +134,7 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "dotenv":
-			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
 			if err != nil {
 				return merged, err
 			}
@@ -141,7 +150,7 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "json", "yaml", "yml":
-			raw, found, err := readEnvFileContent(ctx, src.Where, src.Target, path, drv, targets)
+			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
 			if err != nil {
 				return merged, err
 			}
@@ -233,19 +242,15 @@ func applyExtract(
 
 func readEnvFileContent(
 	ctx context.Context,
-	where, targetID, path string,
+	policy sandbox.Policy,
+	src schema.EnvSource,
+	path string,
 	drv driver.Driver,
 	targets map[string]driver.TargetEndpoint,
 ) (string, bool, error) {
-	if where == "host" || targetID == "" {
-		rawBytes, err := os.ReadFile(path)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return "", false, nil
-			}
-			return "", false, fmt.Errorf("read credential file %s: %w", path, err)
-		}
-		return string(rawBytes), true, nil
+	targetID := src.Target
+	if src.Where == "host" || targetID == "" {
+		return readLocalEnvFile(policy, src.Path, path)
 	}
 
 	if drv == nil {
@@ -254,6 +259,9 @@ func readEnvFileContent(
 	ep, ok := targets[targetID]
 	if !ok {
 		return "", false, fmt.Errorf("unknown credential target %q", targetID)
+	}
+	if driver.IsHostTarget(ep) {
+		return readLocalEnvFile(policy, src.Path, hostTargetPath(ep, path))
 	}
 	tfs, err := drv.FileSystem(ctx, ep)
 	if err != nil {
@@ -268,6 +276,21 @@ func readEnvFileContent(
 		return "", false, fmt.Errorf("read credential file %s on %s: %w", path, targetID, err)
 	}
 	return string(rawBytes), true, nil
+}
+
+// readLocalEnvFile reads a file on this computer. raw is its path before templates were filled in.
+func readLocalEnvFile(policy sandbox.Policy, raw, path string) (string, bool, error) {
+	f, err := policy.CheckFile(raw, path)
+	if err == nil {
+		var b []byte
+		if b, err = f.Read(); err == nil {
+			return string(b), true, nil
+		}
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	}
+	return "", false, fmt.Errorf("read credential file %s: %w", path, err)
 }
 
 func parseDotenv(raw string) map[string]string {

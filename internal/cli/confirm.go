@@ -38,13 +38,8 @@ func confirmTrust(cmd *cobra.Command, st *store.Store, packsDir, packDir, profil
 			return err
 		}
 	}
-	asked := pack.GrantFor(p.Infrastructure.Profiles[profile])
-	if !sandbox.Enabled() || rv.Why == pack.WhyContainers {
-		// Nothing to grant to the sandbox, but tools are still downloaded.
-		asked = pack.Grant{Tools: asked.Tools}
-	}
 	mgr := packmgr.New(packmgr.Config{Store: st, PacksDir: packsDir})
-	c, err := mgr.CheckConsent(cmd.Context(), packDir, p.Metadata.ID, profile, asked)
+	c, err := mgr.CheckConsent(cmd.Context(), packDir, p.Metadata.ID, profile, rv.Grant)
 	if err != nil || !c.Needed() {
 		return err
 	}

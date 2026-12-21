@@ -262,7 +262,7 @@ volumes:
 	if err := os.WriteFile(filepath.Join(pack, "infra", "compose.yaml"), []byte(compose), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	found := strings.Join(composeHostReach(pack, "./infra/compose.yaml"), "\n")
+	found := strings.Join(composeHostReach(pack, "./infra/compose.yaml", nil), "\n")
 	for _, w := range []string{
 		"bad: runs privileged", "network (network_mode: host)", "processes (pid: host)", "capabilities SYS_ADMIN",
 		"devices /dev/kvm", "seccomp=unconfined", "environment file ../../outside.env", "Docker's socket",
@@ -271,14 +271,14 @@ volumes:
 		"builder: builds its image from ~/src", "builder: builds with the Dockerfile /tmp/Dockerfile",
 		"builder: copies ../../.. from your computer", "builder: passes your SSH agent",
 		"short: builds its image from ../../elsewhere", "ext: extends ../../base.yml",
-		"secret token: reads your environment variable GITHUB_TOKEN",
+		"environment variable GITHUB_TOKEN",
 	} {
 		if !strings.Contains(found, w) {
 			t.Errorf("missing %q in:\n%s", w, found)
 		}
 	}
 	areas := map[string]bool{}
-	for _, it := range composeHostItems(pack, "./infra/compose.yaml") {
+	for _, it := range composeHostItems(pack, "./infra/compose.yaml", nil) {
 		if it.Level != LevelHigh || it.ask == "" {
 			t.Errorf("%s item is not high risk with an ask: %+v", it.Area, it)
 		}

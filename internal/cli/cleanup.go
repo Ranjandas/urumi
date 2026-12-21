@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/spf13/cobra"
@@ -47,6 +48,7 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 				dbPath = filepath.Join(home, ".urumi", "urumi.db")
 			}
 
+			sandbox.HideData(dbPath)
 			baseDir := filepath.Dir(dbPath)
 			stateDir := filepath.Join(baseDir, "sessions")
 			_ = engine.RepairStateTreePermissions(stateDir)

@@ -148,8 +148,10 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	// The pack's commands on this computer run in the sandbox when it is on, with what the profile asks
 	// for. So do the solution scripts of exec labs; other labs' solutions drive their containers or
 	// machines with Docker or a cluster tool, which the sandbox keeps away from the pack's own commands.
+	review := pack.Review(absPack, p, profName, sandbox.Enabled())
 	perms, err := sandbox.PermissionsOf(profSpec.Sandbox)
 	if err == nil {
+		perms.Checks = &review.Checks
 		err = sandbox.Record(stateDir, perms)
 	}
 	if err != nil {

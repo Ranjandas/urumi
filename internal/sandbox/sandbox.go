@@ -158,7 +158,7 @@ func Hides(path string) bool {
 	if err != nil {
 		return false
 	}
-	hidden := append(hiddenRoots(resolved{RealHome: realPath(home)}), os.Getenv("HOME"))
+	hidden := append(hiddenRoots(resolved{RealHome: realPath(home), Hidden: hiddenData()}), os.Getenv("HOME"))
 	return within(realPath(path), hidden)
 }
 
@@ -172,6 +172,43 @@ func VisiblePathList(pathList string) string {
 		}
 	}
 	return strings.Join(keep, string(filepath.ListSeparator))
+}
+
+// dataPaths are Urumi's own files and folders, which no command may read wherever they are.
+var dataPaths []string
+
+// HideData keeps the database at dbPath, and what Urumi keeps next to it, from every pack's commands:
+// other sessions, other packs and downloaded tools. A session's own folders, its pack and its tools stay
+// readable. Call it before anything runs. The folder itself isn't hidden, because it may hold other things
+// that commands need.
+func HideData(dbPath string) {
+	dir := filepath.Dir(dbPath)
+	dataPaths = nil
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		dataPaths = append(dataPaths, dbPath+suffix)
+	}
+	for _, name := range []string{"sessions", "packs", "tools", "terraform-state", ".minikube"} {
+		dataPaths = append(dataPaths, filepath.Join(dir, name))
+	}
+}
+
+// hiddenData returns the real paths of what HideData named.
+func hiddenData() []string {
+	out := make([]string, 0, len(dataPaths))
+	for _, path := range dataPaths {
+		out = append(out, realPath(path))
+	}
+	return out
+}
+
+// holdsHidden reports whether a hidden folder is inside dir.
+func holdsHidden(dir string, hidden []string) bool {
+	for _, h := range hidden {
+		if h != "" && h != dir && within(h, []string{dir}) {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrNoPolicy means a command reached Wrap without a policy while the sandbox is on. It is a bug in
@@ -208,6 +245,8 @@ type Permissions struct {
 	// Tools lists folders of tools Urumi downloaded for the lab, which commands may read and run, and
 	// which stay on PATH.
 	Tools []string `json:"tools,omitempty"`
+	// Checks is what Urumi's own checks may read. Nil means the session started before Urumi kept it.
+	Checks *CheckAccess `json:"checks,omitempty"`
 }
 
 // PermissionsOf turns a profile's sandbox settings into permissions, with ~ as the person's home folder.
@@ -403,6 +442,8 @@ type resolved struct {
 	Policy
 	// RealHome is the person's home folder, which commands may not read.
 	RealHome string
+	// Hidden are Urumi's own files and folders, which commands may not read wherever they are.
+	Hidden []string
 	// Tools is Allow.Tools with links resolved. They are in Read too.
 	Tools []string
 	// Read is Allow.Read with links resolved, without the paths that don't exist.
@@ -477,6 +518,7 @@ func (p Policy) resolve() (resolved, error) {
 			return r, fmt.Errorf("sandbox: %s is too wide for a session folder", dir)
 		}
 	}
+	r.Hidden = hiddenData()
 	r.Allow = p.Allow
 	for _, path := range p.Allow.Read {
 		if !filepath.IsAbs(path) {
@@ -492,6 +534,9 @@ func (p Policy) resolve() (resolved, error) {
 		}
 		if ev == r.RealHome || filepath.Dir(ev) == ev {
 			return r, fmt.Errorf("sandbox: %s is too wide to read; name the files or folders the lab needs", path)
+		}
+		if within(ev, r.Hidden) || holdsHidden(ev, r.Hidden) {
+			return r, fmt.Errorf("sandbox: %s holds Urumi's own data, which a lab can't read", path)
 		}
 		r.Read = append(r.Read, ev)
 	}
