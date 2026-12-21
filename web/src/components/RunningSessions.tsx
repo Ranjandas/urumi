@@ -199,3 +199,26 @@ function RunningSessionRow({
     </li>
   );
 }
+
+export type SecondSessionAnswer = 'continue' | 'stop' | 'start';
+
+/**
+ * What to offer when someone starts a scenario while others run. Continue only when one runs, since it goes back to
+ * that one. Start anyway only when the new run and every running one are practice runs: two timed exams at once, or an
+ * exam's clock running out unseen, is almost always a mistake.
+ */
+export function secondSessionChoices(
+  mode: SessionRecord['mode'],
+  running: SessionRecord[],
+): { value: SecondSessionAnswer; label: string; variant: 'primary' | 'secondary' | 'danger' }[] {
+  const choices: { value: SecondSessionAnswer; label: string; variant: 'primary' | 'secondary' | 'danger' }[] = [];
+  const allPractice = mode === 'practice' && running.every((s) => s.mode === 'practice');
+  if (allPractice) choices.push({ value: 'start', label: 'Start anyway', variant: 'secondary' });
+  choices.push({
+    value: 'stop',
+    label: running.length === 1 ? 'Stop it and start this' : 'Stop them and start this',
+    variant: 'danger',
+  });
+  if (running.length === 1) choices.push({ value: 'continue', label: 'Continue it', variant: 'primary' });
+  return choices;
+}

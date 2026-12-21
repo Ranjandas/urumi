@@ -13,7 +13,8 @@ import type { CollectionSummary, PackProblem, PackSummary, SessionMode, SessionR
 import { AboutDialog } from './components/AboutDialog';
 import { StoryDialog } from './components/StoryDialog';
 import { UrumiMark } from './components/brand/UrumiMark';
-import { useConfirm } from './components/ui/useConfirm';
+import { useChoose, useConfirm } from './components/ui/useConfirm';
+import { secondSessionChoices, sessionClock, type SecondSessionAnswer } from './components/RunningSessions';
 import { Button } from './components/ui/Button';
 import { TooltipProvider } from './components/ui/Tooltip';
 import { useFullscreenShortcut } from './components/ui/fullscreen';
@@ -162,6 +163,7 @@ function AppShell() {
   }, []);
 
   const [confirm, confirmDialog] = useConfirm();
+  const [choose, chooseDialog] = useChoose<SecondSessionAnswer>();
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -356,7 +358,71 @@ function AppShell() {
     [confirm],
   );
 
+  // Starting a scenario while another runs leaves the other one out of sight, its clock still going. Ask first.
+  // Returns true when the new scenario should start.
+  const settleRunningSessions = useCallback(
+    async (mode: SessionMode, newTitle: string): Promise<boolean> => {
+      const fresh = await apiClient.listSessions().catch(() => null);
+      const all = fresh?.sessions ?? sessions;
+      if (fresh) setSessions(all);
+      const running = all.filter((s) => s.running);
+      if (running.length === 0) return true;
+      const one = running.length === 1;
+      const choices = secondSessionChoices(mode, running);
+      const answer = await choose({
+        title: one ? `${titleOfSession(running[0])} is still running` : `${running.length} scenarios are still running`,
+        body: (
+          <>
+            <ul className="space-y-1.5">
+              {running.map((s) => (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--line)] bg-[var(--well)] px-3 py-2"
+                >
+                  <span className="font-medium text-[var(--ink)]">{titleOfSession(s)}</span>
+                  <span className="text-xs font-mono-tabular text-[var(--ink2)]">
+                    {s.mode === 'strict' ? 'Strict mode' : 'Practice mode'} · {sessionClock(s, 0).text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {choices.some((c) => c.value === 'start') ? (
+              <p className="text-[var(--ink2)]">
+                {one ? 'Its lab and its clock keep running' : 'Their labs and clocks keep running'} if you start{' '}
+                <strong className="text-[var(--ink)]">{newTitle}</strong> beside{' '}
+                {one ? 'it' : 'them'}, and the labs share this computer&apos;s memory and ports.
+              </p>
+            ) : (
+              <p className="text-[var(--ink2)]">
+                A strict run has to run on its own, so its clock can&apos;t run out while you look elsewhere.{' '}
+                {one ? 'Continue it, or stop it' : 'Stop them'} without a score to start{' '}
+                <strong className="text-[var(--ink)]">{newTitle}</strong>.
+              </p>
+            )}
+          </>
+        ),
+        choices,
+        maxWidthClass: 'max-w-lg',
+      });
+      if (answer === 'continue') {
+        handleContinueSession(running[0]);
+        return false;
+      }
+      if (answer === 'stop') {
+        try {
+          for (const s of running) await handleStopLab(s.id);
+        } catch {
+          return false;
+        }
+        return true;
+      }
+      return answer === 'start';
+    },
+    [choose, sessions, titleOfSession, handleContinueSession, handleStopLab],
+  );
+
   const handleLaunch = async (pack: PackSummary, profile: string, mode: SessionMode) => {
+    if (!(await settleRunningSessions(mode, pack.title))) return;
     const res = await createSession({
       packId: pack.packId || pack.id,
       scenarioId: pack.id,
@@ -372,6 +438,7 @@ function AppShell() {
     async (packId: string, scenarioId: string, questionId: string) => {
       const targetPack = packs.find((p) => keyOfScenario(p) === scenarioKey(packId, scenarioId));
       const profile = targetPack?.defaultProfile ?? '';
+      if (!(await settleRunningSessions('practice', targetPack?.title ?? scenarioId))) return;
       const res = await createSession({
         packId,
         scenarioId,
@@ -390,7 +457,7 @@ function AppShell() {
         packTitle: targetPack?.title ?? scenarioId,
       });
     },
-    [packs, createSession],
+    [packs, createSession, settleRunningSessions],
   );
 
   if (authState === 'checking') {
@@ -417,6 +484,7 @@ function AppShell() {
   return (
     <>
       {confirmDialog}
+      {chooseDialog}
       {route.view === 'building' && (
         <BuildingLab
           session={route.session}
