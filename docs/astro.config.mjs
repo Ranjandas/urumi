@@ -113,6 +113,7 @@ export default defineConfig({
             { label: 'Profiles and machine checks', slug: 'take-scenarios/profiles-and-checks' },
             { label: 'Practice and strict mode', slug: 'take-scenarios/modes' },
             { label: 'Use the workbench', slug: 'take-scenarios/workbench' },
+            { label: 'Keys the browser keeps', slug: 'take-scenarios/browser-keys' },
             { label: 'Read your score report', slug: 'take-scenarios/score-report' },
           ],
         },

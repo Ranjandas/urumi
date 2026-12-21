@@ -12,6 +12,9 @@ import { PTY_CLOSE_BEHIND, shouldCatchUp } from './catchUp';
 import { splitInput } from './splitInput';
 import type { TerminalEngine } from './TerminalEngine';
 
+/** Which shortcuts the browser keeps, such as Ctrl+W, and what to press instead. */
+export const BROWSER_KEYS_URL = 'https://urumi.dev/take-scenarios/browser-keys/';
+
 export interface TerminalTab {
   key: string;
   termId: string;
@@ -504,7 +507,18 @@ export function TerminalPane({
         {/* Font Controls + Shell Shortcut Isolation Notice */}
         <div className="flex items-center gap-2 shrink-0">
           <span id={keysHintId} className="hidden @lg:inline text-[11px] font-mono-tabular text-[var(--tdim)] whitespace-nowrap">
-            <span className="hidden @3xl:inline">Ctrl C and Ctrl W go to the shell. </span>
+            <span className="hidden @3xl:inline">
+              Ctrl C goes to the shell.{' '}
+              <a
+                href={BROWSER_KEYS_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="underline decoration-current/40 underline-offset-2 hover:text-[var(--tink)] hover:decoration-current"
+              >
+                Keys the browser keeps
+              </a>
+              .{' '}
+            </span>
             <kbd className="rounded border border-[var(--tline)] px-1 font-mono-tabular">F6</kbd> leaves the terminal
           </span>
           <span className="rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[10px] font-mono-tabular text-[var(--tdim)]">
