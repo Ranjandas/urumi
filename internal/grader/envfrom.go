@@ -250,7 +250,7 @@ func readEnvFileContent(
 ) (string, bool, error) {
 	targetID := src.Target
 	if src.Where == "host" || targetID == "" {
-		return readLocalEnvFile(policy, src.Path, path)
+		return readLocalEnvFile(policy, src, path)
 	}
 
 	if drv == nil {
@@ -261,7 +261,7 @@ func readEnvFileContent(
 		return "", false, fmt.Errorf("unknown credential target %q", targetID)
 	}
 	if driver.IsHostTarget(ep) {
-		return readLocalEnvFile(policy, src.Path, hostTargetPath(ep, path))
+		return readLocalEnvFile(policy, src, hostTargetPath(ep, path))
 	}
 	tfs, err := drv.FileSystem(ctx, ep)
 	if err != nil {
@@ -278,16 +278,18 @@ func readEnvFileContent(
 	return string(rawBytes), true, nil
 }
 
-// readLocalEnvFile reads a file on this computer. raw is its path before templates were filled in.
-func readLocalEnvFile(policy sandbox.Policy, raw, path string) (string, bool, error) {
-	f, err := policy.CheckFile(raw, path)
+// readLocalEnvFile reads a file on this computer. path is the source's path with its templates filled in.
+func readLocalEnvFile(policy sandbox.Policy, src schema.EnvSource, path string) (string, bool, error) {
+	f, err := policy.CheckFile(src.Path, path)
 	if err == nil {
 		var b []byte
 		if b, err = f.Read(); err == nil {
 			return string(b), true, nil
 		}
 	}
-	if errors.Is(err, os.ErrNotExist) {
+	// An optional file that may not be read counts as missing, whether or not it exists. A path from an
+	// output can be in the lab's folders in one profile, and inside a container in another.
+	if errors.Is(err, os.ErrNotExist) || src.Optional && errors.Is(err, sandbox.ErrNotAllowed) {
 		return "", false, nil
 	}
 	return "", false, fmt.Errorf("read credential file %s: %w", path, err)

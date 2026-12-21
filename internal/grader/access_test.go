@@ -70,11 +70,21 @@ func TestGradingStaysWithinTheAgreement(t *testing.T) {
 		"out of the workspace":     {Type: "file", Where: "host", Path: up, As: "K"},
 		"from the editor's folder": {Type: "file", Where: "target", Target: "here", Path: ".ssh/id_test", As: "K"},
 		"a full path":              {Type: "file", Where: "host", Path: secret, As: "K"},
-		"optional":                 {Type: "file", Where: "host", Path: up, As: "K", Optional: true},
 		"an environment variable":  {Type: "host_env", Names: []string{"URUMI_TEST_TOKEN"}, As: "K"},
 	} {
 		if res := grade(policy, &src, post); res.Status != CheckStatusError || sent != "" {
 			t.Errorf("%s: status %s, sent %q; want it refused", name, res.Status, sent)
+		}
+	}
+	// An optional file outside the lab isn't read, and the result doesn't tell that it exists.
+	fixed := schema.CheckSpec{Probe: "http", Method: "POST", URL: srv.URL, Body: "x", Assert: map[string]any{"status": 200}}
+	for name, path := range map[string]string{"exists": up, "missing": "${{ .session.workspace }}/../../../../.ssh/none"} {
+		src := &schema.EnvSource{Type: "file", Where: "host", Path: path, As: "K", Optional: true}
+		if res := grade(policy, src, fixed); !res.Passed || sent != "x" {
+			t.Errorf("an optional file that %s: %+v, sent %q; want the check to run without it", name, res, sent)
+		}
+		if grade(policy, src, post); strings.Contains(sent, "CANARY") {
+			t.Errorf("an optional file that %s was read: sent %q", name, sent)
 		}
 	}
 	for name, chk := range map[string]schema.CheckSpec{

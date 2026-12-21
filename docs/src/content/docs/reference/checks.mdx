@@ -153,6 +153,6 @@ These keys go directly under `assert`:
 
 `file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`. On the computer running Urumi, a `path` with a template must stay in the lab's folders or in the profile's `sandbox.read`. Any other file needs its full path, which people see before the scenario starts.
 
-Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it.
+Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it. A file that Urumi may not read counts as missing too.
 
 In a command, read a secret from the environment (`"$NAME"`), not with a template. A template puts the value in the command itself, which other users of the computer can see in the process list while it runs.
