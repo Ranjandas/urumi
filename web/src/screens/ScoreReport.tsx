@@ -25,6 +25,7 @@ import { Badge } from '../components/ui/Badge';
 import { StopLabButton } from '../components/KeptLabs';
 import { Button } from '../components/ui/Button';
 import { ThemeMenu } from '../theme/ThemeMenu';
+import { formatClock } from '../components/workbench/WorkbenchHeader';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
@@ -230,6 +231,25 @@ export function ScoreReport({
                 </strong>{' '}
                 {report.questions.length === 1 ? 'question' : 'questions'}. Pass threshold is{' '}
                 <span className="font-mono-tabular">{report.passingScore}%</span>.
+                {(report.timeTakenSec ?? 0) > 0 && (report.durationSec ?? 0) > 0 && (
+                  <>
+                    {' '}Took{' '}
+                    <strong className="font-mono-tabular font-semibold">
+                      {formatClock(report.timeTakenSec ?? 0)}
+                    </strong>{' '}
+                    of <span className="font-mono-tabular">{formatClock(report.durationSec ?? 0)}</span>
+                    {(report.timeTakenSec ?? 0) > (report.durationSec ?? 0) && (
+                      <>
+                        ,{' '}
+                        <span className="font-mono-tabular">
+                          {formatClock((report.timeTakenSec ?? 0) - (report.durationSec ?? 0))}
+                        </span>{' '}
+                        over
+                      </>
+                    )}
+                    .
+                  </>
+                )}
               </p>
             </div>
 

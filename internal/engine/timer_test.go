@@ -136,3 +136,49 @@ func TestSessionTimerCreditsFocusedQuestion(t *testing.T) {
 		t.Fatalf("time spent = %v, want q1=7 q2=1 (8 scenario seconds, break excluded)", got)
 	}
 }
+
+func TestSessionTimerPracticeRunsOverWithoutExpiring(t *testing.T) {
+	var expired atomic.Bool
+	timer := NewSessionTimer(TimerConfig{
+		SessionID:        "s-practice",
+		InitialState:     StateActive,
+		RemainingSeconds: 2,
+		DurationSeconds:  2,
+		RunsOver:         true,
+		OnExpire: func(context.Context, string) {
+			expired.Store(true)
+		},
+	})
+	ctx := context.Background()
+	for range 5 {
+		if timer.step(ctx) {
+			t.Fatal("a practice clock must not expire")
+		}
+	}
+	snap := timer.Snapshot()
+	if snap.RemainingSeconds != -3 || snap.ElapsedSeconds != 5 || snap.OverSeconds != 3 || !snap.RunsOver {
+		t.Fatalf("unexpected snapshot: %+v", snap)
+	}
+	if expired.Load() {
+		t.Fatal("OnExpire ran for a practice clock")
+	}
+}
+
+func TestSessionTimerStrictStillExpiresAtZero(t *testing.T) {
+	timer := NewSessionTimer(TimerConfig{
+		SessionID:        "s-strict",
+		InitialState:     StateActive,
+		RemainingSeconds: 2,
+		DurationSeconds:  2,
+	})
+	ctx := context.Background()
+	if timer.step(ctx) {
+		t.Fatal("expired one second early")
+	}
+	if !timer.step(ctx) {
+		t.Fatal("a strict clock must expire at zero")
+	}
+	if snap := timer.Snapshot(); snap.RemainingSeconds != 0 || snap.OverSeconds != 0 || snap.ElapsedSeconds != 2 {
+		t.Fatalf("unexpected snapshot: %+v", snap)
+	}
+}

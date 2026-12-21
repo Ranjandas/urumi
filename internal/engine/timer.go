@@ -11,12 +11,19 @@ import (
 
 // TimerSnapshot represents a point-in-time snapshot of the session clock.
 type TimerSnapshot struct {
-	SessionID             string `json:"sessionId"`
-	State                 string `json:"state"`
-	RemainingSeconds      int    `json:"remainingSeconds"`
-	BreaksUsed            int    `json:"breaksUsed"`
-	MaxBreaks             int    `json:"maxBreaks"`
-	BreakRemainingSeconds int    `json:"breakRemainingSeconds"`
+	SessionID string `json:"sessionId"`
+	State     string `json:"state"`
+	// RemainingSeconds is negative once a practice run goes over its duration.
+	RemainingSeconds int `json:"remainingSeconds"`
+	// ElapsedSeconds is the time spent outside breaks, including any time over the duration.
+	ElapsedSeconds int `json:"elapsedSeconds"`
+	// OverSeconds is how far a practice run is past its duration.
+	OverSeconds int `json:"overSeconds,omitempty"`
+	// RunsOver is true in practice mode: the clock counts on past zero and never submits the attempt.
+	RunsOver              bool `json:"runsOver,omitempty"`
+	BreaksUsed            int  `json:"breaksUsed"`
+	MaxBreaks             int  `json:"maxBreaks"`
+	BreakRemainingSeconds int  `json:"breakRemainingSeconds"`
 }
 
 // SessionTimer runs a server-authoritative monotonic countdown for one session.
@@ -28,6 +35,8 @@ type SessionTimer struct {
 	maxBreaks    int
 	breakDurSec  int
 	remainingSec int
+	durationSec  int
+	runsOver     bool
 	breaksUsed   int
 	breakRemSec  int
 	state        SessionState
@@ -45,6 +54,10 @@ type TimerConfig struct {
 	SessionID        string
 	InitialState     SessionState
 	RemainingSeconds int
+	// DurationSeconds is the scenario's duration, used to report elapsed time.
+	DurationSeconds int
+	// RunsOver keeps the clock counting past zero instead of submitting, for practice mode.
+	RunsOver         bool
 	BreaksUsed       int
 	MaxBreaks        int
 	BreakDurationSec int
@@ -72,6 +85,8 @@ func NewSessionTimer(cfg TimerConfig) *SessionTimer {
 		maxBreaks:    cfg.MaxBreaks,
 		breakDurSec:  cfg.BreakDurationSec,
 		remainingSec: cfg.RemainingSeconds,
+		durationSec:  cfg.DurationSeconds,
+		runsOver:     cfg.RunsOver,
 		breaksUsed:   cfg.BreaksUsed,
 		breakRemSec:  cfg.BreakRemSeconds,
 		state:        state,
@@ -207,14 +222,26 @@ func (t *SessionTimer) Snapshot() TimerSnapshot {
 }
 
 func (t *SessionTimer) snapshotLocked() TimerSnapshot {
-	return TimerSnapshot{
-		SessionID:             t.sessionID,
-		State:                 string(t.state),
-		RemainingSeconds:      t.remainingSec,
-		BreaksUsed:            t.breaksUsed,
-		MaxBreaks:             t.maxBreaks,
-		BreakRemainingSeconds: t.breakRemSec,
+	return NewTimerSnapshot(t.sessionID, string(t.state), t.durationSec, t.remainingSec, t.runsOver,
+		t.breaksUsed, t.maxBreaks, t.breakRemSec)
+}
+
+// NewTimerSnapshot builds a snapshot from stored values, working out elapsed and over time.
+func NewTimerSnapshot(sessionID, state string, durationSec, remainingSec int, runsOver bool, breaksUsed, maxBreaks, breakRemSec int) TimerSnapshot {
+	snap := TimerSnapshot{
+		SessionID:             sessionID,
+		State:                 state,
+		RemainingSeconds:      remainingSec,
+		ElapsedSeconds:        max(0, durationSec-remainingSec),
+		RunsOver:              runsOver,
+		BreaksUsed:            breaksUsed,
+		MaxBreaks:             maxBreaks,
+		BreakRemainingSeconds: breakRemSec,
 	}
+	if remainingSec < 0 {
+		snap.OverSeconds = -remainingSec
+	}
+	return snap
 }
 
 func (t *SessionTimer) step(ctx context.Context) bool {
@@ -225,11 +252,12 @@ func (t *SessionTimer) step(ctx context.Context) bool {
 
 	switch t.state {
 	case StateActive:
-		if t.remainingSec > 0 {
+		// A practice clock keeps counting past zero, into negative remaining time.
+		if t.remainingSec > 0 || t.runsOver {
 			t.remainingSec--
 			creditQID = t.focusedQID
 		}
-		if t.remainingSec == 0 {
+		if t.remainingSec <= 0 && !t.runsOver {
 			t.state = StateGrading
 			expired = true
 		}

@@ -43,7 +43,7 @@ All paths in `urumi.yaml` are relative to the scenario folder and start with `./
 1. **Check the computer.** Urumi runs the profile's machine checks, such as whether Docker is running. The person can't start until they pass.
 2. **Build the lab.** Urumi runs any `pre_start` hooks, then asks the profile's **driver** to build the lab. The driver reports the targets and any **outputs**: values such as a folder, an address or a password. Then Urumi runs any `post_start` hooks, for example to wait for a service or load data.
 3. **Show the questions.** Urumi fills the outputs into the question text, the Lab Brief and the checks. A question that says `${{ .outputs.workdir }}` shows the real folder.
-4. **Run the checks.** In practice mode, **Run check** runs one question's checks on demand. When the person submits, or the clock runs out, Urumi runs every check and scores the attempt.
+4. **Run the checks.** In practice mode, **Run check** runs one question's checks on demand. When the person submits, or the clock runs out in strict mode, Urumi runs every check and scores the attempt.
 5. **Remove the lab.** Urumi runs any `pre_stop` hooks, asks the driver to remove the lab, then runs any `post_stop` hooks.
 
 Checks run from Urumi, not from inside the person's shell. They can still look inside the lab, because Urumi runs them on a target through the driver.

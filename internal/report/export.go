@@ -58,6 +58,9 @@ func ExportMarkdown(rep *grader.Report) ([]byte, error) {
 	if rep.Mode != "" {
 		fmt.Fprintf(&b, "| Mode | `%s` |\n", rep.Mode)
 	}
+	if t := timeTakenLabel(rep); t != "" {
+		fmt.Fprintf(&b, "| Time taken | %s |\n", t)
+	}
 	fmt.Fprintf(&b, "| Generated At | `%s` |\n\n", rep.GeneratedAt.UTC().Format("2006-01-02 15:04:05 UTC"))
 
 	b.WriteString("## Where the points went\n\n")
@@ -453,4 +456,16 @@ func sanitizePDFText(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// timeTakenLabel describes the time spent against the time limit, such as "34:12 of 30:00 (4:12 over)".
+func timeTakenLabel(rep *grader.Report) string {
+	if rep.DurationSec <= 0 || rep.TimeTakenSec <= 0 {
+		return ""
+	}
+	label := fmt.Sprintf("%s of %s", formatMMSS(rep.TimeTakenSec), formatMMSS(rep.DurationSec))
+	if over := rep.TimeTakenSec - rep.DurationSec; over > 0 {
+		label += fmt.Sprintf(" (%s over)", formatMMSS(over))
+	}
+	return label
 }

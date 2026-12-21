@@ -16,10 +16,15 @@ import (
 
 func createActiveSmokeSession(t *testing.T, baseURL, token string) string {
 	t.Helper()
+	return createSmokeSessionInMode(t, baseURL, token, "practice")
+}
+
+func createSmokeSessionInMode(t *testing.T, baseURL, token, mode string) string {
+	t.Helper()
 	body, _ := json.Marshal(map[string]any{
 		"packId":  "smoke-local",
 		"profile": "exec",
-		"mode":    "practice",
+		"mode":    mode,
 	})
 	req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/sessions", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)

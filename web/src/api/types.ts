@@ -232,6 +232,7 @@ export interface SessionRecord {
   mode: SessionMode;
   state: SessionState;
   durationSeconds: number;
+  /** Negative once a practice run goes over its duration. */
   remainingSeconds: number;
   breaksUsed: number;
   maxBreaks: number;
@@ -358,7 +359,12 @@ export interface SessionDetailResponse {
 export interface TimerSnapshot {
   sessionId: string;
   state: SessionState;
+  /** Negative once a practice run goes over its duration. */
   remainingSeconds: number;
+  elapsedSeconds?: number;
+  overSeconds?: number;
+  /** Practice mode: the clock counts on past zero and never submits. */
+  runsOver?: boolean;
   breaksUsed: number;
   maxBreaks: number;
   breakRemainingSeconds: number;
@@ -494,6 +500,9 @@ export interface Report {
   scenarioVersion?: string;
   scenarioHash?: string;
   mode?: SessionMode | string;
+  /** The time limit, and the time spent outside breaks (more than the limit when a practice run went over). */
+  durationSec?: number;
+  timeTakenSec?: number;
   passingScore: number;
   passed: boolean;
   incomplete?: boolean;

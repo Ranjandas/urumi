@@ -20,7 +20,7 @@ describe('ModeSwitch', () => {
     expect(screen.getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /strict/i })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: /practice/i })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/no checks and no hints until you submit/)).toBeInTheDocument();
+    expect(screen.getByText(/submits at zero, with no checks and no hints/)).toBeInTheDocument();
   });
 
   it('changes mode by click and by arrow key', () => {

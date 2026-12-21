@@ -23,14 +23,17 @@ type Options struct {
 	PackDir      string
 	ScenarioHash string
 	Mode         string
-	Pack         *schema.Scenario
-	Answers      map[string]store.AnswerRecord
-	Runtime      engine.RuntimeContext
-	Driver       driver.Driver
-	Targets      map[string]driver.TargetEndpoint
-	BaseEnv      map[string]string
-	CleanEnv     bool
-	Scrubber     *Scrubber
+	// Duration is the scenario's time limit and TimeTaken the time spent outside breaks, in seconds.
+	Duration  int
+	TimeTaken int
+	Pack      *schema.Scenario
+	Answers   map[string]store.AnswerRecord
+	Runtime   engine.RuntimeContext
+	Driver    driver.Driver
+	Targets   map[string]driver.TargetEndpoint
+	BaseEnv   map[string]string
+	CleanEnv  bool
+	Scrubber  *Scrubber
 }
 
 // Grade evaluates all questions in a pack and rolls up domain and total scores.
@@ -150,6 +153,8 @@ func Grade(ctx context.Context, opts Options) *Report {
 		ScenarioVersion: p.Metadata.Version,
 		ScenarioHash:    opts.ScenarioHash,
 		Mode:            opts.Mode,
+		DurationSec:     opts.Duration,
+		TimeTakenSec:    opts.TimeTaken,
 		PassingScore:    p.Settings.PassingScore,
 		Passed:          !incomplete && pct >= p.Settings.PassingScore,
 		Incomplete:      incomplete,

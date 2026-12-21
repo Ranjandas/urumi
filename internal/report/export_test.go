@@ -217,3 +217,21 @@ func TestPDFColorsMatchThemeTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestExportMarkdownShowsTimeOver(t *testing.T) {
+	rep := sampleReport(1)
+	rep.DurationSec = 30 * 60
+	rep.TimeTakenSec = 34*60 + 12
+	md, err := ExportMarkdown(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "| Time taken | 34:12 of 30:00 (04:12 over) |"; !strings.Contains(string(md), want) {
+		t.Fatalf("markdown missing %q:\n%s", want, md)
+	}
+	rep.TimeTakenSec = 0
+	md, _ = ExportMarkdown(rep)
+	if strings.Contains(string(md), "Time taken") {
+		t.Fatal("time taken shown for a report without it")
+	}
+}

@@ -34,6 +34,14 @@ export function formatClock(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+/** The time spent and the time past the duration. Remaining time goes negative once a practice run is over. */
+export function practiceClock(durationSeconds: number, remainingSeconds: number) {
+  return {
+    elapsed: Math.max(0, durationSeconds - remainingSeconds),
+    over: Math.max(0, -remainingSeconds),
+  };
+}
+
 export function WorkbenchHeader({
   title,
   mode,
@@ -51,13 +59,18 @@ export function WorkbenchHeader({
 }: WorkbenchHeaderProps) {
   const isStrict = mode === 'strict';
 
-  // Shift clock hue at 15 min (<= 900s) and 5 min (<= 300s).
-  const isCritical = remainingSeconds <= 300;
-  const isWarning = !isCritical && remainingSeconds <= 900;
+  // Strict mode counts down and turns urgent at 15 min (<= 900s) and 5 min (<= 300s). Practice
+  // mode shows the time spent against the duration, and keeps counting, calmly, when it goes over.
+  const isCritical = isStrict && remainingSeconds <= 300;
+  const isWarning = isStrict && !isCritical && remainingSeconds <= 900;
+  const { elapsed, over } = practiceClock(durationSeconds, remainingSeconds);
 
   const progressPct =
     durationSeconds > 0
-      ? Math.max(0, Math.min(100, (remainingSeconds / durationSeconds) * 100))
+      ? Math.max(
+          0,
+          Math.min(100, ((isStrict ? remainingSeconds : elapsed) / durationSeconds) * 100),
+        )
       : 0;
 
   const canTakeBreak =
@@ -120,15 +133,39 @@ export function WorkbenchHeader({
         </div>
 
         <div className={`flex items-center ${zen ? 'gap-1.5' : 'gap-2'}`}>
-          <div
-            aria-label="Remaining time"
-            className={`inline-flex items-center gap-1.5 rounded-md border font-mono-tabular font-semibold transition-colors ${
-              zen ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm'
-            } ${clockBadgeClass}`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>{formatClock(remainingSeconds)}</span>
-          </div>
+          {isStrict ? (
+            <div
+              aria-label="Remaining time"
+              className={`inline-flex items-center gap-1.5 rounded-md border font-mono-tabular font-semibold transition-colors ${
+                zen ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm'
+              } ${clockBadgeClass}`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{formatClock(remainingSeconds)}</span>
+            </div>
+          ) : (
+            <div
+              aria-label="Time spent"
+              title={
+                over > 0
+                  ? `Over the suggested ${formatClock(durationSeconds)}. Practice runs are never submitted for you.`
+                  : `Time spent, of a suggested ${formatClock(durationSeconds)}. Practice runs are never submitted for you.`
+              }
+              className={`inline-flex items-center gap-1.5 rounded-md border font-mono-tabular font-semibold transition-colors ${
+                zen ? 'px-2 py-0.5 text-xs' : 'px-3 py-1 text-sm'
+              } ${clockBadgeClass}`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{formatClock(elapsed)}</span>
+              {over > 0 ? (
+                <span className="font-medium text-[var(--ink2)]">· {formatClock(over)} over</span>
+              ) : (
+                !zen && (
+                  <span className="font-medium text-[var(--ink2)]">/ {formatClock(durationSeconds)}</span>
+                )
+              )}
+            </div>
+          )}
 
           <Button
             variant={isStrict ? 'hero-outline' : 'secondary'}

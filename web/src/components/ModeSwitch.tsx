@@ -14,13 +14,13 @@ const MODES: { mode: SessionMode; label: string; summary: string; Icon: typeof T
   {
     mode: 'practice',
     label: 'Practice',
-    summary: 'Check your work as you go, open hints, and keep the lab afterwards if the scenario allows it.',
+    summary: 'Check your work as you go, open hints, and take as long as you need: nothing is submitted for you.',
     Icon: GraduationCap,
   },
   {
     mode: 'strict',
     label: 'Strict',
-    summary: 'Like the real thing: the clock runs, with no checks and no hints until you submit.',
+    summary: 'Like the real thing: the clock counts down and submits at zero, with no checks and no hints.',
     Icon: Timer,
   },
 ];
