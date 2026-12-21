@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SessionRecord } from '../api/types';
-import { RunningSessionsNotice, sessionClock } from './RunningSessions';
+import { RunningSessionsNotice, secondSessionChoices, sessionClock } from './RunningSessions';
 
 afterEach(cleanup);
 
@@ -101,5 +101,25 @@ describe('RunningSessionsNotice', () => {
       />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('secondSessionChoices', () => {
+  const values = (mode: 'strict' | 'practice', running: SessionRecord[]) =>
+    secondSessionChoices(mode, running).map((c) => c.value);
+
+  it('lets a practice run start beside other practice runs', () => {
+    expect(values('practice', [session({ mode: 'practice' })])).toEqual(['start', 'stop', 'continue']);
+  });
+
+  it('never starts beside a strict run, or a strict run beside anything', () => {
+    expect(values('practice', [session({ mode: 'strict' })])).toEqual(['stop', 'continue']);
+    expect(values('strict', [session({ mode: 'practice' })])).toEqual(['stop', 'continue']);
+  });
+
+  it('offers Continue only when one session runs', () => {
+    const two = [session({ mode: 'practice' }), session({ id: 's2', mode: 'practice' })];
+    expect(values('practice', two)).toEqual(['start', 'stop']);
+    expect(secondSessionChoices('practice', two)[1].label).toBe('Stop them and start this');
   });
 });
