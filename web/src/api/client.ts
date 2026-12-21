@@ -193,6 +193,12 @@ export const apiClient = {
       body: '{}',
     }),
 
+  /** The terminals still open in a session, oldest first, so a page that comes back can reattach to them. */
+  listTerminals: (sessionId: string) =>
+    requestJSON<{ terminals: { targetId: string; termId: string }[] }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/terminals`,
+    ),
+
   createTerminal: (
     sessionId: string,
     targetId: string,

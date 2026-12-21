@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -74,6 +75,8 @@ type managedPTY struct {
 	clients    map[*ptyClient]struct{}
 	closed     bool
 	done       chan struct{}
+	// seq orders terminals by when they opened.
+	seq uint64
 }
 
 func newManagedPTY(key, id, sessionID, targetID string, sess driver.PTYSession, cancel context.CancelFunc) *managedPTY {
@@ -195,8 +198,9 @@ func (m *managedPTY) close() error {
 
 // PTYHub multiplexes named interactive PTY sessions and retains a 256 KB scrollback buffer per terminal.
 type PTYHub struct {
-	mu    sync.Mutex
-	terms map[string]*managedPTY
+	mu      sync.Mutex
+	terms   map[string]*managedPTY
+	nextSeq uint64
 }
 
 // NewPTYHub creates an empty PTYHub.
@@ -266,10 +270,42 @@ func (h *PTYHub) GetOrCreate(
 			return existing, nil
 		}
 	}
+	h.nextSeq++
+	m.seq = h.nextSeq
 	h.terms[key] = m
 	h.mu.Unlock()
 
 	return m, nil
+}
+
+// OpenTerminal names a terminal that is still open, so a page that comes back can reattach to it.
+type OpenTerminal struct {
+	TargetID string `json:"targetId"`
+	TermID   string `json:"termId"`
+}
+
+// ListTerminals returns a session's open terminals, oldest first.
+func (h *PTYHub) ListTerminals(sessionID string) []OpenTerminal {
+	h.mu.Lock()
+	var open []*managedPTY
+	for _, m := range h.terms {
+		if m.sessionID != sessionID {
+			continue
+		}
+		m.mu.Lock()
+		closed := m.closed
+		m.mu.Unlock()
+		if !closed {
+			open = append(open, m)
+		}
+	}
+	h.mu.Unlock()
+	slices.SortFunc(open, func(a, b *managedPTY) int { return cmp.Compare(a.seq, b.seq) })
+	out := make([]OpenTerminal, 0, len(open))
+	for _, m := range open {
+		out = append(out, OpenTerminal{TargetID: m.targetID, TermID: m.id})
+	}
+	return out
 }
 
 // CloseTerminal closes and removes a specific terminal from the hub.
@@ -434,6 +470,19 @@ func (s *Server) handleCreateTerminal(w http.ResponseWriter, r *http.Request) {
 		"wsPath":   fmt.Sprintf("/api/sessions/%s/targets/%s/pty?termId=%s", sessionID, targetID, m.id),
 		"ticket":   ticket,
 	})
+}
+
+func (s *Server) handleListTerminals(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.PathValue("id")
+	if _, err := s.store.GetSession(r.Context(), sessionID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "session not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"terminals": s.ptys.ListTerminals(sessionID)})
 }
 
 func (s *Server) handleDeleteTerminal(w http.ResponseWriter, r *http.Request) {

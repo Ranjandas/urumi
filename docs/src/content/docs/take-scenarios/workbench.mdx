@@ -94,6 +94,16 @@ In strict mode, if the scenario allows breaks, select **Break** to pause the clo
 
 Select **Resume** to carry on. If the break time runs out, the scenario continues. The lab keeps running during a break.
 
+## If you close the tab
+
+Closing the browser tab doesn't stop the scenario. The lab, your terminals and the clock keep running. To get back:
+
+- Reopen the tab, with **Ctrl+Shift+T** (**Cmd+Shift+T** on a Mac). The workbench opens where you left it, with every terminal and its recent output.
+- Or open Urumi in a new tab. **Running now**, at the top of the Library, lists each scenario that is still running, with its clock. Select **Continue** to go back to it. **Submit** grades the lab as it is now, and **Stop lab** removes it without a score.
+- If the browser asks you to sign in, open the `Open browser:` link printed where you ran `urumi ui`. It works until Urumi stops.
+
+In strict mode the clock doesn't stop while the tab is closed, and Urumi submits for you when it runs out.
+
 ## Submit
 
 Select **Submit** when you are done. A summary lists your questions, marks the flagged ones, and counts how many you answered or visited.

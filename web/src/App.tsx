@@ -8,7 +8,7 @@ import {
   type AuthBootstrapStatus,
 } from './api/auth';
 import { APIError, apiClient } from './api/client';
-import { keyOfScenario, scenarioKey } from './api/scenarioKey';
+import { keyOfScenario, keyOfSession, scenarioKey } from './api/scenarioKey';
 import type { CollectionSummary, PackProblem, PackSummary, SessionMode, SessionRecord, VersionInfo } from './api/types';
 import { AboutDialog } from './components/AboutDialog';
 import { StoryDialog } from './components/StoryDialog';
@@ -97,7 +97,7 @@ function AuthGate({
           <p className="text-sm text-[var(--ink2)]">
             {status === 'expired'
               ? 'This one-time sign-in link has expired or already been used.'
-              : 'Urumi stores your sign-in token per browser tab and does not use cookies.'}
+              : 'This browser has no sign-in for this run of Urumi. Once you sign in, other tabs here stay signed in until Urumi stops.'}
           </p>
           <p className="text-sm text-[var(--ink2)]">
             Open the <span className="font-mono-tabular">Open browser:</span> link printed in
@@ -222,6 +222,75 @@ function AppShell() {
     },
     [handleCompleted],
   );
+
+  const titleOfSession = useCallback(
+    (s: SessionRecord) =>
+      packs.find((p) => keyOfScenario(p) === keyOfSession(s))?.title ?? s.scenarioId ?? s.packId,
+    [packs],
+  );
+
+  const handleContinueSession = useCallback(
+    (s: SessionRecord) => {
+      if (s.state === 'preflight' || s.state === 'provisioning') {
+        setRoute({ view: 'building', session: s, packTitle: titleOfSession(s) });
+        return;
+      }
+      writeHash(`#session=${encodeURIComponent(s.id)}`);
+      setRoute({ view: 'active', sessionId: s.id });
+    },
+    [titleOfSession],
+  );
+
+  const handleSubmitRunning = useCallback(
+    async (s: SessionRecord) => {
+      const sure = await confirm({
+        title: `Submit ${titleOfSession(s)}?`,
+        body: (
+          <p className="text-[var(--ink2)]">
+            Urumi grades the lab as it is now and opens your score report. You can&apos;t change your answers after
+            this.
+          </p>
+        ),
+        confirmLabel: 'Submit and grade',
+      });
+      if (!sure) return;
+      await apiClient.submitSession(s.id, false);
+      handleCompleted(s.id);
+    },
+    [confirm, titleOfSession, handleCompleted],
+  );
+
+  const handleStopRunning = useCallback(
+    async (s: SessionRecord) => {
+      const sure = await confirm({
+        title: `Stop ${titleOfSession(s)} without a score?`,
+        body: (
+          <p className="text-[var(--ink2)]">
+            Urumi removes the lab and everything in it. This attempt is not graded and gets no score report. To keep
+            a score, select <strong>Submit</strong> instead.
+          </p>
+        ),
+        confirmLabel: 'Stop lab',
+        danger: true,
+      });
+      if (!sure) return;
+      await handleStopLab(s.id);
+    },
+    [confirm, titleOfSession, handleStopLab],
+  );
+
+  // A running session's clock may run out, or another tab may submit it, while the Library is open.
+  const anyRunning = sessions.some((s) => s.running);
+  useEffect(() => {
+    if (route.view !== 'library' || !anyRunning) return;
+    const id = window.setInterval(() => {
+      void apiClient
+        .listSessions()
+        .then((res) => setSessions(res.sessions ?? []))
+        .catch(() => {});
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, [route.view, anyRunning]);
 
   const handlePacksChanged = async () => {
     await loadCatalog();
@@ -416,6 +485,9 @@ function AppShell() {
             onLaunch={handleLaunch}
             onStopLab={handleStopLab}
             onSubmitInterrupted={handleSubmitInterrupted}
+            onContinueSession={handleContinueSession}
+            onSubmitRunning={handleSubmitRunning}
+            onStopRunning={handleStopRunning}
             onViewReport={(sessionId) => {
               writeHash(`#report=${encodeURIComponent(sessionId)}`);
               setRoute({ view: 'report', sessionId });

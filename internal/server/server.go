@@ -573,6 +573,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/sessions/{id}/questions/{qid}/check", s.withSecurity(true, s.handleCheckQuestion))
 	s.mux.HandleFunc("GET /api/sessions/{id}/pictures", s.withSecurity(true, s.handleSessionPicture))
 	s.mux.HandleFunc("GET /api/sessions/{id}/events", s.withSecurity(true, s.handleSessionEvents))
+	s.mux.HandleFunc("GET /api/sessions/{id}/terminals", s.withSecurity(true, s.handleListTerminals))
 	s.mux.HandleFunc("POST /api/sessions/{id}/targets/{target}/terminals", s.withSecurity(true, s.handleCreateTerminal))
 	s.mux.HandleFunc("DELETE /api/sessions/{id}/targets/{target}/terminals/{termID}", s.withSecurity(true, s.handleDeleteTerminal))
 	s.mux.HandleFunc("GET /api/sessions/{id}/targets/{target}/pty", s.withSecurity(false, s.handlePTYWebSocket))
@@ -1197,6 +1198,8 @@ type sessionListItem struct {
 	Report *sessionReportSummary `json:"report,omitempty"`
 	// Interrupted marks a session that no process runs any more but whose lab may still exist.
 	Interrupted bool `json:"interrupted,omitempty"`
+	// Running marks a session this process is building or running, which a page can go back to.
+	Running bool `json:"running,omitempty"`
 }
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
@@ -1211,7 +1214,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]sessionListItem, 0, len(sessions))
 	for _, rec := range sessions {
-		item := sessionListItem{SessionRecord: rec, Interrupted: s.isInterrupted(&rec)}
+		item := sessionListItem{SessionRecord: rec, Interrupted: s.isInterrupted(&rec), Running: s.isRunningHere(&rec)}
 		if rep, ok := reports[rec.ID]; ok {
 			summary := &sessionReportSummary{
 				SchemaVersion: rep.SchemaVersion,
@@ -1233,6 +1236,21 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sessions": items})
+}
+
+// isRunningHere reports whether this process is building or running the session, before it is submitted.
+func (s *Server) isRunningHere(rec *store.SessionRecord) bool {
+	switch engine.SessionState(rec.State) {
+	case engine.StatePreflight, engine.StateProvisioning, engine.StateActive, engine.StatePaused:
+	default:
+		return false
+	}
+	if s.finalizeInProgress(rec.ID) != nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.sessions[rec.ID] != nil
 }
 
 func (s *Server) isInterrupted(rec *store.SessionRecord) bool {

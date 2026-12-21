@@ -8,19 +8,19 @@ import {
 } from './auth';
 
 beforeEach(() => {
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  window.sessionStorage.clear();
+  window.localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
 
 describe('auth bootstrap and token handling', () => {
-  it('stores #token= in sessionStorage, strips token, and preserves other hash params', async () => {
+  it('stores #token= in localStorage, strips token, and preserves other hash params', async () => {
     window.history.replaceState(null, '', '/#session=sess-42&token=tok-abc');
     const replaceSpy = vi.spyOn(window.history, 'replaceState');
 
@@ -69,5 +69,11 @@ describe('auth bootstrap and token handling', () => {
     expect(extractTokenFromInput('http://127.0.0.1:8080/#token=secret-hex')).toBe('secret-hex');
     expect(extractTokenFromInput('/#session=s1&token=secret-2')).toBe('secret-2');
     expect(extractTokenFromInput('  raw-hex-token  ')).toBe('raw-hex-token');
+  });
+
+  it('keeps the token for a new tab, so a closed tab can come back', () => {
+    window.localStorage.setItem('urumi.auth.token', 'tok-kept');
+    expect(window.sessionStorage.getItem('urumi.auth.token')).toBeNull();
+    expect(getAuthToken()).toBe('tok-kept');
   });
 });

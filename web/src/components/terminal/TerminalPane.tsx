@@ -19,6 +19,22 @@ export interface TerminalTab {
   label: string;
 }
 
+/** Adds a tab for each open terminal that has none, in the order they opened. Returns `tabs` when nothing is missing. */
+export function withOpenTerminals(
+  tabs: TerminalTab[],
+  open: { targetId: string; termId: string }[],
+  targets: { id: string; label?: string }[],
+): TerminalTab[] {
+  const missing: TerminalTab[] = [];
+  for (const t of open) {
+    if (tabs.some((tab) => tab.targetId === t.targetId && tab.termId === t.termId)) continue;
+    const meta = targets.find((target) => target.id === t.targetId);
+    if (!meta) continue;
+    missing.push({ key: `${t.targetId}:${t.termId}`, termId: t.termId, targetId: t.targetId, label: meta.label || t.targetId });
+  }
+  return missing.length > 0 ? [...tabs, ...missing] : tabs;
+}
+
 export interface TerminalPaneProps {
   sessionId: string;
   targets: TargetEndpoint[];
@@ -345,6 +361,26 @@ export function TerminalPane({
       setSelectedNewTarget(defaultTarget?.id ?? terminalTargets[0].id);
     }
   }, [terminalTargets, defaultTarget, selectedNewTarget]);
+
+  // Terminals outlive the page. When the page comes back, for example after the tab was closed, reopen a tab for
+  // each terminal that is still open, so none keeps running out of reach.
+  useEffect(() => {
+    if (terminalTargets.length === 0) return;
+    let cancelled = false;
+    apiClient
+      .listTerminals(sessionId)
+      .then(({ terminals }) => {
+        if (cancelled) return;
+        setTabs((prev) => withOpenTerminals(prev, terminals ?? [], terminalTargets));
+      })
+      .catch(() => {
+        // Older servers have no list. The default terminal still reattaches.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Only when the session or its targets change, not on every tab change.
+  }, [sessionId, terminalTargets]);
 
   // The tab itself opens the terminal and shows any error.
   const spawnTerminal = (targetId: string) => {
