@@ -7,6 +7,7 @@ import { UrumiMark } from '../components/brand/UrumiMark';
 import { BladeGauge } from '../components/brand/BladeGauge';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { useLeaveWarning } from '../components/ui/leaveWarning';
 
 type StepKey = 'preflight' | 'tools' | 'pre_start' | 'provision' | 'post_start' | 'render';
 type StepStatus = 'pending' | 'active' | 'done' | 'failed';
@@ -56,6 +57,8 @@ export function BuildingLab({
   const [errorMessage, setErrorMessage] = useState<string | null>(session.errorMessage ?? null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [cancelling, setCancelling] = useState(false);
+
+  useLeaveWarning(sessionState === 'preflight' || sessionState === 'provisioning');
 
   const logRef = useRef<HTMLDivElement | null>(null);
   // Follow new lines until the reader scrolls up, and again once they return to the end.

@@ -53,7 +53,7 @@ describe('full screen', () => {
     const { result } = renderHook(() => useFullscreen());
     act(() => setFullscreen(document.documentElement));
     expect(result.current.fullscreen).toBe(true);
-    expect(lock).toHaveBeenCalledWith(['Escape']);
+    expect(lock).toHaveBeenCalledWith(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ']);
 
     act(() => setFullscreen(null));
     expect(result.current.fullscreen).toBe(false);

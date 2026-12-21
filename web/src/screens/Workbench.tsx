@@ -13,6 +13,7 @@ import type {
 import { TerminalPane } from '../components/terminal/TerminalPane';
 import { EditorWorkspace } from '../components/editor/EditorWorkspace';
 import { Button } from '../components/ui/Button';
+import { useLeaveWarning } from '../components/ui/leaveWarning';
 import { BreakOverlay } from '../components/workbench/BreakOverlay';
 import { EnvironmentDrawer } from '../components/workbench/EnvironmentDrawer';
 import { PicturesContext } from '../components/workbench/PackPicture';
@@ -440,6 +441,10 @@ export function Workbench({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [layout]);
+
+  // Ctrl+W in the terminal closes the tab in most browsers, so ask first while the scenario runs.
+  const liveState = timerSnap?.state ?? detail?.session.state;
+  useLeaveWarning(liveState === 'active' || liveState === 'paused');
 
   if (loading) {
     return (
