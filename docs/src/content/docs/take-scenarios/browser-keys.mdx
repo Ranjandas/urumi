@@ -1,0 +1,53 @@
+---
+title: Keys the browser keeps
+description: Which shortcuts your browser keeps for itself in a lab's terminal, what to press instead, and what happens if a tab closes.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for anyone working in a lab's terminal or editor. Urumi runs in your browser, and the browser keeps some shortcuts for itself. A web page can't take them, so they never reach the shell. Most are harmless, but a few close the tab or the browser.
+
+## The keys
+
+| Keys | What the browser does | Linux and Windows | macOS |
+| --- | --- | --- | --- |
+| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Closes the tab | Kept by the browser | Goes to the shell |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Closes the window | Kept by the browser | Goes to the shell |
+| <kbd>Ctrl</kbd>+<kbd>T</kbd> | Opens a tab | Kept by the browser | Goes to the shell |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> | Opens a window | Kept by the browser | Goes to the shell |
+| <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Quits Firefox | Kept by Firefox on Linux | Goes to the shell |
+| <kbd>Cmd</kbd>+<kbd>W</kbd>, <kbd>Cmd</kbd>+<kbd>Q</kbd> | Closes the tab, quits the browser | No such key | Kept by the browser |
+
+On a Mac, the browser uses <kbd>Cmd</kbd>, so <kbd>Ctrl</kbd> keys reach the shell. The danger there is pressing <kbd>Cmd</kbd>+<kbd>W</kbd> by mistake.
+
+In the lab, these keys matter most in:
+
+- **bash and zsh**: <kbd>Ctrl</kbd>+<kbd>W</kbd> deletes the word before the cursor, <kbd>Ctrl</kbd>+<kbd>T</kbd> swaps two letters and <kbd>Ctrl</kbd>+<kbd>N</kbd> goes to the next command in history.
+- **vim**: every window command starts with <kbd>Ctrl</kbd>+<kbd>W</kbd>.
+- **nano**: <kbd>Ctrl</kbd>+<kbd>W</kbd> searches and <kbd>Ctrl</kbd>+<kbd>T</kbd> runs the spell checker.
+
+## What to press instead
+
+| To | Press |
+| --- | --- |
+| Delete the word before the cursor, in bash or zsh | <kbd>Alt</kbd>+<kbd>Backspace</kbd>, or <kbd>Esc</kbd> then <kbd>Backspace</kbd> |
+| Go to the next command in history | <kbd>↓</kbd> |
+| Move between windows in vim | `:wincmd w`, or `:wincmd` followed by `h`, `j`, `k` or `l` |
+| Split a window in vim | `:split` or `:vsplit` |
+| Search in nano | <kbd>F6</kbd>, or <kbd>Alt</kbd>+<kbd>W</kbd> to search again |
+
+## Use full screen in Chrome and Edge
+
+In Chrome, Edge and other Chromium browsers, select the full screen button in the header, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>. In full screen, Urumi asks the browser for <kbd>Ctrl</kbd>+<kbd>W</kbd>, <kbd>Ctrl</kbd>+<kbd>T</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd> and <kbd>Ctrl</kbd>+<kbd>Q</kbd>, so they go to the terminal. <kbd>Esc</kbd> goes to the terminal too: hold it to leave full screen.
+
+Firefox and Safari don't let a page have these keys, even in full screen.
+
+## If you press one anyway
+
+While a scenario runs, Urumi asks the browser to check with you before the tab closes. You see a **Leave site?** prompt: choose to stay, and nothing is lost. The browser shows it only after you have typed or clicked in the page, which you will have done in the terminal.
+
+If the tab does close, the lab and your terminals keep running, and so does the clock. In strict mode, Urumi still submits for you when the time runs out. To get back, see [If you close the tab](/take-scenarios/workbench/#if-you-close-the-tab).
+
+<Aside type="caution">
+Don't change Firefox's `permissions.default.shortcuts` setting to get these keys back. It can't free them, and it can break Backspace and Delete in some pages.
+</Aside>
