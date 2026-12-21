@@ -1,0 +1,47 @@
+name: Report a scenario
+description: A scenario in the official catalog or in this repository breaks the content rules, such as questions recalled from a real exam.
+title: "Scenario report: "
+labels: ["content-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. The [content rules](https://urumi.dev/write-packs/content-rules/) say what a scenario may contain.
+
+        **This report is public.** Don't quote the questions, and don't say where to find leaked material. Name the scenario and the question numbers instead.
+
+        For a pack from another author or catalog, tell its author instead. We can only remove packs from the official catalog and this repository.
+  - type: input
+    id: pack
+    attributes:
+      label: Pack and scenario
+      description: The pack ID and the scenario ID or title, as the Library shows them.
+      placeholder: ops-bootcamp / shell-files
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where it came from
+      description: The official catalog (packs.urumi.dev), this repository, or the Git address.
+    validations:
+      required: true
+  - type: dropdown
+    id: rule
+    attributes:
+      label: Which rule it breaks
+      options:
+        - It uses questions recalled from a real exam, or leaked or confidential ones
+        - It copies someone else's work without permission
+        - It doesn't list its sources
+        - It looks official, or uses a vendor's name or logo as its own
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Why you think so
+      description: Which questions, by number, and what makes you think they break the rule. Don't paste their text.
+    validations:
+      required: true

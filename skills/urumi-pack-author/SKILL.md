@@ -26,6 +26,8 @@ Use this skill whenever asked to turn a static lab repository (e.g. a GitHub lab
 - Never use leaked, recalled ("brain dump") or confidential questions from a real scenario. If a source looks like one, stop and tell the user.
 - Write original tasks from public objectives and documentation. Don't copy question text from a source unless its licence allows it.
 - List every source with its URL and licence in the pack's `README.md`. Write "licence unknown" if there is none, and tell the user.
+- Don't make the pack look official: no vendor logos, and don't use an exam's name as the pack's name or ID. Saying which exam or topic it helps people practise for is fine.
+- The full rules are at https://urumi.dev/write-packs/content-rules/.
 
 ## Template Values
 

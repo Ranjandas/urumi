@@ -118,6 +118,28 @@ export function AboutDialog({ open, onOpenChange, versionInfo, onOpenStory }: Ab
             )}
 
             <p className="text-xs text-[var(--ink2)]">
+              Urumi is not affiliated with any certification vendor. Scenarios come from their authors,
+              who follow the{' '}
+              <a
+                href="https://urumi.dev/write-packs/content-rules/"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-[var(--accent)] hover:underline"
+              >
+                content rules
+              </a>
+              .{' '}
+              <a
+                href="https://urumi.dev/write-packs/content-rules/#report-a-scenario"
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-[var(--accent)] hover:underline"
+              >
+                Report a scenario
+              </a>
+            </p>
+
+            <p className="text-xs text-[var(--ink2)]">
               Open source under the{' '}
               <a
                 href="https://github.com/Ranjandas/urumi/blob/main/LICENSE"

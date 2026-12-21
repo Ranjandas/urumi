@@ -116,7 +116,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, and [SECURITY.md](SECURITY.md)
 
 Urumi is licensed under the [Apache License 2.0](LICENSE). The sample scenarios in `packs/` are under the same licence. The starter pack the pack-author skill copies is under [MIT-0](https://opensource.org/license/mit-0), so you can use it for your own scenarios without credit.
 
-Urumi is not affiliated with any certification vendor.
+Urumi is not affiliated with any certification vendor. Scenarios come from their authors, who follow the [content rules](https://urumi.dev/write-packs/content-rules/), which also say how to report a scenario that breaks them.
 
 ## Name and logo
 
