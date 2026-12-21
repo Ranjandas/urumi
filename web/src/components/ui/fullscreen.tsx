@@ -25,6 +25,14 @@ function keyboardLock(): KeyboardLock | undefined {
   return (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
 }
 
+/**
+ * The keys the page takes from the browser in full screen, where Keyboard Lock allows it (Chromium only). Esc stays
+ * with vim and the editor. W, T, N and Q keep Ctrl+W (delete a word, vim window commands, nano search), Ctrl+T,
+ * Ctrl+N and Ctrl+Q for the terminal instead of closing the tab or opening a new one. Each lock() replaces the last
+ * list, so this is the whole list. Never call lock() with no list: that takes Alt+Tab too.
+ */
+export const LOCKED_KEYS = ['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ'];
+
 /** Makes the whole page full screen, or leaves full screen. */
 export function toggleFullscreen() {
   if (document.fullscreenElement) {
@@ -38,7 +46,8 @@ export function toggleFullscreen() {
 /**
  * Follows the page in and out of full screen. Esc leaves full screen in every
  * browser, and people press it all the time in vim; where the browser allows
- * it, Esc goes to the page instead, and holding it leaves full screen.
+ * it, Esc goes to the page instead, and holding it leaves full screen. The
+ * browser's tab and window shortcuts go to the page too: see LOCKED_KEYS.
  */
 export function useFullscreen() {
   const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
@@ -47,7 +56,7 @@ export function useFullscreen() {
     const onChange = () => {
       const on = Boolean(document.fullscreenElement);
       setFullscreen(on);
-      if (on) keyboardLock()?.lock?.(['Escape']).catch(() => {});
+      if (on) keyboardLock()?.lock?.(LOCKED_KEYS).catch(() => {});
       else keyboardLock()?.unlock?.();
     };
     document.addEventListener('fullscreenchange', onChange);

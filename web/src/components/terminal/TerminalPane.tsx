@@ -240,6 +240,8 @@ function TerminalInstance({
     <div
       className={active ? 'relative h-full w-full flex flex-col' : 'hidden'}
       onKeyDown={(e) => {
+        // Keeps Ctrl+C and Ctrl+W from reaching the app's own shortcuts. It can't stop the browser: Ctrl+W still
+        // closes the tab, outside Chromium full screen (see LOCKED_KEYS in fullscreen.tsx). useLeaveWarning asks first.
         if (e.ctrlKey && (e.key === 'c' || e.key === 'C' || e.key === 'w' || e.key === 'W')) {
           e.stopPropagation();
         }
