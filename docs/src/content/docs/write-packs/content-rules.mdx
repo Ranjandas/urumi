@@ -1,0 +1,53 @@
+---
+title: Content rules
+description: Write your own questions, use nothing remembered from a real exam, list your sources, and report a scenario that breaks these rules.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is for anyone who writes or shares a pack, and for anyone who finds a scenario that looks wrong. Urumi is not affiliated with any certification vendor. It is a program that runs labs, and the scenarios come from their authors. These rules say what a scenario may contain.
+
+## The rules
+
+1. **Write your own questions.** Base them on public material: published exam objectives, product documentation, and your own experience with the tools.
+2. **Use nothing remembered from a real exam.** No questions that you or anyone else recalled after sitting an exam, often shared as "brain dumps". No leaked or confidential questions, and nothing covered by an exam's confidentiality agreement. This applies even if you change the wording.
+3. **Copy only what you're allowed to.** Don't copy question text, labs or solutions from a book, course or website unless its licence allows it. Follow that licence, such as giving credit.
+4. **List your sources.** Name every source you used in the pack's `README.md`, with its address and its licence.
+5. **Don't look official.** You can say which exam or topic a pack helps people practise for. Don't call the pack official or endorsed, don't use a vendor's logo, and don't make the exam's name the name of your pack.
+
+A scenario that breaks these rules can hurt the people who use it, as well as you. An exam vendor can cancel a certification that was earned with leaked questions, and its owner can lose it.
+
+## List your sources
+
+Add a **Sources** section to the pack's `README.md`:
+
+```md title="README.md"
+## Sources
+
+The questions are original. They are based on:
+
+- [Kubernetes documentation](https://kubernetes.io/docs/), CC BY 4.0
+- [OpenBao documentation](https://openbao.org/docs/), MPL-2.0
+- The author's own experience running both
+```
+
+If a source has no licence, write "licence unknown", and copy nothing from it.
+
+Set `metadata.license` in `urumi.yaml` too, so people know what they may do with your questions. See [Share your pack](/write-packs/share/#versions).
+
+## Writing packs with an AI agent
+
+The [pack-author skill](/write-packs/authoring-skill/) follows the same rules. It writes original tasks, lists its sources in the README, and stops if a source looks like recalled exam questions. Check its sources before you share the pack: you are its author.
+
+## Report a scenario
+
+If a scenario seems to break these rules, tell the people who can remove it. Urumi doesn't host packs. Each one comes from its author's Git repository.
+
+- **A pack in the official catalog**, at `packs.urumi.dev`, or a sample in Urumi's own repository: [open a report](https://github.com/Ranjandas/urumi/issues/new?template=report-scenario.yml) on GitHub. The maintainers take the pack out of the official catalog while they check it, and remove it for good if it breaks the rules.
+- **A pack from another author or catalog**: tell its author, usually through the repository the pack came from. `urumi pack list --json` shows that address as `sourceUrl`, and the question Urumi asks before you trust a pack shows it as **Source**. If it is in someone else's catalog, tell that catalog's publisher too.
+
+Name the pack, the scenario and where it came from, and say which rule it breaks.
+
+<Aside type="caution">
+Reports are public. Don't quote the questions you report, or say where to find leaked material. Name the scenario and the question numbers instead.
+</Aside>
