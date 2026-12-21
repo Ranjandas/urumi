@@ -1056,7 +1056,9 @@ starlight-tabs [role='tab'][aria-selected='true'] {
 }
 
 /* Close-up screenshots of one panel are tall and narrow: keep them readable without filling the page. */
-.sl-markdown-content img[src*='/check-'] {
+.sl-markdown-content img[src*='/check-'],
+.sl-markdown-content img[src*='/catalog.'],
+.sl-markdown-content img[src*='/collection-'] {
   max-width: min(100%, 26rem);
 }
 
