@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
 
@@ -59,6 +60,7 @@ func (h *targetProxyHub) EnsureAndMintBootstrap(
 	upstream *url.URL,
 	mainPort int,
 	serverToken string,
+	netPolicy sandbox.CheckNetwork,
 ) (webTabInfo, error) {
 	entryPath := normalizeEntryPath(upstream.Path)
 	upstreamBase := &url.URL{
@@ -81,7 +83,7 @@ func (h *targetProxyHub) EnsureAndMintBootstrap(
 		listener.setMainPort(mainPort)
 	} else {
 		var err error
-		listener, err = startTargetProxyListener(sessionID, targetID, entryPath, upstreamBase, mainPort, serverToken)
+		listener, err = startTargetProxyListener(sessionID, targetID, entryPath, upstreamBase, mainPort, serverToken, netPolicy)
 		if err != nil {
 			h.mu.Unlock()
 			return webTabInfo{}, err
@@ -167,8 +169,9 @@ type targetProxyListener struct {
 	cookieName string
 	cookieVal  string
 
-	listener net.Listener
-	httpSrv  *http.Server
+	listener  net.Listener
+	httpSrv   *http.Server
+	transport *http.Transport
 
 	mu       sync.Mutex
 	mainPort int
@@ -180,6 +183,7 @@ func startTargetProxyListener(
 	upstreamBase *url.URL,
 	mainPort int,
 	serverToken string,
+	netPolicy sandbox.CheckNetwork,
 ) (*targetProxyListener, error) {
 	cookieVal, err := generateToken()
 	if err != nil {
@@ -210,6 +214,7 @@ func startTargetProxyListener(
 		cookieName:   proxyCookiePrefix + strconv.Itoa(port),
 		cookieVal:    cookieVal,
 		listener:     ln,
+		transport:    netPolicy.Transport(30 * time.Second),
 		mainPort:     mainPort,
 		tokens:       make(map[string]time.Time),
 	}
@@ -295,6 +300,9 @@ func (l *targetProxyListener) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), proxyShutdownTimeout)
 	defer cancel()
 	_ = l.httpSrv.Shutdown(ctx)
+	if l.transport != nil {
+		l.transport.CloseIdleConnections()
+	}
 }
 
 func (l *targetProxyListener) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -346,6 +354,7 @@ func (l *targetProxyListener) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 
 	proxy := &httputil.ReverseProxy{
+		Transport: l.transport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(l.upstreamBase)
 			pr.Out.Host = l.upstreamBase.Host
@@ -364,6 +373,10 @@ func (l *targetProxyListener) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			return nil
 		},
 		ErrorHandler: func(rw http.ResponseWriter, _ *http.Request, proxyErr error) {
+			if errors.Is(proxyErr, sandbox.ErrNotAllowed) {
+				writeError(rw, http.StatusForbidden, fmt.Sprintf("web tab %s: %v", l.targetID, proxyErr))
+				return
+			}
 			writeError(rw, http.StatusBadGateway, fmt.Sprintf("upstream target %q unreachable: %v", l.targetID, proxyErr))
 		},
 	}
@@ -379,7 +392,7 @@ func (s *Server) handleCreateWebTab(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
 	targetID := r.PathValue("target")
 
-	_, target, err := s.resolveSessionTarget(r.Context(), sessionID, targetID, labOpenStates)
+	_, target, topo, err := s.resolveSessionTargetWithTopology(r.Context(), sessionID, targetID, labOpenStates)
 	if err != nil {
 		writeTargetResolveError(w, err)
 		return
@@ -401,7 +414,30 @@ func (s *Server) handleCreateWebTab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info, err := s.proxies.EnsureAndMintBootstrap(sessionID, targetID, chosenKey, upstream, s.Port(), s.token)
+	policy, err := sandbox.CheckPolicy(s.withSandbox(r.Context(), sessionID))
+	if err != nil {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	var labHosts []string
+	for _, t := range topo.Targets {
+		if t.Host != "" {
+			labHosts = append(labHosts, t.Host)
+		}
+		if t.PublicHost != "" {
+			labHosts = append(labHosts, t.PublicHost)
+		}
+	}
+	if host := upstream.Hostname(); host != "" {
+		labHosts = append(labHosts, host)
+	}
+	netPolicy := policy.CheckNetwork(labHosts...).StrictMetadata()
+	if err := netPolicy.CheckHost(upstream.Hostname()); err != nil {
+		writeError(w, http.StatusForbidden, fmt.Sprintf("web tab %s: %v", targetID, err))
+		return
+	}
+
+	info, err := s.proxies.EnsureAndMintBootstrap(sessionID, targetID, chosenKey, upstream, s.Port(), s.token, netPolicy)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("start target proxy listener: %v", err))
 		return

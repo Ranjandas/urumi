@@ -251,12 +251,20 @@ func (p Policy) openReal(real string) (*os.File, error) {
 	return root.Open(rel)
 }
 
-// CheckNetwork is where Urumi's own checks may connect.
+// CheckNetwork is where Urumi's own checks and web tabs may connect.
 type CheckNetwork struct {
-	open     bool
-	internet bool
-	private  bool
-	lab      []netip.Addr
+	open                bool
+	internet            bool
+	private             bool
+	alwaysBlockMetadata bool
+	lab                 []netip.Addr
+}
+
+// StrictMetadata returns a copy that always refuses link-local and known cloud metadata addresses
+// and hostnames, even when the sandbox is off.
+func (n CheckNetwork) StrictMetadata() CheckNetwork {
+	n.alwaysBlockMetadata = true
+	return n
 }
 
 // CheckNetwork returns where checks may connect: this computer and the lab's machines, or anywhere if the
@@ -267,7 +275,7 @@ func (p Policy) CheckNetwork(labHosts ...string) CheckNetwork {
 	// Containers can already reach the network the computer is on.
 	n.private = p.Allow.Docker || p.Allow.Checks != nil && p.Allow.Checks.NoCommands
 	for _, host := range labHosts {
-		if addr, err := parseAddr(host); err == nil && addr.IsPrivate() {
+		if addr, err := parseAddr(host); err == nil && addr.IsPrivate() && !isLinkLocalOrMetadata(addr) {
 			n.lab = append(n.lab, addr)
 		}
 	}
@@ -287,14 +295,49 @@ func isLocalName(host string) bool {
 	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
-// ec2MetadataV6 is the credentials service of Amazon's cloud computers over IPv6, which isn't link-local.
-var ec2MetadataV6 = netip.MustParseAddr("fd00:ec2::254")
+// cloudMetadataAddrs are cloud metadata addresses outside link-local ranges (for example AWS EC2 IPv6
+// metadata and time sync, GCP IPv6 metadata, and Alibaba Cloud metadata).
+var cloudMetadataAddrs = []netip.Addr{
+	netip.MustParseAddr("fd00:ec2::254"),
+	netip.MustParseAddr("fd00:ec2::23"),
+	netip.MustParseAddr("fd20:ce::254"),
+	netip.MustParseAddr("100.100.100.200"),
+}
 
-// CheckHost returns an error if a check may not connect to host, a name or an address. Without the
-// internet, it refuses names, because looking one up sends it to a server.
+func isCloudMetadataHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	return host == "metadata.google.internal" || host == "metadata.goog"
+}
+
+func isLinkLocalOrMetadata(addr netip.Addr) bool {
+	return addr.IsLinkLocalUnicast() || slices.Contains(cloudMetadataAddrs, addr)
+}
+
+// CheckMetadataHost returns an error if host is a link-local address or a known cloud metadata address
+// or hostname.
+func CheckMetadataHost(host string) error {
+	if isCloudMetadataHost(host) {
+		return fmt.Errorf("connects to %s, a cloud metadata address, which Urumi never allows: %w", host, ErrNotAllowed)
+	}
+	if addr, err := parseAddr(host); err == nil && isLinkLocalOrMetadata(addr) {
+		return fmt.Errorf("connects to %s, a link-local or cloud metadata address, which Urumi never allows: %w", host, ErrNotAllowed)
+	}
+	return nil
+}
+
+// CheckHost returns an error if a check or web tab may not connect to host, a name or an address.
+// Without the internet, it refuses names, because looking one up sends it to a server.
 func (n CheckNetwork) CheckHost(host string) error {
+	if n.alwaysBlockMetadata {
+		if err := CheckMetadataHost(host); err != nil {
+			return err
+		}
+	}
 	if n.open || isLocalName(host) {
 		return nil
+	}
+	if err := CheckMetadataHost(host); err != nil {
+		return err
 	}
 	addr, err := parseAddr(host)
 	if err != nil {
@@ -304,9 +347,6 @@ func (n CheckNetwork) CheckHost(host string) error {
 		return hostError(host)
 	}
 	switch {
-	case addr.IsLinkLocalUnicast() || addr == ec2MetadataV6:
-		// Cloud computers hand out their credentials at such an address.
-		return fmt.Errorf("the check connects to %s, a link-local address, which checks can never use: %w", host, ErrNotAllowed)
 	case n.internet, addr.IsLoopback(), addr.IsUnspecified(), slices.Contains(n.lab, addr), n.private && addr.IsPrivate():
 		return nil
 	}
@@ -314,7 +354,7 @@ func (n CheckNetwork) CheckHost(host string) error {
 }
 
 func hostError(host string) error {
-	return fmt.Errorf("the check connects to %s, which isn't this computer or one of the lab's machines. The profile needs sandbox.network: internet for that, so that people are asked: %w", host, ErrNotAllowed)
+	return fmt.Errorf("connects to %s, which isn't this computer or one of the lab's machines. The profile needs sandbox.network: internet for that, so that people are asked: %w", host, ErrNotAllowed)
 }
 
 // Dialer returns a dialer that connects only where checks may.
@@ -347,6 +387,23 @@ func (n CheckNetwork) Dialer(timeout time.Duration) func(ctx context.Context, ne
 		}
 		return d.DialContext(ctx, network, address)
 	}
+}
+
+// Transport returns an HTTP transport that connects only where allowed, keeping connections alive
+// for reuse by long-lived proxies such as web tabs.
+func (n CheckNetwork) Transport(timeout time.Duration) *http.Transport {
+	t := &http.Transport{
+		DialContext:           n.Dialer(timeout),
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+	if n.open || n.internet {
+		t.Proxy = http.ProxyFromEnvironment
+	}
+	return t
 }
 
 // Client returns an HTTP client that connects only where checks may, also after a redirect.

@@ -109,3 +109,48 @@ func TestWarnRefusedChecks(t *testing.T) {
 		t.Errorf("warnings: %+v", got)
 	}
 }
+
+func TestWarnRefusedWebTabs(t *testing.T) {
+	makeTarget := func(typ, host string) schema.TargetSpec {
+		return schema.TargetSpec{
+			ID:           "web",
+			Transport:    schema.TransportSpec{Type: typ, Host: host},
+			Capabilities: schema.TargetCapabilities{WebTab: true},
+		}
+	}
+	check := func(driver string, spec *schema.SandboxSpec, tgt schema.TargetSpec) []Issue {
+		p := &schema.Scenario{
+			Infrastructure: schema.Infrastructure{Profiles: map[string]schema.ProfileSpec{
+				"p": {Driver: driver, Sandbox: spec, Targets: []schema.TargetSpec{tgt}},
+			}},
+		}
+		var got []Issue
+		warnRefusedChecks(p, &got)
+		return got
+	}
+
+	if got := check("terraform", nil, makeTarget("ssh", "example.com")); len(got) != 1 || got[0].Path != "infrastructure.profiles.p.targets[0].transport.host" {
+		t.Errorf("terraform external without internet: %+v", got)
+	}
+	if got := check("terraform", &schema.SandboxSpec{Network: "internet"}, makeTarget("ssh", "example.com")); len(got) != 0 {
+		t.Errorf("terraform external with internet: %+v", got)
+	}
+	for _, host := range []string{"169.254.169.254", "fd00:ec2::254", "fd20:ce::254", "100.100.100.200", "metadata.google.internal"} {
+		for _, spec := range []*schema.SandboxSpec{nil, {Network: "internet"}, {Off: true}} {
+			if got := check("terraform", spec, makeTarget("ssh", host)); len(got) != 1 || !strings.Contains(got[0].Message, "always refuses") {
+				t.Errorf("metadata %s with %+v: %+v", host, spec, got)
+			}
+		}
+	}
+	for _, host := range []string{"127.0.0.1", "192.168.64.2", "${{ .outputs.host }}"} {
+		if got := check("terraform", nil, makeTarget("ssh", host)); len(got) != 0 {
+			t.Errorf("allowed host %s: %+v", host, got)
+		}
+	}
+	if got := check("docker-compose", nil, makeTarget("ssh", "example.com")); len(got) != 0 {
+		t.Errorf("docker-compose profile should not warn: %+v", got)
+	}
+	if got := check("terraform", nil, makeTarget("http-proxy", "example.com")); len(got) != 0 {
+		t.Errorf("http-proxy target should not warn: %+v", got)
+	}
+}

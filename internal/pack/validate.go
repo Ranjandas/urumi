@@ -800,7 +800,31 @@ func warnComposeHostReach(packDir string, p *schema.Scenario, warnings *[]Issue)
 // internet without the profile's permission, and those that read a file above the lab's folders.
 func warnRefusedChecks(p *schema.Scenario, warnings *[]Issue) {
 	for _, name := range sortedMapKeys(p.Infrastructure.Profiles) {
-		spec := p.Infrastructure.Profiles[name].Sandbox
+		prof := p.Infrastructure.Profiles[name]
+		spec := prof.Sandbox
+		if prof.Driver != "docker-compose" {
+			for j, tgt := range prof.Targets {
+				if !tgt.Capabilities.WebTab || tgt.Transport.Type == "http-proxy" {
+					continue
+				}
+				host := strings.TrimSpace(tgt.Transport.Host)
+				if host == "" || strings.ContainsAny(host, "${}") {
+					continue
+				}
+				path := fmt.Sprintf("infrastructure.profiles.%s.targets[%d].transport.host", name, j)
+				if err := sandbox.CheckMetadataHost(host); err != nil {
+					addIssue(warnings, path, fmt.Sprintf("web tab connects to %s, a link-local or cloud metadata address that Urumi always refuses", host))
+					continue
+				}
+				if spec != nil && (spec.Off || spec.Internet()) {
+					continue
+				}
+				net := sandbox.Policy{Allow: sandbox.Permissions{Checks: &sandbox.CheckAccess{NoCommands: true}}}.CheckNetwork()
+				if err := net.CheckHost(host); err != nil {
+					addIssue(warnings, path, fmt.Sprintf("web tab connects to %s, which Urumi refuses with the profile %s; add sandbox.network: internet to the profile, and people are asked", host, name))
+				}
+			}
+		}
 		if spec != nil && (spec.Off || spec.Internet()) {
 			continue
 		}
