@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -201,12 +202,122 @@ func TestGradingDeadlineKeepsLabForAnotherSubmit(t *testing.T) {
 		t.Errorf("tore the lab down %d times before it was graded", downs)
 	}
 
+	// The page and the Library both offer another try, also after a reload.
+	if failed := sessionInDetail(t, srv, baseURL, sid); failed.State != "grading" || failed.ErrorMessage == "" || !failed.Interrupted || failed.Report != nil {
+		t.Errorf("session after failed grading = %+v", failed)
+	}
+	if got := firstEvent(t, srv, baseURL, sid, "timer"); !strings.Contains(got, `"state":"grading"`) {
+		t.Errorf("the clock of a submitted session says %s", got)
+	}
+
+	events, unsubscribe := srv.subscribe(sid)
+	defer unsubscribe()
 	srv.gradeTimeout = 0
 	if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions/"+sid+"/submit", "{}"); status != http.StatusOK {
 		t.Fatalf("second submit = %d %s", status, raw)
 	}
 	if rep, err := srv.store.GetReport(t.Context(), sid); err != nil || !rep.Passed {
 		t.Errorf("report = %+v, %v, want a passing report", rep, err)
+	}
+	if ev := <-events; ev.event != "state" || strings.Contains(ev.data, "errorMessage") || !strings.Contains(ev.data, `"grading"`) {
+		t.Errorf("first event of another try = %+v, want grading without the old error", ev)
+	}
+}
+
+// sessionInDetail returns the session as the workbench loads it.
+func sessionInDetail(t *testing.T, srv *Server, baseURL, sid string) sessionListItem {
+	t.Helper()
+	status, raw := apiCall(t, srv.Token(), "GET", baseURL+"/api/sessions/"+sid, "")
+	if status != http.StatusOK {
+		t.Fatalf("get session = %d %s", status, raw)
+	}
+	var out struct {
+		Session sessionListItem `json:"session"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Session
+}
+
+// firstEvent connects to a session's events and returns the data of the first one with this name.
+func firstEvent(t *testing.T, srv *Server, baseURL, sid, name string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/sessions/"+sid+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+srv.Token())
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	found := false
+	for lines := bufio.NewScanner(res.Body); lines.Scan(); {
+		if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok && found {
+			return data
+		}
+		found = lines.Text() == "event: "+name
+	}
+	t.Fatalf("no %q event", name)
+	return ""
+}
+
+func TestFailedTeardownAfterGradingKeepsTheReport(t *testing.T) {
+	packs, _ := slowPackDir(t, "0")
+	srv, baseURL, _ := newTestServer(t, []string{packs})
+	sid := startSlowSession(t, srv, baseURL)
+	down := filepath.Join(packs, "slow", "down.sh")
+	if err := os.WriteFile(down, []byte("#!/bin/sh\necho stuck >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	events, unsubscribe := srv.subscribe(sid)
+	defer unsubscribe()
+	if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions/"+sid+"/submit", "{}"); status != http.StatusOK {
+		t.Fatalf("submit = %d %s", status, raw)
+	}
+
+	var states []string
+	var last struct{ State, ErrorMessage string }
+	for last.State != "orphaned" {
+		select {
+		case ev := <-events:
+			if ev.event != "state" {
+				continue
+			}
+			if err := json.Unmarshal([]byte(ev.data), &last); err != nil {
+				t.Fatal(err)
+			}
+			states = append(states, last.State)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("states sent to the page = %v, want the last one to be orphaned", states)
+		}
+	}
+	if last.ErrorMessage == "" {
+		t.Error("the page is not told why the lab could not be removed")
+	}
+
+	// A reload finds the same thing, with the report.
+	rec := sessionInDetail(t, srv, baseURL, sid)
+	if rec.State != "orphaned" || rec.ErrorMessage != last.ErrorMessage || rec.Report == nil || !rec.Report.Passed {
+		t.Errorf("session after failed teardown = %+v", rec)
+	}
+	if got := firstEvent(t, srv, baseURL, sid, "state"); !strings.Contains(got, `"orphaned"`) {
+		t.Errorf("first event after a reload = %s", got)
+	}
+
+	if err := os.WriteFile(down, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if status, raw := apiCall(t, srv.Token(), "POST", baseURL+"/api/sessions/"+sid+"/cancel", "{}"); status != http.StatusOK {
+		t.Fatalf("remove the lab = %d %s", status, raw)
+	}
+	if rec := sessionInDetail(t, srv, baseURL, sid); rec.State != "completed" || rec.Report == nil {
+		t.Errorf("session after its lab was removed = %+v", rec)
 	}
 }
 

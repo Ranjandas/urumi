@@ -7,13 +7,17 @@ export interface StopLabButtonProps {
   sessionId: string;
   onStopLab: (sessionId: string) => Promise<void>;
   variant?: ButtonVariant;
+  label?: string;
+  busyLabel?: string;
 }
 
-/** Stops a lab that was kept after a practice run, and says so if that fails. */
+/** Stops a lab that outlived its session, and says so if that fails. */
 export function StopLabButton({
   sessionId,
   onStopLab,
   variant = 'hero-outline',
+  label = 'Stop lab',
+  busyLabel = 'Stopping lab...',
 }: StopLabButtonProps) {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +38,7 @@ export function StopLabButton({
     <span className="inline-flex flex-wrap items-center gap-2">
       <Button variant={variant} size="sm" disabled={stopping} onClick={() => void handleStop()}>
         <Square className="w-3 h-3 fill-current" />
-        {stopping ? 'Stopping lab...' : 'Stop lab'}
+        {stopping ? busyLabel : label}
       </Button>
       {error && (
         <span role="alert" className="text-xs">
@@ -70,8 +74,8 @@ export function InterruptedSessionsNotice({
       className="rounded-md bg-[var(--heroflagt)] border border-[var(--herowarn)]/60 px-3.5 py-2.5 text-xs text-[var(--heroflag)] space-y-2"
     >
       <p>
-        Urumi stopped before {interrupted.length === 1 ? 'this session' : 'these sessions'} finished.
-        Labs may still be running. Submit to grade the lab as it is now, or remove the lab without a
+        {interrupted.length === 1 ? 'This session' : 'These sessions'} didn&apos;t finish: Urumi stopped,
+        or grading or removing the lab failed. Labs may still be running. Submit to grade the lab as it is now, or remove the lab without a
         score.
       </p>
       <ul className="space-y-1.5">

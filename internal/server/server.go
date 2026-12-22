@@ -1196,7 +1196,8 @@ type sessionReportSummary struct {
 type sessionListItem struct {
 	store.SessionRecord
 	Report *sessionReportSummary `json:"report,omitempty"`
-	// Interrupted marks a session that no process runs any more but whose lab may still exist.
+	// Interrupted marks a session that did not finish and whose lab may still exist: no process runs it any more, or
+	// it could not be graded.
 	Interrupted bool `json:"interrupted,omitempty"`
 	// Running marks a session this process is building or running, which a page can go back to.
 	Running bool `json:"running,omitempty"`
@@ -1214,28 +1215,48 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]sessionListItem, 0, len(sessions))
 	for _, rec := range sessions {
-		item := sessionListItem{SessionRecord: rec, Interrupted: s.isInterrupted(&rec), Running: s.isRunningHere(&rec)}
-		if rep, ok := reports[rec.ID]; ok {
-			summary := &sessionReportSummary{
-				SchemaVersion: rep.SchemaVersion,
-				Passed:        rep.Passed,
-				Score:         rep.Score,
-				MaxScore:      rep.MaxScore,
-				Percentage:    rep.Percentage,
-				CreatedAt:     rep.CreatedAt.UTC().Format(time.RFC3339),
-			}
-			if decoded, decErr := grader.DecodeReport([]byte(rep.ReportJSON)); rep.ReportJSON != "" && decErr == nil {
-				summary.Incomplete = decoded.IsIncomplete()
-				summary.ErrorCount = decoded.EffectiveErrorCount()
-				if summary.Incomplete {
-					summary.Passed = false
-				}
-			}
-			item.Report = summary
+		var rep *store.ReportRecord
+		if found, ok := reports[rec.ID]; ok {
+			rep = &found
 		}
-		items = append(items, item)
+		items = append(items, s.sessionItem(rec, rep))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sessions": items})
+}
+
+// sessionItem describes a session to the browser. rep is nil when it has no report.
+func (s *Server) sessionItem(rec store.SessionRecord, rep *store.ReportRecord) sessionListItem {
+	item := sessionListItem{
+		SessionRecord: rec,
+		Interrupted:   s.isInterrupted(&rec) || s.gradingFailed(&rec),
+		Running:       s.isRunningHere(&rec),
+	}
+	if rep == nil {
+		return item
+	}
+	summary := &sessionReportSummary{
+		SchemaVersion: rep.SchemaVersion,
+		Passed:        rep.Passed,
+		Score:         rep.Score,
+		MaxScore:      rep.MaxScore,
+		Percentage:    rep.Percentage,
+		CreatedAt:     rep.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if decoded, err := grader.DecodeReport([]byte(rep.ReportJSON)); rep.ReportJSON != "" && err == nil {
+		summary.Incomplete = decoded.IsIncomplete()
+		summary.ErrorCount = decoded.EffectiveErrorCount()
+		if summary.Incomplete {
+			summary.Passed = false
+		}
+	}
+	item.Report = summary
+	return item
+}
+
+// gradingFailed reports whether grading ended in an error and nobody has submitted the session again.
+func (s *Server) gradingFailed(rec *store.SessionRecord) bool {
+	return rec.State == string(engine.StateGrading) && rec.ErrorMessage != "" &&
+		s.finalizeInProgress(rec.ID) == nil && !engine.OwnedElsewhere(rec)
 }
 
 // isRunningHere reports whether this process is building or running the session, before it is submitted.
@@ -2015,6 +2036,11 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 		answers = []store.AnswerRecord{}
 	}
 
+	rep, err := s.store.GetReport(ctx, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+
 	var topo sessionTopology
 	if rec.TopologyJSON != "" && rec.TopologyJSON != "{}" {
 		_ = json.Unmarshal([]byte(rec.TopologyJSON), &topo)
@@ -2043,7 +2069,7 @@ func (s *Server) buildSessionDetail(ctx context.Context, id string) (map[string]
 	}
 
 	out := map[string]any{
-		"session":  rec,
+		"session":  s.sessionItem(*rec, rep),
 		"answers":  answers,
 		"topology": sanitizeTopologyForBrowser(topo),
 	}
@@ -2947,6 +2973,15 @@ func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive
 		})
 	} else if state != engine.StateGrading {
 		return nil, fmt.Errorf("cannot submit session in state %q", rec.State)
+	} else if rec.ErrorMessage != "" {
+		// Another try at grading: the last error no longer describes the session.
+		if err := s.store.UpdateSessionState(ctx, id, string(engine.StateGrading), "", nil, nil); err != nil {
+			return nil, err
+		}
+		s.broadcast(id, "state", map[string]any{
+			"sessionId": id,
+			"state":     string(engine.StateGrading),
+		})
 	}
 
 	if err := s.gradeAndPersistReport(gradeCtx, rec, ls); err != nil {
@@ -3123,6 +3158,9 @@ func (s *Server) handleUpsertAnswer(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
+	// Subscribe before reading the session, so a change in between is not lost.
+	ch, unsubscribe := s.subscribe(sessionID)
+	defer unsubscribe()
 	rec, err := s.store.GetSession(r.Context(), sessionID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -3143,9 +3181,6 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
-
-	ch, unsubscribe := s.subscribe(sessionID)
-	defer unsubscribe()
 
 	writeSSE := func(ev sseEvent) error {
 		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.event, ev.data); err != nil {
@@ -3171,6 +3206,8 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	if ls := s.sessions[sessionID]; ls != nil {
 		if ls.timer != nil {
 			snap = ls.timer.Snapshot()
+			// A stopped timer still holds the state it was stopped in.
+			snap.State = rec.State
 		}
 		ls.buildMu.Lock()
 		buildReplay = ls.buildLog.replay()

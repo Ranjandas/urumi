@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { apiClient } from '../api/client';
-import type { Report } from '../api/types';
+import type { Report, SessionRecord } from '../api/types';
 import { ScoreReport } from './ScoreReport';
 
 afterEach(() => {
@@ -101,5 +101,43 @@ describe('ScoreReport', () => {
     expect(screen.getByText('Incomplete')).toBeInTheDocument();
     expect(screen.getByText('Error')).toBeInTheDocument();
     expect(screen.getByText('context deadline exceeded')).toBeInTheDocument();
+  });
+
+  it('says that the lab could not be removed, and removes it', async () => {
+    vi.spyOn(apiClient, 'getSessionReport').mockResolvedValue({
+      schemaVersion: 'report.v1',
+      sessionId: 's1',
+      packId: 'demo',
+      packTitle: 'Demo Pack',
+      scenarioId: 'demo',
+      scenarioTitle: 'Demo Scenario',
+      mode: 'strict',
+      passingScore: 70,
+      passed: true,
+      score: 100,
+      maxScore: 100,
+      percentage: 100,
+      domains: [],
+      questions: [],
+      generatedAt: '2026-12-16T12:00:00Z',
+    });
+    const onStopLab = vi.fn(async () => {});
+    render(
+      <ThemeProvider>
+        <ScoreReport
+          sessionId="s1"
+          versionInfo={null}
+          onBackToLibrary={() => {}}
+          onPracticeQuestion={async () => {}}
+          labKept={false}
+          leftoverLab={{ id: 's1', state: 'orphaned', errorMessage: 'Docker is not running' } as SessionRecord}
+          onStopLab={onStopLab}
+        />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('The lab could not be removed.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Docker is not running');
+    fireEvent.click(screen.getByText('Remove lab'));
+    await waitFor(() => expect(onStopLab).toHaveBeenCalledWith('s1'));
   });
 });
