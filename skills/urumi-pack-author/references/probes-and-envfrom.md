@@ -21,6 +21,8 @@ Do **not** invent top-level keys inside `assert` (for instance, do not write `co
 
 From Urumi 0.6.0, `mode` includes the setuid, setgid and sticky bits in local labs too (`"2770"`, not `"0770"`), and a check that tests the content of a file that can't be read is an error, not empty content. Before, only container and SSH labs did this.
 
+`content`, `raw_content` and `parsed` only work on files of up to 20 MB. A check that uses them on a larger file is an error, so test its `sha256` or `size` instead, or search it with a `command` check.
+
 ## Common Assertion Patterns
 
 ### File Content & Permissions

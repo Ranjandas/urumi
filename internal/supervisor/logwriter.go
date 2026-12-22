@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // MaxProcessLogBytes limits per-process log growth to 10 MB.
@@ -15,6 +16,9 @@ const (
 	defaultTailLines  = 40
 	truncatedNotice   = "\n[urumi] log output truncated at 10 MB\n"
 	readTailChunkSize = 64 * 1024
+	// maxLogLine is the length at which a line without an end is passed on anyway. A tail of lines this long
+	// still fits in one supervisor event.
+	maxLogLine = 16 << 10
 )
 
 type cappedLogWriter struct {
@@ -79,11 +83,19 @@ func (w *cappedLogWriter) Write(p []byte) (int, error) {
 	w.pending += string(p)
 	for {
 		idx := strings.IndexByte(w.pending, '\n')
+		next := idx + 1
+		if idx > maxLogLine || idx < 0 && len(w.pending) > maxLogLine {
+			idx = maxLogLine
+			for idx > maxLogLine-utf8.UTFMax && !utf8.RuneStart(w.pending[idx]) {
+				idx-- // don't cut a character in two
+			}
+			next = idx
+		}
 		if idx < 0 {
 			break
 		}
 		line := strings.TrimSuffix(w.pending[:idx], "\r")
-		w.pending = w.pending[idx+1:]
+		w.pending = w.pending[next:]
 		w.appendTailLocked(line)
 		emitted = append(emitted, line)
 	}

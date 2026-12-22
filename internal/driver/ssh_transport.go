@@ -460,12 +460,19 @@ func (fs *SFTPFS) ReadFile(ctx context.Context, path string) ([]byte, error) {
 	}
 	var data []byte
 	err = fs.withClient(ctx, func(c *sftp.Client) error {
+		info, err := c.Stat(p)
+		if err != nil {
+			return err
+		}
+		if err := checkRegular(info, p); err != nil {
+			return err
+		}
 		f, err := c.Open(p)
 		if err != nil {
 			return err
 		}
 		defer f.Close()
-		data, err = io.ReadAll(f)
+		data, err = readLimited(f, p)
 		return err
 	})
 	return data, err

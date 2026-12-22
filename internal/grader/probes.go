@@ -391,7 +391,15 @@ func probeFile(
 			if readErr != nil {
 				return nil, ran, readErr
 			}
-			populateFileContent(out, rawBytes, chk.Parse)
+			if len(rawBytes) > sandbox.MaxCheckedFile {
+				sum := sha256.Sum256(rawBytes)
+				out["sha256"] = hex.EncodeToString(sum[:])
+				if err := tooLargeForCheck(chk); err != nil {
+					return nil, ran, err
+				}
+			} else {
+				populateFileContent(out, rawBytes, chk.Parse)
+			}
 		}
 		// Best-effort symlink target lookup when supported on target.
 		if linkOut, _, code, _, eErr := execCommandRaw(ctx, "target", chk.Target, fmt.Sprintf("readlink %s", shellQuote(chk.Path)), "", nil, false, env, drv, targets); eErr == nil && code == 0 {
@@ -425,7 +433,11 @@ func probeLocalFile(ctx context.Context, chk schema.CheckSpec, rawPath, ran stri
 		}
 		return nil, ran, err
 	}
-	if err := fillLocalFileMetadata(out, f, chk.Parse); err != nil && testsContent(chk.Assert) {
+	err = fillLocalFileMetadata(out, f, chk.Parse)
+	if errors.Is(err, sandbox.ErrTooLarge) {
+		return out, ran, tooLargeForCheck(chk)
+	}
+	if err != nil && testsContent(chk.Assert) {
 		return nil, ran, fmt.Errorf("read file %q: %w", chk.Path, err)
 	}
 	return out, ran, nil
@@ -575,7 +587,7 @@ fi`
 	if readable {
 		// The content of a large file would not fit in the output, so only its checksum is read.
 		const readScript = `p=$1
-if [ "$(wc -c < "$p")" -gt 20000000 ]; then
+if [ "$(wc -c < "$p")" -gt "$2" ]; then
   printf 'SHA\n'
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum < "$p"
@@ -591,7 +603,7 @@ else
 fi`
 		readRes, readErr := drv.Exec(ctx, target, driver.ExecRequest{
 			Cmd:     "sh",
-			Args:    []string{"-c", readScript, "urumi-file", chk.Path},
+			Args:    []string{"-c", readScript, "urumi-file", chk.Path, strconv.Itoa(sandbox.MaxCheckedFile)},
 			Workdir: workdir,
 			Env:     env.Vars,
 		})
@@ -610,7 +622,7 @@ fi`
 		}
 		if sum, ok := strings.CutPrefix(readRes.Stdout, "SHA\n"); ok {
 			out["sha256"], _, _ = strings.Cut(strings.TrimSpace(sum), " ")
-			return out, ran, nil
+			return out, ran, tooLargeForCheck(chk)
 		}
 		rawBytes, err := decodeExecFilePayload(readRes.Stdout)
 		if err != nil {
@@ -788,7 +800,17 @@ func fileMode(m os.FileMode) string {
 	return fmt.Sprintf("%04o", bits)
 }
 
-// fillLocalFileMetadata fills in out, and returns an error if the file is there but can't be read.
+// tooLargeForCheck returns an error if a check needs the content of a file that is too large to read. The
+// checksum is known, so a check that only needs that one goes on.
+func tooLargeForCheck(chk schema.CheckSpec) error {
+	if !mentions(chk.Assert, "content", "raw_content", "parsed") {
+		return nil
+	}
+	return fmt.Errorf("read file %q: %w. Check its sha256, or search it with a command check", chk.Path, sandbox.ErrTooLarge)
+}
+
+// fillLocalFileMetadata fills in out, and returns an error if the file is there but can't be read. For
+// sandbox.ErrTooLarge, out has everything but the content.
 func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt string) error {
 	linfo := f.Info
 	out["exists"] = true
@@ -812,6 +834,14 @@ func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt s
 	}
 
 	rawBytes, err := f.Read()
+	if errors.Is(err, sandbox.ErrTooLarge) {
+		sum, sumErr := f.SHA256()
+		if sumErr != nil {
+			return sumErr
+		}
+		out["sha256"] = sum
+		return err
+	}
 	if errors.Is(err, sandbox.ErrNotRegular) || linfo.Mode()&os.ModeSymlink != 0 && errors.Is(err, os.ErrNotExist) {
 		return nil // a folder, a pipe, or a link to one or to nothing, has no content
 	}

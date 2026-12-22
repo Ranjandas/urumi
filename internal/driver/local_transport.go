@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -161,6 +162,34 @@ func plain(reqPath string, err error) error {
 	return err
 }
 
+// regular returns an error if r is there but isn't a regular file. Opening a named pipe would wait until
+// something uses its other end.
+func regular(root *os.Root, r, path string) error {
+	info, err := root.Stat(r)
+	if err != nil {
+		return err
+	}
+	return checkRegular(info, path)
+}
+
+func checkRegular(info os.FileInfo, path string) error {
+	if info.Mode().IsRegular() {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", path, errNotRegular)
+}
+
+var errNotRegular = errors.New("this is a folder, a named pipe or a device, so it can't be opened as a file")
+
+// readLimited reads all of f, up to maxFileRead.
+func readLimited(f io.Reader, path string) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(f, maxFileRead+1))
+	if err == nil && len(b) > maxFileRead {
+		return nil, fmt.Errorf("read %q: the file is larger than %d MB", path, maxFileRead>>20)
+	}
+	return b, err
+}
+
 // open opens the root and resolves reqPath in it. The caller must close the root.
 func (fs *LocalFS) open(reqPath string) (*os.Root, string, error) {
 	r, err := fs.rel(reqPath)
@@ -233,8 +262,15 @@ func (fs *LocalFS) ReadFile(_ context.Context, path string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
-	b, err := root.ReadFile(r)
-	return b, plain(path, err)
+	if err := regular(root, r, path); err != nil {
+		return nil, plain(path, err)
+	}
+	f, err := root.Open(r)
+	if err != nil {
+		return nil, plain(path, err)
+	}
+	defer f.Close()
+	return readLimited(f, path)
 }
 
 func (fs *LocalFS) WriteFile(_ context.Context, path string, data []byte, perm uint32) error {
@@ -255,6 +291,9 @@ func (fs *LocalFS) write(path string, data []byte, perm uint32, flag int) error 
 		perm = 0o644
 	}
 	if err := root.MkdirAll(filepath.Dir(r), 0o755); err != nil {
+		return plain(path, err)
+	}
+	if err := regular(root, r, path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return plain(path, err)
 	}
 	f, err := root.OpenFile(r, flag, os.FileMode(perm))

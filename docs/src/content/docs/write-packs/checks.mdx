@@ -75,6 +75,8 @@ Checks themselves have no `timeout` field. HTTP requests also stop after 15 seco
 
 Use `content` with `contains` or `matches` (a regular expression). See the example at the top of this page.
 
+A check reads files of up to 20 MB. For a larger file, test its `sha256` or `size`, or search it with a `command` check. A check on the content of a larger file is an error.
+
 ### File permissions
 
 ```yaml
