@@ -127,6 +127,15 @@ export const apiClient = {
       method: 'DELETE',
     }),
 
+  setPackVisibility: (packId: string, hidden: boolean, scenarioId?: string) =>
+    requestJSON<{ packId: string; scenarioId?: string; hidden: boolean }>(
+      `/api/packs/${encodeURIComponent(packId)}/visibility`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ hidden, ...(scenarioId ? { scenarioId } : {}) }),
+      },
+    ),
+
   listCatalogs: () => requestJSON<CatalogsResponse>('/api/catalogs'),
 
   subscribeCatalog: (url: string) =>

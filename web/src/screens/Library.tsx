@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   GitBranch,
   History,
   Lock,
@@ -79,14 +82,16 @@ export interface LibraryProps {
  * collections come first, or else the first scenario.
  */
 export function firstListedKey(packs: PackSummary[], collections: CollectionSummary[]): string {
-  const installed = new Set(packs.map(keyOfScenario));
+  const visible = packs.filter((p) => !p.hidden);
+  const pool = visible.length > 0 ? visible : packs;
+  const installed = new Set(pool.map(keyOfScenario));
   for (const c of collections) {
     for (const step of c.steps) {
       const key = scenarioKey(c.packId, step.scenarioId);
       if (!step.missing && installed.has(key)) return key;
     }
   }
-  return packs[0] ? keyOfScenario(packs[0]) : '';
+  return pool[0] ? keyOfScenario(pool[0]) : '';
 }
 
 export function Library({
@@ -141,6 +146,7 @@ export function Library({
   const [installingCatalogId, setInstallingCatalogId] = useState<string | null>(null);
   const [packManageBusy, setPackManageBusy] = useState(false);
   const [packManageError, setPackManageError] = useState<string | null>(null);
+  const [hiddenSectionOpen, setHiddenSectionOpen] = useState(false);
 
   const loadCatalogs = async () => {
     try {
@@ -162,12 +168,35 @@ export function Library({
     }
   }, [packs, collections, selectedId]);
 
+  const visiblePacks = useMemo(() => packs.filter((p) => !p.hidden), [packs]);
+  const hiddenPacks = useMemo(() => packs.filter((p) => p.hidden), [packs]);
+  const hiddenKeys = useMemo(() => new Set(hiddenPacks.map(keyOfScenario)), [hiddenPacks]);
+  const hiddenByPack = useMemo(() => {
+    const groups = new Map<string, { packId: string; packTitle: string; packHidden: boolean; scenarios: PackSummary[] }>();
+    for (const p of hiddenPacks) {
+      const packId = p.packId || p.id;
+      const existing = groups.get(packId);
+      if (existing) {
+        existing.scenarios.push(p);
+        if (p.packHidden) existing.packHidden = true;
+      } else {
+        groups.set(packId, {
+          packId,
+          packTitle: p.packTitle || p.title,
+          packHidden: !!p.packHidden,
+          scenarios: [p],
+        });
+      }
+    }
+    return Array.from(groups.values());
+  }, [hiddenPacks]);
+
   // The filter shows the most used tags, so a library with many scenarios still has a short row of choices.
-  const tracks = useMemo(() => topTags(packs), [packs]);
+  const tracks = useMemo(() => topTags(visiblePacks), [visiblePacks]);
 
   const filteredPacks = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return packs.filter((p) => {
+    return visiblePacks.filter((p) => {
       if (selectedTrack !== 'All' && !(p.tags ?? []).includes(selectedTrack)) {
         return false;
       }
@@ -184,7 +213,7 @@ export function Library({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [packs, search, selectedTrack]);
+  }, [visiblePacks, search, selectedTrack]);
 
   // A scenario in a collection is listed in its collection only, so the list does not show it twice.
   const collectedKeys = useMemo(
@@ -202,10 +231,19 @@ export function Library({
   );
 
   const selectedPack = useMemo(
-    () => packs.find(isSelection) ?? filteredPacks[0] ?? null,
+    () => packs.find(isSelection) ?? filteredPacks[0] ?? packs[0] ?? null,
     [packs, filteredPacks, selectedId],
   );
   const selectedKey = selectedPack ? keyOfScenario(selectedPack) : '';
+  const selectedPackGroupId = selectedPack ? selectedPack.packId || selectedPack.id : '';
+  const packScenarios = useMemo(() => {
+    if (!selectedPackGroupId) return [];
+    return packs.filter((p) => (p.packId || p.id) === selectedPackGroupId);
+  }, [packs, selectedPackGroupId]);
+  const packHiddenCount = useMemo(
+    () => packScenarios.filter((p) => p.hidden).length,
+    [packScenarios],
+  );
 
   // The chosen profile may belong to another scenario, so fall back to this scenario's default.
   const selectedProfile = !selectedPack
@@ -426,6 +464,19 @@ export function Library({
     }
   };
 
+  const handleSetVisibility = async (packId: string, hidden: boolean, scenarioId?: string) => {
+    setPackManageBusy(true);
+    setPackManageError(null);
+    try {
+      await apiClient.setPackVisibility(packId, hidden, scenarioId);
+      await onPacksChanged();
+    } catch (err) {
+      setPackManageError(err instanceof Error ? err.message : 'Unable to update visibility');
+    } finally {
+      setPackManageBusy(false);
+    }
+  };
+
   const handleStart = async (mode: SessionMode) => {
     if (!selectedPack || !selectedProfile) return;
     setLaunchingMode(mode);
@@ -538,7 +589,7 @@ export function Library({
                 : 'bg-[var(--well)] text-[var(--ink2)] border-[var(--line)] hover:text-[var(--ink)]'
             }`}
           >
-            Installed ({packs.length})
+            Installed ({visiblePacks.length})
           </button>
           <button
             type="button"
@@ -696,14 +747,21 @@ export function Library({
               selectedKey={selectedKey}
               onOpenStep={setSelectedId}
               matchKeys={matchKeys}
+              hiddenKeys={hiddenKeys}
             />
           )}
           {loading ? (
             <div className="p-6 text-sm text-[var(--ink2)]">Finding scenarios...</div>
           ) : filteredPacks.length === 0 ? (
             <div className="p-6 text-sm text-[var(--ink2)]">
-              No scenarios match your filter. Add a pack below or place one inside{' '}
-              <code className="font-mono-tabular text-xs">packs/</code>.
+              {visiblePacks.length === 0 && hiddenPacks.length > 0 ? (
+                <>All installed scenarios are hidden. Open Hidden below to show them again.</>
+              ) : (
+                <>
+                  No scenarios match your filter. Add a pack below or place one inside{' '}
+                  <code className="font-mono-tabular text-xs">packs/</code>.
+                </>
+              )}
             </div>
           ) : (
             looseScenarios.map((pack) => {
@@ -766,6 +824,83 @@ export function Library({
                 </button>
               );
             })
+          )}
+          {!loading && hiddenPacks.length > 0 && (
+            <section aria-label="Hidden scenarios" className="bg-[var(--ground)]">
+              <button
+                type="button"
+                onClick={() => setHiddenSectionOpen((v) => !v)}
+                aria-expanded={hiddenSectionOpen}
+                className="w-full flex items-center justify-between gap-2 px-4 py-3 text-xs font-medium text-[var(--ink2)] hover:text-[var(--ink)] hover:bg-[var(--well)] transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <EyeOff className="w-3.5 h-3.5 text-[var(--ink3)]" aria-hidden />
+                  <span>Hidden ({hiddenPacks.length})</span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 text-[var(--ink3)] transition-transform ${hiddenSectionOpen ? 'rotate-180' : ''}`}
+                  aria-hidden
+                />
+              </button>
+              {hiddenSectionOpen && (
+                <div className="px-4 pb-3 space-y-2">
+                  {hiddenByPack.map((group) => (
+                    <div
+                      key={group.packId}
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--line)] bg-[var(--well)]/60">
+                        <span className="text-xs font-medium text-[var(--ink)] truncate">
+                          {group.packTitle}
+                        </span>
+                        {group.packHidden && (
+                          <button
+                            type="button"
+                            disabled={packManageBusy}
+                            onClick={() => void handleSetVisibility(group.packId, false)}
+                            className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-60"
+                          >
+                            Show pack
+                          </button>
+                        )}
+                      </div>
+                      <ul className="divide-y divide-[var(--line)]">
+                        {group.scenarios.map((scenario) => {
+                          const key = keyOfScenario(scenario);
+                          const isSelected = selectedKey === key;
+                          return (
+                            <li
+                              key={key}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 text-xs ${
+                                isSelected ? 'bg-[var(--well)]' : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSelectedId(key)}
+                                className="min-w-0 flex-1 text-left text-[var(--ink)] hover:underline truncate cursor-pointer"
+                              >
+                                {scenario.title}
+                              </button>
+                              {!group.packHidden && (
+                                <button
+                                  type="button"
+                                  disabled={packManageBusy}
+                                  onClick={() => void handleSetVisibility(group.packId, false, scenario.id)}
+                                  className="shrink-0 text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-60"
+                                >
+                                  Show
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
           {!loading && (
             <PackProblems
@@ -844,6 +979,7 @@ export function Library({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       {selectedPack.tags?.[0] && <Badge tone="navy">{selectedPack.tags[0]}</Badge>}
+                      {selectedPack.hidden && <Badge tone="navy">Hidden</Badge>}
                       <span className="text-xs font-mono-tabular text-on-hero/75">
                         v{selectedPack.version}
                       </span>
@@ -853,28 +989,74 @@ export function Library({
                         </span>
                       )}
                     </div>
-                    {selectedPack.sourceType === 'git' && (
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedPack.packHidden ? (
                         <Button
                           variant="hero-outline"
                           size="sm"
                           disabled={packManageBusy}
-                          onClick={() => void handleUpdatePack()}
+                          onClick={() => void handleSetVisibility(selectedPackGroupId, false)}
                         >
-                          <RefreshCw className={`w-3.5 h-3.5 ${packManageBusy ? 'animate-spin' : ''}`} />
-                          Update
+                          <Eye className="w-3.5 h-3.5" />
+                          Show pack
                         </Button>
+                      ) : packScenarios.length > 1 ? (
+                        <>
+                          <Button
+                            variant="hero-outline"
+                            size="sm"
+                            disabled={packManageBusy}
+                            onClick={() =>
+                              void handleSetVisibility(selectedPackGroupId, !selectedPack.hidden, selectedPack.id)
+                            }
+                          >
+                            {selectedPack.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            {selectedPack.hidden ? 'Show scenario' : 'Hide scenario'}
+                          </Button>
+                          <Button
+                            variant="hero-outline"
+                            size="sm"
+                            disabled={packManageBusy}
+                            onClick={() => void handleSetVisibility(selectedPackGroupId, true)}
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                            Hide pack
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           variant="hero-outline"
                           size="sm"
                           disabled={packManageBusy}
-                          onClick={() => void handleRemovePack()}
+                          onClick={() => void handleSetVisibility(selectedPackGroupId, !selectedPack.hidden)}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Remove
+                          {selectedPack.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          {selectedPack.hidden ? 'Show in Library' : 'Hide'}
                         </Button>
-                      </div>
-                    )}
+                      )}
+                      {selectedPack.sourceType === 'git' && (
+                        <>
+                          <Button
+                            variant="hero-outline"
+                            size="sm"
+                            disabled={packManageBusy}
+                            onClick={() => void handleUpdatePack()}
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${packManageBusy ? 'animate-spin' : ''}`} />
+                            Update
+                          </Button>
+                          <Button
+                            variant="hero-outline"
+                            size="sm"
+                            disabled={packManageBusy}
+                            onClick={() => void handleRemovePack()}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remove
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   {packManageError && (
                     <p className="text-xs text-[var(--herofail)]" role="alert">
@@ -1035,6 +1217,73 @@ export function Library({
 
         {selectedPack && (
           <div className="box-content max-w-4xl mx-auto space-y-8 px-6 py-8 lg:px-10">
+            {(packScenarios.length > 1 || packHiddenCount > 0) && (
+              <section
+                aria-label="In this pack"
+                className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold">
+                      In this pack{selectedPack.packTitle ? `: ${selectedPack.packTitle}` : ''}
+                    </h2>
+                    <p className="text-xs text-[var(--ink2)]">
+                      {packScenarios.length} {packScenarios.length === 1 ? 'scenario' : 'scenarios'}
+                      {packHiddenCount > 0 && ` • ${packHiddenCount} hidden from Library`}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={packManageBusy}
+                    onClick={() => void handleSetVisibility(selectedPackGroupId, !selectedPack.packHidden)}
+                  >
+                    {selectedPack.packHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    {selectedPack.packHidden ? 'Show pack' : 'Hide pack'}
+                  </Button>
+                </div>
+                <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)] overflow-hidden">
+                  {packScenarios.map((scenario) => {
+                    const key = keyOfScenario(scenario);
+                    const isCurrent = key === selectedKey;
+                    return (
+                      <li
+                        key={key}
+                        className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm ${
+                          isCurrent ? 'bg-[var(--well)]' : 'bg-[var(--surface)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(key)}
+                          className="min-w-0 flex-1 text-left flex items-center gap-2 cursor-pointer"
+                        >
+                          <span className={`truncate ${isCurrent ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink)] hover:underline'}`}>
+                            {scenario.title}
+                          </span>
+                          {scenario.hidden && (
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium border border-[var(--line)] bg-[var(--ground)] text-[var(--ink2)]">
+                              Hidden
+                            </span>
+                          )}
+                        </button>
+                        {!selectedPack.packHidden && (
+                          <button
+                            type="button"
+                            disabled={packManageBusy}
+                            onClick={() => void handleSetVisibility(selectedPackGroupId, !scenario.hidden, scenario.id)}
+                            className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--ink2)] hover:text-[var(--ink)] hover:bg-[var(--ground)] transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {scenario.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            {scenario.hidden ? 'Show' : 'Hide'}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             {/* Your Machine Pre-Flight Panel */}
             <section className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">

@@ -13,13 +13,33 @@ export interface CollectionsProps {
    * is filtered. While filtering, only collections with a match show, open, with only the matching steps.
    */
   matchKeys?: Set<string> | null;
+  /** Keys of scenarios currently hidden in the Library. Progress still counts them, while the list hides them. */
+  hiddenKeys?: Set<string>;
 }
 
 /** Lists collections, each a path through the scenarios of one pack, with the person's progress and the locks. */
-export function Collections({ collections, selectedKey, onOpenStep, matchKeys = null }: CollectionsProps) {
-  const shown = matchKeys
-    ? collections.filter((c) => c.steps.some((s) => matchKeys.has(scenarioKey(c.packId, s.scenarioId))))
-    : collections;
+export function Collections({
+  collections,
+  selectedKey,
+  onOpenStep,
+  matchKeys = null,
+  hiddenKeys,
+}: CollectionsProps) {
+  const stepVisible = (packId: string, scenarioId: string) => {
+    const key = scenarioKey(packId, scenarioId);
+    if (hiddenKeys?.has(key)) return false;
+    if (matchKeys && !matchKeys.has(key)) return false;
+    return true;
+  };
+  const shown = collections.filter((c) => {
+    if (matchKeys) {
+      return c.steps.some((s) => stepVisible(c.packId, s.scenarioId));
+    }
+    if (hiddenKeys && hiddenKeys.size > 0) {
+      return c.steps.some((s) => !hiddenKeys.has(scenarioKey(c.packId, s.scenarioId)));
+    }
+    return true;
+  });
   if (shown.length === 0) return null;
   return (
     <section aria-label="Collections" className="px-4 py-3 space-y-2 bg-[var(--ground)]">
@@ -32,6 +52,7 @@ export function Collections({ collections, selectedKey, onOpenStep, matchKeys = 
             selectedKey={selectedKey}
             onOpenStep={onOpenStep}
             matchKeys={matchKeys}
+            hiddenKeys={hiddenKeys}
           />
         ))}
       </ul>
@@ -48,11 +69,13 @@ function CollectionCard({
   selectedKey,
   onOpenStep,
   matchKeys,
+  hiddenKeys,
 }: {
   collection: CollectionSummary;
   selectedKey: string;
   onOpenStep: (key: string) => void;
   matchKeys: Set<string> | null;
+  hiddenKeys?: Set<string>;
 }) {
   const holdsSelected = c.steps.some((s) => scenarioKey(c.packId, s.scenarioId) === selectedKey);
   const [userOpen, setOpen] = useState(holdsSelected);
@@ -109,6 +132,7 @@ function CollectionCard({
           <ol aria-label={`Steps of ${c.title}`} className="divide-y divide-[var(--line)]">
           {c.steps.map((step, i) => {
             const key = scenarioKey(c.packId, step.scenarioId);
+            if (hiddenKeys?.has(key)) return null;
             if (matchKeys && !matchKeys.has(key)) return null;
             return (
               <StepRow

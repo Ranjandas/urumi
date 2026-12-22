@@ -370,3 +370,81 @@ describe('Library official catalog', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });
+
+describe('Library hide and show pack scenarios', () => {
+  it('hides hidden scenarios from the Installed list while keeping them reachable from the pack page and Hidden section', async () => {
+    const setVis = vi.spyOn(apiClient, 'setPackVisibility').mockResolvedValue({ packId: 'ops', hidden: false });
+    const onPacksChanged = vi.fn().mockResolvedValue(undefined);
+    const s1: PackSummary = { ...samplePack, id: 's1', packId: 'ops', packTitle: 'Ops Pack', title: 'Visible Lab' };
+    const s2: PackSummary = {
+      ...samplePack,
+      id: 's2',
+      packId: 'ops',
+      packTitle: 'Ops Pack',
+      title: 'Hidden Lab',
+      hidden: true,
+    };
+
+    render(
+      <ThemeProvider>
+        <Library
+          packs={[s1, s2]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={onPacksChanged}
+          onLaunch={async () => {}}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    // Installed tab counts only visible scenarios.
+    expect(screen.getByRole('button', { name: 'Installed (1)' })).toBeInTheDocument();
+    // Hidden scenario is reachable in the "In this pack" section on the pack's page.
+    const packSection = screen.getByRole('region', { name: 'In this pack' });
+    expect(packSection).toHaveTextContent('Hidden Lab');
+    expect(packSection).toHaveTextContent('1 hidden from Library');
+
+    // Clicking "Show" on the hidden scenario in the pack section unhides it.
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    await waitFor(() => expect(setVis).toHaveBeenCalledWith('ops', false, 's2'));
+    expect(onPacksChanged).toHaveBeenCalled();
+
+    // Hidden section in the sidebar also lists hidden items and lets you open them.
+    fireEvent.click(screen.getByRole('button', { name: /Hidden \(1\)/ }));
+    const hiddenRegion = screen.getByRole('region', { name: 'Hidden scenarios' });
+    expect(hiddenRegion).toHaveTextContent('Ops Pack');
+    expect(hiddenRegion).toHaveTextContent('Hidden Lab');
+  });
+
+  it('allows hiding and showing a whole pack', async () => {
+    const setVis = vi.spyOn(apiClient, 'setPackVisibility').mockResolvedValue({ packId: 'ops', hidden: true });
+    const onPacksChanged = vi.fn().mockResolvedValue(undefined);
+    const s1: PackSummary = { ...samplePack, id: 's1', packId: 'ops', packTitle: 'Ops Pack', title: 'Lab One' };
+    const s2: PackSummary = { ...samplePack, id: 's2', packId: 'ops', packTitle: 'Ops Pack', title: 'Lab Two' };
+
+    render(
+      <ThemeProvider>
+        <Library
+          packs={[s1, s2]}
+          sessions={[]}
+          versionInfo={null}
+          loading={false}
+          onPacksChanged={onPacksChanged}
+          onLaunch={async () => {}}
+          onStopLab={async () => {}}
+          onSubmitInterrupted={async () => {}}
+          onViewReport={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    const hidePackButtons = screen.getAllByRole('button', { name: 'Hide pack' });
+    fireEvent.click(hidePackButtons[0]);
+    await waitFor(() => expect(setVis).toHaveBeenCalledWith('ops', true, undefined));
+    expect(onPacksChanged).toHaveBeenCalled();
+  });
+});
