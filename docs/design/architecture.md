@@ -1,4 +1,9 @@
-# Urumi — Architecture & Design Document
+# Urumi — Architecture & Design Document (Historical)
+
+> [!WARNING]
+> **Historical document:** This is the original pre-implementation design document kept for context. Several names, schemas, and dependencies have changed since it was written (for example `urumi.dev/v1beta1` and `kind: Scenario`, `urumi.db`, `codeberg.org/go-pdf/fpdf`, and Go 1.26).
+>
+> For the architecture that matches the current codebase, see [Current Architecture](./current-architecture.md).
 
 > [!NOTE]
 > **Project Name:** `urumi` (CLI binary, Go module, and product identity).
