@@ -1,7 +1,6 @@
 package grader
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -84,9 +83,8 @@ func parseINI(raw string) map[string]any {
 		}
 		return m
 	}
-	scanner := bufio.NewScanner(strings.NewReader(raw))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	for line := range strings.Lines(raw) {
+		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}

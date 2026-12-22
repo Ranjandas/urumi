@@ -19,6 +19,8 @@ Do **not** invent top-level keys inside `assert` (for instance, do not write `co
 | `env` | `name`, optional `where`, `target` | `name`, `exists`, `value` |
 | `script` | `run`, optional `where`, `target` | Custom script returning JSON `{passed, score, maxScore, message}` on stdout. `score` is out of `maxScore` (default: the check's `weight`), limited to 0 to `maxScore`; `weight` decides what it is worth |
 
+From Urumi 0.6.0, `mode` includes the setuid, setgid and sticky bits in local labs too (`"2770"`, not `"0770"`), and a check that tests the content of a file that can't be read is an error, not empty content. Before, only container and SSH labs did this.
+
 ## Common Assertion Patterns
 
 ### File Content & Permissions
@@ -134,4 +136,5 @@ grading:
 
 - Always set `optional: true` when a candidate creates the credential file during the scenario; otherwise set `optional: false` to surface a clean missing-credential message.
 - A `path` on the person's computer that uses a template must stay in the session's folders, the pack or the profile's `sandbox.read`; Urumi refuses it otherwise, also when a link leads out. With `optional: true`, a refused file counts as missing. `host_env` names and full paths outside the lab are shown to the person as high risk before the scenario starts.
+- Values are secret unless `secret: false`. From Urumi 0.6.0, a value shorter than 4 characters is hidden only with `secret: true`, and `urumi pack test` warns about values it shows for this reason. Set `secret: false` on values such as ports and counts.
 - Every `secret: true` binding is automatically scrubbed from stdout/stderr/diagnostics in `urumi pack test`, live Practice Checks, SQLite logs, and PDF/JSON/Markdown Score Reports.

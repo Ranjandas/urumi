@@ -22,7 +22,7 @@ A probe looks at one thing and produces values. `assert` tests those values.
     <tr>
       <td><code>file</code></td>
       <td><ul><li><code>path</code></li><li><code>parse</code></li></ul></td>
-      <td><ul><li><code>exists</code></li><li><code>type</code>: <code>file</code>, <code>dir</code> or <code>symlink</code></li><li><code>linked_to</code></li><li><code>mode</code>: such as <code>"0644"</code></li><li><code>size</code></li><li><code>sha256</code></li><li><code>content</code></li><li><code>raw_content</code></li><li><code>parsed</code></li><li><code>owner</code>, where the target reports it</li><li><code>group</code>, where the target reports it</li></ul></td>
+      <td><ul><li><code>exists</code></li><li><code>type</code>: <code>file</code>, <code>dir</code> or <code>symlink</code></li><li><code>linked_to</code></li><li><code>mode</code>: such as <code>"0644"</code>, or <code>"2770"</code> with the setgid bit</li><li><code>size</code></li><li><code>sha256</code></li><li><code>content</code></li><li><code>raw_content</code></li><li><code>parsed</code></li><li><code>owner</code>, where the target reports it</li><li><code>group</code>, where the target reports it</li></ul></td>
     </tr>
     <tr>
       <td><code>http</code></td>
@@ -94,7 +94,7 @@ A check **fails** when it finds that the task isn't done. It is an **error** whe
 | Probe | Fails when | Is an error when |
 | --- | --- | --- |
 | `command` | an assert doesn't pass, or the `workdir` can't be opened | the command can't be started, such as when the target is gone |
-| `file` | an assert doesn't pass. A missing file has `exists: false` | the target can't be reached, or Urumi may not read the file |
+| `file` | an assert doesn't pass. A missing file has `exists: false` | the target can't be reached, or an `assert` tests the content of a file that Urumi can't or may not read |
 | `http` | an assert doesn't pass, or no server gives a whole answer: a refused connection, a timeout, a name that doesn't exist or a certificate that isn't trusted | the `url` or a header isn't valid, or Urumi may not connect there |
 | `port`, `tcp` | an assert doesn't pass. Without a connection, `listening` and `reachable` are `false` | the `protocol` or the address isn't valid, or Urumi may not connect there |
 | `dns` | an assert doesn't pass. Without a record, `resolved` is `false` | the `recordType` isn't supported, or Urumi may not look the name up |
@@ -187,7 +187,7 @@ These keys go directly under `assert`:
 
 `file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`. On the computer running Urumi, a `path` with a template must stay in the lab's folders or in the profile's `sandbox.read`. Any other file needs its full path, which people see before the scenario starts.
 
-Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it. A file that Urumi may not read counts as missing too.
+Values are secret unless `secret: false`. Values shorter than 4 characters are secret only with `secret: true`, because hiding a value such as `1` everywhere makes results unreadable. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it. A file that Urumi may not read counts as missing too.
 
 Each source has the same time as a check: the question's `grading.timeout`, or 2 minutes without one and for the scenario's `envFrom`. A source that takes longer counts as missing. The checks that need it count as errors, and the rest are graded.
 
