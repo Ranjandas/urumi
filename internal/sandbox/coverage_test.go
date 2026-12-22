@@ -25,7 +25,7 @@ var unsandboxed = map[string]string{
 	"internal/supervisor/manager.go:spawnSupervisor": "starts Urumi's own supervisor helper",
 	"internal/engine/preflight.go:binaryVersion":     "a version check: a program name and a few fixed arguments, run in an empty folder",
 	"internal/engine/preflight.go:dockerMemory":      "asks Docker for its memory",
-	"internal/cli/ui.go:openBrowser":                 "opens the browser",
+	"internal/cli/ui.go:browserCommand":              "opens the browser",
 	"internal/packmgr/fetch.go:git":                  "runs git to download a pack",
 	"pkg/driver/plugin/host.go:Launch":               "starts a driver plugin the person installed",
 
