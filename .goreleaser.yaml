@@ -126,6 +126,10 @@ archives:
       - src: web/public/third-party-notices.txt
         dst: THIRD_PARTY_NOTICES.txt
 
+# Trial builds and rehearsals. The number is newer than any 0.x release, because packs can ask for a minimum version.
+snapshot:
+  version_template: "0.999.0-SNAPSHOT-{{ .ShortCommit }}"
+
 checksum:
   name_template: "checksums.txt"
   algorithm: sha256
