@@ -135,6 +135,12 @@ func TestChecksNeverReadUrumisData(t *testing.T) {
 	if _, err := p.CheckFile(db, db); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("a check of the database: %v", err)
 	}
+	copied := db + ".before-upgrade" // store.CopySuffix
+	write(t, copied, "DATA")
+	p.Allow.Checks.Files = []string{copied}
+	if _, err := p.CheckFile(copied, copied); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("a check of the copy from before an upgrade: %v", err)
+	}
 	p.Allow.Read = []string{filepath.Dir(db)}
 	if _, err := p.resolve(); err == nil {
 		t.Error("sandbox.read may name the folder with the database")

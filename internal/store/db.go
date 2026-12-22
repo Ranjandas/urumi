@@ -16,6 +16,8 @@ import (
 // Store wraps a pure-Go SQLite connection for Urumi local state persistence.
 type Store struct {
 	db *sql.DB
+	// copyPath is where the copy from before the last upgrade is, or "" for a database without a file.
+	copyPath string
 }
 
 var migrations = []string{
@@ -165,9 +167,9 @@ func (e *NewerDatabaseError) Error() string {
 }
 
 // checkNotNewer refuses a database with migrations this version does not know. It only reads.
-func checkNotNewer(db *sql.DB, path string) error {
+func checkNotNewer(ctx context.Context, db querier, path string) error {
 	var latest sql.NullInt64
-	if err := db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&latest); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&latest); err != nil {
 		if strings.Contains(err.Error(), "no such table") {
 			return nil
 		}
@@ -177,7 +179,7 @@ func checkNotNewer(db *sql.DB, path string) error {
 		return nil
 	}
 	newer := &NewerDatabaseError{Path: path}
-	_ = db.QueryRow("SELECT app_version FROM schema_migrations WHERE version = ?", latest.Int64).Scan(&newer.AppVersion)
+	_ = db.QueryRowContext(ctx, "SELECT app_version FROM schema_migrations WHERE version = ?", latest.Int64).Scan(&newer.AppVersion)
 	return newer
 }
 
@@ -242,19 +244,11 @@ func Open(path string) (*Store, error) {
 	// Single connection pool avoids SQLITE_BUSY across concurrent goroutines in pure-Go sqlite.
 	db.SetMaxOpenConns(1)
 
-	if err := checkNotNewer(db, path); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-
-	// Kept in the database file, so once is enough.
-	if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("turn on WAL: %w", err)
-	}
-
 	s := &Store{db: db}
-	if err := s.migrate(context.Background()); err != nil {
+	if isFileDB {
+		s.copyPath = path + CopySuffix
+	}
+	if err := s.prepare(context.Background(), path); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -282,41 +276,4 @@ func (s *Store) JournalMode(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return mode, nil
-}
-
-func (s *Store) migrate(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, migrations[0]); err != nil {
-		return fmt.Errorf("init schema_migrations: %w", err)
-	}
-	for i := 1; i < len(migrations); i++ {
-		var count int
-		if err := s.db.QueryRowContext(ctx, "SELECT COUNT(1) FROM schema_migrations WHERE version = ?", i).Scan(&count); err != nil {
-			return fmt.Errorf("check migration %d: %w", i, err)
-		}
-		if count > 0 {
-			continue
-		}
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return fmt.Errorf("begin migration %d: %w", i, err)
-		}
-		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("apply migration %d: %w", i, err)
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))", i); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("record migration %d: %w", i, err)
-		}
-		if i >= appVersionMigration {
-			if _, err := tx.ExecContext(ctx, "UPDATE schema_migrations SET app_version = ? WHERE version = ?", version.Version, i); err != nil {
-				_ = tx.Rollback()
-				return fmt.Errorf("record migration %d: %w", i, err)
-			}
-		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit migration %d: %w", i, err)
-		}
-	}
-	return nil
 }

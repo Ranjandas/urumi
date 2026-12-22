@@ -177,6 +177,10 @@ func VisiblePathList(pathList string) string {
 // dataPaths are Urumi's own files and folders, which no command may read wherever they are.
 var dataPaths []string
 
+// copySuffix ends the name of the database's copy from before an upgrade. It is store.CopySuffix, repeated here
+// because this package doesn't use the database.
+const copySuffix = ".before-upgrade"
+
 // HideData keeps the database at dbPath, and what Urumi keeps next to it, from every pack's commands:
 // other sessions, other packs and downloaded tools. A session's own folders, its pack and its tools stay
 // readable. Call it before anything runs. The folder itself isn't hidden, because it may hold other things
@@ -184,8 +188,10 @@ var dataPaths []string
 func HideData(dbPath string) {
 	dir := filepath.Dir(dbPath)
 	dataPaths = nil
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-		dataPaths = append(dataPaths, dbPath+suffix)
+	for _, file := range []string{dbPath, dbPath + copySuffix, dbPath + copySuffix + ".tmp"} {
+		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+			dataPaths = append(dataPaths, file+suffix)
+		}
 	}
 	for _, name := range []string{"sessions", "packs", "tools", "terraform-state", ".minikube"} {
 		dataPaths = append(dataPaths, filepath.Join(dir, name))

@@ -38,6 +38,12 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE session_id = ?`, id); err != nil {
 			return fmt.Errorf("delete from %s: %w", table, err)
 		}
+		if err := s.editCopy(ctx, `DELETE FROM `+table+` WHERE session_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if err := s.editCopy(ctx, `DELETE FROM sessions WHERE id = ?`, id); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
