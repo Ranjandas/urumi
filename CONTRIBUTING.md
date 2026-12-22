@@ -43,4 +43,10 @@ Some driver tests use Docker. If you change a pack, also run:
 
 ## Release
 
+Before you push a tag:
+
+- Write the version's section in `docs/src/content/docs/help/release-notes.mdx`, with a note for each breaking change.
+- Go through `docs/src/content/docs/help/known-issues.mdx`: remove what this version fixes, and add open issues that people will notice.
+- If the version adds database migrations, add a line to `released` in `internal/store/upgrade_test.go`.
+
 Push a tag such as `v1.2.3` on a commit in `main`. The release workflow runs CI first, and publishes only if it passes.

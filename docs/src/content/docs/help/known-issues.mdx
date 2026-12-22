@@ -1,14 +1,42 @@
 ---
 title: Known issues
-description: Problems in Urumi 1.0.0 that are not fixed yet, and how to work around them.
+description: Problems in the current preview of Urumi that are not fixed yet, and how to work around them.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+This page is for anyone using the newest preview of Urumi (0.x). It lists the problems that you are most likely to notice, with a way around each where there is one. Each links to its issue, where you can follow the fix. The [full list of open issues](https://github.com/Ranjandas/urumi/issues) is on GitHub, and what each version fixed is in the [release notes](/help/release-notes/).
 
-This page is for anyone using Urumi 1.0.0. It lists problems we know about and haven't fixed yet, with a way around each where there is one. Each links to its issue, where you can follow the fix. This page changes as issues are fixed.
+To see your version, run `urumi version`.
 
-## Labs that run on your own computer
+## Taking a scenario
 
-<Aside type="caution">
-Labs made with the `exec` driver run as you, with your files, settings and credentials. Urumi stops the processes a pack declares under `processes`, but not anything its scripts start in the background. Read an `exec` pack's scripts before you run it.
-</Aside>
+- **The editor can lose changes.** Closing a tab doesn't ask about unsaved changes, and submitting doesn't mention them. If a command in the terminal changes an open file, the editor keeps showing the old text, and saving it undoes the change. Save each file before you close it or submit, and close a file before a command changes it. ([#158](https://github.com/Ranjandas/urumi/issues/158))
+- **PDF reports show `?` for many scripts.** The PDF export only has Western European letters, so text in Hindi, Tamil, Russian or Japanese, for example, is lost. The report on the page is correct. Export Markdown or JSON instead. ([#174](https://github.com/Ranjandas/urumi/issues/174))
+- **A restart ends a strict attempt.** If Urumi stops during a scenario, you can submit the lab as it is or remove it, but not carry on. ([#11](https://github.com/Ranjandas/urumi/issues/11))
+
+## Removing labs
+
+- **Cleanup says nothing is left while Docker is stopped.** `urumi cleanup` can't see Docker labs then, and doesn't say so. Start Docker, then run it again. ([#151](https://github.com/Ranjandas/urumi/issues/151))
+- **Stopping Urumi may leave a cloud lab running.** Urumi has 30 seconds to remove labs when you press <kbd>Ctrl</kbd>+<kbd>C</kbd>, and Terraform often needs longer. Submit or stop the lab in the Library first. If you didn't, run `urumi cleanup`, and check your cloud account. ([#166](https://github.com/Ranjandas/urumi/issues/166))
+
+## Windows
+
+Windows is the newest platform. These limits are for labs that run commands on your computer. ([#23](https://github.com/Ranjandas/urumi/issues/23))
+
+- Urumi can't open a terminal with the `sh` from Git for Windows in the sandbox.
+- A scenario can't use Docker from its commands. Docker Compose labs aren't affected.
+
+## Writing scenarios
+
+- **Local `file` checks miss some permission bits.** On your own computer, `mode` leaves out the setuid, setgid and sticky bits, and a file that can't be read looks empty. Use a `command` check with `ls -l` for these. ([#154](https://github.com/Ranjandas/urumi/issues/154))
+- **Short secrets hide too much.** A value from `envFrom` is hidden wherever it appears, so a value of `1` also hides every other 1 in the results. Set `secret: false` on values that aren't secret. ([#157](https://github.com/Ranjandas/urumi/issues/157))
+- **Lines longer than 64 KB are cut** in INI and dotenv files, and everything after them is ignored. ([#160](https://github.com/Ranjandas/urumi/issues/160))
+
+## What the sandbox doesn't stop
+
+These are limits, not bugs. Labs that run on your computer are kept away from your files and the internet unless you agree to more, but [some things are still possible](/security/#what-the-sandbox-doesnt-stop). Start only scenarios from people you trust.
+
+Urumi stops the programs that a pack declares under `processes`. It can't find programs that a lab's scripts started in the background, so [remove those yourself](/help/troubleshooting/#a-lab-is-still-running).
+
+## Something else
+
+If your problem isn't here or in [Troubleshooting](/help/troubleshooting/), [open an issue](https://github.com/Ranjandas/urumi/issues/new).
