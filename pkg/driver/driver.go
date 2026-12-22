@@ -235,6 +235,8 @@ type Driver interface {
 	OpenPTY(ctx context.Context, target TargetEndpoint, opts PTYOptions) (PTYSession, error)
 	FileSystem(ctx context.Context, target TargetEndpoint) (TargetFS, error)
 	Teardown(ctx context.Context, session SessionContext, log LogSink) error
+	// DiscoverOrphans finds labs that were never removed. If it can't look, for example because a service it asks
+	// isn't running, it must return an error, so that urumi cleanup can say that labs may be left.
 	DiscoverOrphans(ctx context.Context) ([]OrphanResource, error)
 }
 
@@ -319,6 +321,19 @@ func (r *Registry) LoadAll() {
 	for _, name := range names {
 		r.Get(name)
 	}
+}
+
+// Failed returns the drivers that failed to start, and why.
+func (r *Registry) Failed() map[string]error {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	failed := make(map[string]error)
+	for name, lz := range r.lazy {
+		if lz.err != nil {
+			failed[name] = lz.err
+		}
+	}
+	return failed
 }
 
 // List returns metadata for all drivers sorted by name. A plugin that has not

@@ -46,6 +46,8 @@ urumi cleanup
 
 The first command lists what it found. The second asks before removing anything and runs stop hooks plus driver teardown (`docker compose down`, Terraform `destroy`, or the pack's `down` script for unfinished `exec` sessions). If teardown fails or the pack directory is missing, the session stays `orphaned` so you can fix the issue and re-run `urumi cleanup`. Labs you kept are listed separately and left alone unless you pass `--include-kept`, and scenarios currently running in another Urumi window are skipped unless you pass `--force`. Containers and clusters that look like labs, but that your Urumi has no record of, are only listed, with the command to remove them yourself.
 
+If it says that it couldn't check for some labs, fix that first: start Docker, for example, then run it again.
+
 If something is still running after that:
 
 - For an `exec` lab, look at the scenario's Lab Brief for the folders and programs it created, and remove them yourself.
