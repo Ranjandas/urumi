@@ -5,6 +5,57 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.6.0
+
+A preview about not losing work: Urumi says when an answer or a file isn't saved, takes you back to a lab after its tab closes, and no longer ends a practice run when its time is up. It also holds checks to the same limits as the rest of a scenario. Your attempts and reports are kept, but Urumi 0.5 can't open them after the upgrade, and some packs need a change. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Breaking changes for everyone**
+
+- The first start changes the database, and Urumi 0.5 can't open it after that. Urumi first makes a copy, `~/.urumi/urumi.db.before-upgrade`. See [Go back after an upgrade](/get-started/install/#go-back-after-an-upgrade).
+- Pack addresses with sign-in details in them, such as `https://name:token@example.com/pack.git`, are refused, also with only a name before the `@`. Urumi removes the details from addresses it stored before. Replace any token you used that way, and [sign in with Git](/take-scenarios/add-packs/) instead.
+- Docker Compose gets only the environment variables that the scenario page lists. If you sign in to a registry with variables such as `AWS_ACCESS_KEY_ID`, run `docker login` before you start the scenario.
+- You may be asked once more about a pack you already trust, because Urumi now lists more of what a scenario uses.
+- `urumi cleanup` exits with status 1 when it can't look for some labs, for example because Docker is stopped.
+- `--db` refuses a path with a `?` in it.
+
+**Breaking changes for pack authors**
+
+- Checks that Urumi makes itself now follow the profile's sandbox settings, also in container labs. An `http` or `port` check reaches only this computer and the lab's machines, and a `dns` check nothing, unless the profile has `sandbox: {network: internet}`. A `file` check on the person's computer reads only the lab's folders, the pack and `sandbox.read`, unless its `path` is written in full. See [Security](/security/).
+- An `http` check that gets no answer now fails. Before, it was an error, and the report was marked incomplete. To check that a server is down, use `reachable: false`.
+- A `script` check's `maxScore` is now only the scale of its `score`. The check's `weight` always decides what it is worth. Before, `maxScore` replaced the weight, and a score could be higher than the maximum.
+- A check whose `workdir` doesn't exist fails, and its command doesn't run. Before, the command ran in another folder.
+- In local labs, a file's `mode` includes the setuid, setgid and sticky bits, such as `"2770"`, as it already did in containers and over SSH. A check that tests the content of a file that can't be read is an error. Before, the content looked empty in local labs, so a check such as "doesn't contain" passed.
+- Values from `envFrom` that are shorter than 4 characters are no longer hidden in results, unless the source has `secret: true`. Before, a value of `1` hid every other 1. `urumi pack test` warns about the values it shows.
+- `envFrom` sources stop after the same time as a check.
+
+**Taking scenarios**
+
+- If an answer can't be saved, Urumi says which one and why, and keeps trying.
+- The editor asks before it closes a file with unsaved changes. When a command changes an open file, the editor shows the new text, or asks which version to keep if you edited it too. The submit dialog lists files with unsaved changes.
+- A practice run goes on after its time is up, and shows how far over you are. Only you end it. Strict mode still submits at zero.
+- **Running now**, at the top of the Library, takes you back to a lab after you close its tab. The browser asks before a shortcut such as <kbd>Ctrl</kbd>+<kbd>W</kbd> closes a running lab, and [Browser keys](/take-scenarios/browser-keys/) lists the shortcuts to watch for.
+- If you start a scenario while another one is running, Urumi asks first.
+- When a lab can't be graded or stops, the page says what happened and what you can do, such as try grading again.
+- Web tabs keep their page when you switch to another tab, and you can drag files and folders to move them in the editor.
+- An SSH machine that accepts a connection but says nothing no longer blocks terminals and checks.
+
+**Installing**
+
+- Homebrew has the previews too: `brew install Ranjandas/tap/urumi`. The kind and minikube drivers are `urumi-driver-kind` and `urumi-driver-minikube` in the same tap.
+- [Your first scenario](/get-started/first-scenario/) now walks through the Ops Bootcamp from the official catalog.
+
+**Removing labs**
+
+- `urumi cleanup` says which kinds of lab it couldn't look for, and removes the rest. It also finds Terraform labs whose state is in a remote backend or couldn't be saved.
+- Starting Urumi and running `urumi cleanup` no longer change the permissions of files in a lab you kept.
+
+**Fixes**
+
+- Two Urumi programs can start at the same time without damaging the database or finding it locked.
+- An INI file with a key and a section of the same name no longer stops grading, and a crash in one check only counts against that check.
+- INI files, dotenv files and script output can have lines longer than 64 KB.
+- Several security fixes: how the sign-in link is passed to the browser, what a scenario must ask for before it starts, and keeping Urumi's own data hidden from labs. Upgrade if you take scenarios from people you don't know.
+
 ## 0.5.0
 
 A preview that brings full screen and a Zen mode to the workbench, an editor that keeps up with the terminal, and an install script for Windows. One thing can break: a check that runs longer than 2 minutes now stops, unless its question sets `grading.timeout`. Packs, sessions and reports from 0.4 work as before. To install it, see [Install a preview](/get-started/install/#install-a-preview).
