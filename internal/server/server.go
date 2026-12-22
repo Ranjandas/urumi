@@ -570,6 +570,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /api/packs/install-several", s.withSecurity(true, s.handleInstallSeveralPacks))
 	s.mux.HandleFunc("DELETE /api/packs/{id}", s.withSecurity(true, s.handleRemovePack))
 	s.mux.HandleFunc("POST /api/packs/{id}/update", s.withSecurity(true, s.handleUpdatePack))
+	s.mux.HandleFunc("PUT /api/packs/{id}/visibility", s.withSecurity(true, s.handleSetPackVisibility))
 	s.mux.HandleFunc("GET /api/packs/{packId}/scenarios/{scenarioId}/preflight", s.withSecurity(true, s.handlePackPreflight))
 	s.mux.HandleFunc("GET /api/catalogs", s.withSecurity(true, s.handleListCatalogs))
 	s.mux.HandleFunc("POST /api/catalogs", s.withSecurity(true, s.handleSubscribeCatalog))
@@ -657,6 +658,10 @@ type packSummary struct {
 	SourceType     string                  `json:"sourceType"`
 	// LockedReason says why the scenario can't be started yet: it is locked in every collection that lists it.
 	LockedReason string `json:"lockedReason,omitempty"`
+	// Hidden is true when this scenario is hidden in the Library (individually or via its pack).
+	Hidden bool `json:"hidden,omitempty"`
+	// PackHidden is true when the whole pack containing this scenario is hidden in the Library.
+	PackHidden bool `json:"packHidden,omitempty"`
 }
 
 type profileBrief struct {
@@ -904,8 +909,17 @@ func (s *Server) handleListPacks(w http.ResponseWriter, r *http.Request) {
 		problems = []packProblem{}
 	}
 	collections, locked := s.collectionsAndLocks(r.Context(), d)
+	hiddenByPack, err := s.store.ListHiddenItems(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	for i := range packs {
 		packs[i].LockedReason = locked[scenarioKey{Pack: packs[i].PackID, Scenario: packs[i].ID}]
+		if hiddenItems := hiddenByPack[packs[i].PackID]; len(hiddenItems) > 0 {
+			packs[i].PackHidden = hiddenItems[""]
+			packs[i].Hidden = packs[i].PackHidden || hiddenItems[packs[i].ID]
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"packs": packs, "problems": problems, "collections": collections})
 }
@@ -1075,7 +1089,59 @@ func (s *Server) handleRemovePack(w http.ResponseWriter, r *http.Request) {
 		writePackError(w, err)
 		return
 	}
+	_ = s.store.ClearPackHiddenItems(r.Context(), packID)
 	writeJSON(w, http.StatusOK, map[string]any{"removed": packID})
+}
+
+func (s *Server) handleSetPackVisibility(w http.ResponseWriter, r *http.Request) {
+	packID := strings.TrimSpace(r.PathValue("id"))
+	if packID == "" {
+		writeError(w, http.StatusBadRequest, "pack ID is required")
+		return
+	}
+	var req struct {
+		ScenarioID string `json:"scenarioId"`
+		Hidden     bool   `json:"hidden"`
+	}
+	if err := decodeJSONBody(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.ScenarioID = strings.TrimSpace(req.ScenarioID)
+	if req.Hidden {
+		packs, byKey, err := s.discoverPacks(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if req.ScenarioID != "" {
+			if _, ok := byKey[scenarioKey{Pack: packID, Scenario: req.ScenarioID}]; !ok {
+				writeError(w, http.StatusNotFound, "scenario not found")
+				return
+			}
+		} else {
+			found := false
+			for _, p := range packs {
+				if p.PackID == packID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				writeError(w, http.StatusNotFound, "pack not found")
+				return
+			}
+		}
+	}
+	if err := s.store.SetPackItemHidden(r.Context(), packID, req.ScenarioID, req.Hidden); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"packId":     packID,
+		"scenarioId": req.ScenarioID,
+		"hidden":     req.Hidden,
+	})
 }
 
 func (s *Server) handleUpdatePack(w http.ResponseWriter, r *http.Request) {

@@ -67,4 +67,18 @@ describe('Collections', () => {
     expect(screen.getByRole('button', { name: /Ops Bootcamp/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Step 2: Read the logs, open' })).toHaveAttribute('aria-current', 'step');
   });
+
+  it('keeps collection progress when a step is hidden, while hiding that step from the list', () => {
+    render(
+      <Collections
+        collections={[bootcamp]}
+        selectedKey="ops/logs"
+        onOpenStep={() => {}}
+        hiddenKeys={new Set(['ops/shell'])}
+      />,
+    );
+    expect(screen.getByText('1 of 4 passed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Shell basics/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Step 2: Read the logs, open' })).toBeInTheDocument();
+  });
 });

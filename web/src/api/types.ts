@@ -122,6 +122,10 @@ export interface PackSummary {
   sourceType: string;
   /** Why the scenario can't be started yet: it is locked in every collection that lists it. */
   lockedReason?: string;
+  /** True when this scenario is hidden in the Library (individually or because its whole pack is hidden). */
+  hidden?: boolean;
+  /** True when the whole pack containing this scenario is hidden in the Library. */
+  packHidden?: boolean;
 }
 
 export type CollectionStepState = 'locked' | 'open' | 'done' | 'passed';

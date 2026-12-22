@@ -142,6 +142,13 @@ var migrations = []string{
 	// foreign keys off.
 	`DELETE FROM session_answers WHERE session_id NOT IN (SELECT id FROM sessions);
 	DELETE FROM session_reports WHERE session_id NOT IN (SELECT id FROM sessions);`,
+	// Per-pack visibility overrides so users can hide a whole pack (item_id = '') or single scenarios in the Library.
+	`CREATE TABLE pack_hidden_items (
+		pack_id TEXT NOT NULL,
+		item_id TEXT NOT NULL,
+		hidden_at TEXT NOT NULL,
+		PRIMARY KEY (pack_id, item_id)
+	);`,
 }
 
 // connectionSettings are SQLite settings that belong to a connection, not to the database file. They are part
