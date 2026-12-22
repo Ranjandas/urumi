@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Ranjandas/urumi/internal/fsperm"
 	"github.com/Ranjandas/urumi/pkg/version"
 	_ "modernc.org/sqlite"
 )
@@ -183,20 +184,6 @@ func checkNotNewer(ctx context.Context, db querier, path string) error {
 	return newer
 }
 
-func isSharedBaseDir(dir string) bool {
-	cleaned := filepath.Clean(dir)
-	if cleaned == filepath.Clean(string(filepath.Separator)) || cleaned == "." {
-		return true
-	}
-	if cleaned == filepath.Clean(os.TempDir()) {
-		return true
-	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && cleaned == filepath.Clean(home) {
-		return true
-	}
-	return false
-}
-
 func tightenSQLiteFiles(path string) error {
 	for _, candidate := range []string{path, path + "-wal", path + "-shm"} {
 		if err := os.Chmod(candidate, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -219,10 +206,8 @@ func Open(path string) (*Store, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("create store dir: %w", err)
 		}
-		if !isSharedBaseDir(dir) {
-			if err := os.Chmod(dir, 0o700); err != nil {
-				return nil, fmt.Errorf("chmod store dir: %w", err)
-			}
+		if err := fsperm.ChmodPrivateDir(dir); err != nil {
+			return nil, fmt.Errorf("chmod store dir: %w", err)
 		}
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {

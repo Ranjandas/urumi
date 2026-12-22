@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/Ranjandas/urumi/internal/fsperm"
 )
 
 func TestStoreLifecycleAndWAL(t *testing.T) {
@@ -272,11 +274,11 @@ func TestOpenFilePermissionsAndRepair(t *testing.T) {
 		}
 	}
 
-	if !isSharedBaseDir(os.TempDir()) {
+	if !fsperm.IsSharedBaseDir(os.TempDir()) {
 		t.Fatalf("expected os.TempDir() to be treated as shared base dir")
 	}
 	home, _ := os.UserHomeDir()
-	if home != "" && !isSharedBaseDir(home) {
+	if home != "" && !fsperm.IsSharedBaseDir(home) {
 		t.Fatalf("expected user home %q to be treated as shared base dir", home)
 	}
 }
