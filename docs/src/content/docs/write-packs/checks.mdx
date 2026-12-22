@@ -228,7 +228,7 @@ grading:
     exit_code: 0
 ```
 
-Values loaded with `envFrom` are treated as secrets unless you set `secret: false`. Urumi replaces them with `[REDACTED]` wherever a result is shown or saved.
+Values loaded with `envFrom` are treated as secrets unless you set `secret: false`. Urumi replaces them with `[REDACTED]` wherever a result is shown or saved. A value shorter than 4 characters is hidden only with `secret: true`.
 
 You can put `envFrom` on the whole scenario, on a question under `grading`, or on one check. [Checks reference](/reference/checks/#envfrom) lists every source type.
 

@@ -553,6 +553,7 @@ func runStreamed(ctx context.Context, dir string, log pkgdriver.LogSink, bin str
 	go func() {
 		defer readWG.Done()
 		sc := bufio.NewScanner(pr)
+		sc.Buffer(nil, 4*1024*1024)
 		for sc.Scan() {
 			line := sc.Text()
 			if log != nil {
@@ -561,6 +562,7 @@ func runStreamed(ctx context.Context, dir string, log pkgdriver.LogSink, bin str
 			tail.WriteString(line)
 			tail.WriteByte('\n')
 		}
+		_, _ = io.Copy(io.Discard, pr) // so that the command can finish after a line that is too long
 	}()
 
 	waitErr := cmd.Wait()

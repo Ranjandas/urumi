@@ -25,12 +25,6 @@ Windows is the newest platform. These limits are for labs that run commands on y
 - Urumi can't open a terminal with the `sh` from Git for Windows in the sandbox.
 - A scenario can't use Docker from its commands. Docker Compose labs aren't affected.
 
-## Writing scenarios
-
-- **Local `file` checks miss some permission bits.** On your own computer, `mode` leaves out the setuid, setgid and sticky bits, and a file that can't be read looks empty. Use a `command` check with `ls -l` for these. ([#154](https://github.com/Ranjandas/urumi/issues/154))
-- **Short secrets hide too much.** A value from `envFrom` is hidden wherever it appears, so a value of `1` also hides every other 1 in the results. Set `secret: false` on values that aren't secret. ([#157](https://github.com/Ranjandas/urumi/issues/157))
-- **Lines longer than 64 KB are cut** in INI and dotenv files, and everything after them is ignored. ([#160](https://github.com/Ranjandas/urumi/issues/160))
-
 ## What the sandbox doesn't stop
 
 These are limits, not bugs. Labs that run on your computer are kept away from your files and the internet unless you agree to more, but [some things are still possible](/security/#what-the-sandbox-doesnt-stop). Start only scenarios from people you trust.

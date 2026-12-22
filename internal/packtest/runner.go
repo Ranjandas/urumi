@@ -518,7 +518,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 
 	solvedAnswers := buildCanonicalAnswers(p)
 	logLine("[solved] grading solved environment (expecting 100% pass)...")
+	scrubber := grader.NewScrubber()
 	solved := grader.Grade(ctx, grader.Options{
+		Scrubber:  scrubber,
 		SessionID: sessionID,
 		PackDir:   absPack,
 		Mode:      "practice",
@@ -532,6 +534,9 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	})
 	report.SolvedReport = solved
 	logWarnings(logLine, "solved", solved)
+	if short := scrubber.ShortValues(); len(short) > 0 {
+		logLine(fmt.Sprintf("[solved] WARNING: results show the value of %s, because it is very short. Set secret: true on its envFrom source to hide it, or secret: false if it isn't a secret", strings.Join(short, ", ")))
+	}
 
 	if !solved.Passed || solved.Score < solved.MaxScore {
 		err := fmt.Errorf("solved grade did not achieve 100%% (passed=%v incomplete=%v errors=%d score=%.1f/%.1f)", solved.Passed, solved.IsIncomplete(), solved.EffectiveErrorCount(), solved.Score, solved.MaxScore)
