@@ -15,7 +15,6 @@ To see your version, run `urumi version`.
 
 ## Removing labs
 
-- **Cleanup says nothing is left while Docker is stopped.** `urumi cleanup` can't see Docker labs then, and doesn't say so. Start Docker, then run it again. ([#151](https://github.com/Ranjandas/urumi/issues/151))
 - **Stopping Urumi may leave a cloud lab running.** Urumi has 30 seconds to remove labs when you press <kbd>Ctrl</kbd>+<kbd>C</kbd>, and Terraform often needs longer. Submit or stop the lab in the Library first. If you didn't, run `urumi cleanup`, and check your cloud account. ([#166](https://github.com/Ranjandas/urumi/issues/166))
 
 ## Windows

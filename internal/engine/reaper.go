@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/store"
@@ -95,7 +97,18 @@ type Reaper struct {
 	store    *store.Store
 	drivers  *driver.Registry
 	stateDir string
+
+	unchecked []UncheckedDriver
 }
+
+// UncheckedDriver is a driver that couldn't look for labs, so there may be some that Discover didn't return.
+type UncheckedDriver struct {
+	Driver string `json:"driver"`
+	Error  string `json:"error"`
+}
+
+// Unchecked returns the drivers that the last Discover couldn't check.
+func (r *Reaper) Unchecked() []UncheckedDriver { return r.unchecked }
 
 // NewReaper constructs a Reaper backed by st, driver registry, and session state directory.
 func NewReaper(st *store.Store, drivers *driver.Registry, stateDir string) *Reaper {
@@ -110,6 +123,7 @@ func NewReaper(st *store.Store, drivers *driver.Registry, stateDir string) *Reap
 // Use SplitManual to leave out resources that may not be ours, SplitInUse to leave out running scenarios and SplitKept to leave out labs the candidate chose to keep.
 func (r *Reaper) Discover(ctx context.Context) ([]StrandedLab, error) {
 	bySession := make(map[string]*StrandedLab)
+	r.unchecked = []UncheckedDriver{}
 
 	if r.store != nil {
 		rows, err := r.store.ListActiveOrOrphanedSessions(ctx)
@@ -139,6 +153,9 @@ func (r *Reaper) Discover(ctx context.Context) ([]StrandedLab, error) {
 	}
 
 	if r.drivers != nil {
+		for name, err := range r.drivers.Failed() {
+			r.unchecked = append(r.unchecked, UncheckedDriver{Driver: name, Error: err.Error()})
+		}
 		for _, meta := range r.drivers.List() {
 			drv, ok := r.drivers.Get(meta.Name)
 			if !ok {
@@ -146,8 +163,8 @@ func (r *Reaper) Discover(ctx context.Context) ([]StrandedLab, error) {
 			}
 			orphans, err := drv.DiscoverOrphans(ctx)
 			if err != nil {
-				// A driver may be unavailable on the current host (e.g. docker daemon stopped);
-				// skip driver-specific probe rather than blocking cleanup of other drivers.
+				// One driver, such as Docker when it is stopped, must not block the cleanup of the others.
+				r.unchecked = append(r.unchecked, UncheckedDriver{Driver: meta.Name, Error: err.Error()})
 				continue
 			}
 			for _, res := range orphans {
@@ -179,6 +196,8 @@ func (r *Reaper) Discover(ctx context.Context) ([]StrandedLab, error) {
 			}
 		}
 	}
+
+	slices.SortFunc(r.unchecked, func(a, b UncheckedDriver) int { return strings.Compare(a.Driver, b.Driver) })
 
 	if r.store != nil {
 		if procRows, err := r.store.ListActiveSessionProcesses(ctx); err == nil {

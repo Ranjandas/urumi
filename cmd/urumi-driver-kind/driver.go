@@ -454,7 +454,7 @@ func (d *KindDriver) DiscoverOrphans(ctx context.Context) ([]pkgdriver.OrphanRes
 	}
 	out, err := exec.CommandContext(ctx, "kind", "get", "clusters").CombinedOutput()
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("kind get clusters: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return ParseOrphanClusters(string(out)), nil
 }

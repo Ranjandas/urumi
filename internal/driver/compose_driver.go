@@ -467,7 +467,8 @@ func labelOverride(config []byte, labels map[string]string) ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// DiscoverOrphans finds labs of this data folder by their labels.
+// DiscoverOrphans finds labs of this data folder by their labels. It returns an error if Docker is installed but
+// doesn't answer: there may be labs that come back when it starts.
 func (d *ComposeDriver) DiscoverOrphans(ctx context.Context) ([]driver.OrphanResource, error) {
 	if _, err := exec.LookPath("docker"); err != nil {
 		return nil, nil
@@ -484,7 +485,13 @@ func (d *ComposeDriver) DiscoverOrphans(ctx context.Context) ([]driver.OrphanRes
 		args := append(q.list, "--filter", "label="+labelInstance+"="+d.instance, "--format", "{{json .}}")
 		out, err := runDocker(ctx, driver.SessionContext{}, "", nil, args...)
 		if err != nil {
-			return nil, nil
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if reason := runcmd.Tail(out.Stderr); reason != "" {
+				return nil, errors.New(reason)
+			}
+			return nil, fmt.Errorf("docker %s: %w", args[0], err)
 		}
 		found = append(found, parseLabelled(q.kind, out.Stdout)...)
 	}

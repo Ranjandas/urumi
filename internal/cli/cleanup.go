@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -36,6 +37,9 @@ also left alone, unless you pass --force, which destroys them.
 
 Containers and clusters that look like labs, but that this installation has no record
 of, are only listed. Remove them yourself if you recognise them.
+
+If it can't look for some labs, for example because Docker isn't running, it says so and
+exits with status 1.
 
 With --tools, it removes the tools Urumi downloaded for labs instead, if no installed
 pack and no session still needs them. A lab that needs one again downloads it again.`,
@@ -81,6 +85,7 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 			if err != nil {
 				return err
 			}
+			unchecked := reaper.Unchecked()
 			found, manual := engine.SplitManual(found)
 			// labs is what this run removes; kept is what it leaves alone.
 			candidates, inUse := engine.SplitInUse(found)
@@ -95,35 +100,49 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 			if !jsonOut {
 				printInUseLabs(out, inUse)
 				printManualLabs(out, manual)
+				printUnchecked(out, unchecked)
 			}
+			uncheckedErr := uncheckedError(unchecked)
 
 			if len(labs) == 0 {
 				if jsonOut {
-					return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
-						"dryRun":   dryRun,
-						"labs":     []engine.StrandedLab{},
-						"keptLabs": kept,
-						"inUse":    inUse,
-						"manual":   manual,
-						"results":  []engine.CleanupResult{},
-					})
+					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+						"dryRun":    dryRun,
+						"labs":      []engine.StrandedLab{},
+						"keptLabs":  kept,
+						"inUse":     inUse,
+						"manual":    manual,
+						"unchecked": unchecked,
+						"results":   []engine.CleanupResult{},
+					}); err != nil {
+						return err
+					}
+					return uncheckedErr
 				}
-				fmt.Fprintln(out, "No stranded labs or orphan resources found.")
+				if uncheckedErr != nil {
+					fmt.Fprintln(out, "Found nothing else to remove.")
+				} else {
+					fmt.Fprintln(out, "No stranded labs or orphan resources found.")
+				}
 				printKeptLabs(out, kept)
-				return nil
+				return uncheckedErr
 			}
 
 			if dryRun {
 				results, _ := reaper.Cleanup(ctx, labs, true, nil)
 				if jsonOut {
-					return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
-						"dryRun":   true,
-						"labs":     labs,
-						"keptLabs": kept,
-						"inUse":    inUse,
-						"manual":   manual,
-						"results":  results,
-					})
+					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
+						"dryRun":    true,
+						"labs":      labs,
+						"keptLabs":  kept,
+						"inUse":     inUse,
+						"manual":    manual,
+						"unchecked": unchecked,
+						"results":   results,
+					}); err != nil {
+						return err
+					}
+					return uncheckedErr
 				}
 				stranded, included := engine.SplitKept(labs)
 				if len(stranded) > 0 {
@@ -135,7 +154,7 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 					printLabs(out, included)
 				}
 				printKeptLabs(out, kept)
-				return nil
+				return uncheckedErr
 			}
 
 			if !yes {
@@ -161,16 +180,17 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 
 			if jsonOut {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{
-					"dryRun":   false,
-					"labs":     labs,
-					"keptLabs": kept,
-					"inUse":    inUse,
-					"manual":   manual,
-					"results":  results,
+					"dryRun":    false,
+					"labs":      labs,
+					"keptLabs":  kept,
+					"inUse":     inUse,
+					"manual":    manual,
+					"unchecked": unchecked,
+					"results":   results,
 				}); err != nil {
 					return err
 				}
-				return cleanupErr
+				return errors.Join(cleanupErr, uncheckedErr)
 			}
 
 			for _, res := range results {
@@ -180,7 +200,7 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed %s (driver=%s): %s\n", res.SessionID, res.Driver, res.Error)
 				}
 			}
-			return cleanupErr
+			return errors.Join(cleanupErr, uncheckedErr)
 		},
 	}
 
@@ -318,6 +338,34 @@ func printManualLabs(out io.Writer, manual []engine.StrandedLab) {
 			fmt.Fprintf(out, "  docker compose -p urumi-%s down -v\n", lab.SessionID)
 		}
 	}
+}
+
+// printUnchecked lists the kinds of lab that cleanup couldn't look for.
+func printUnchecked(out io.Writer, unchecked []engine.UncheckedDriver) {
+	for _, u := range unchecked {
+		fmt.Fprintf(out, "Couldn't check for %s labs: %s\n", driverTitle(u.Driver), u.Error)
+	}
+}
+
+func uncheckedError(unchecked []engine.UncheckedDriver) error {
+	if len(unchecked) == 0 {
+		return nil
+	}
+	var names []string
+	for _, u := range unchecked {
+		names = append(names, driverTitle(u.Driver))
+	}
+	return fmt.Errorf("some labs may still be there, because Urumi couldn't check %s. Fix the problem above, then run urumi cleanup again", strings.Join(names, ", "))
+}
+
+func driverTitle(name string) string {
+	switch name {
+	case "docker-compose":
+		return "Docker Compose"
+	case "terraform":
+		return "Terraform"
+	}
+	return name
 }
 
 // printKeptLabs lists labs that cleanup leaves alone because the candidate chose to keep them.

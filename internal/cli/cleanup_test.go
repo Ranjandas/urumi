@@ -280,3 +280,51 @@ func TestCleanupLeavesRunningScenarios(t *testing.T) {
 		t.Errorf("after --force the scenario is %q", got)
 	}
 }
+
+func TestCleanupSaysWhatItCouldNotCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as docker")
+	}
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	bin := filepath.Join(tmp, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	run := func(args ...string) (string, error) {
+		cmd := newCleanupCmd()
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs(append(args, "--db", filepath.Join(tmp, "urumi.db")))
+		err := cmd.Execute()
+		return out.String(), err
+	}
+
+	if out, err := run(); err != nil || !strings.Contains(out, "No stranded labs") {
+		t.Errorf("without Docker installed: %v\n%s", err, out)
+	}
+
+	docker := "#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(docker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{}, {"--dry-run"}, {"--yes"}} {
+		out, err := run(args...)
+		if err == nil || !strings.Contains(err.Error(), "Docker Compose") {
+			t.Errorf("%v: error = %v", args, err)
+		}
+		if !strings.Contains(out, "Couldn't check for Docker Compose labs: Cannot connect to the Docker daemon") || strings.Contains(out, "No stranded labs") {
+			t.Errorf("%v printed:\n%s", args, out)
+		}
+	}
+	out, err := run("--json")
+	var report struct {
+		Unchecked []engine.UncheckedDriver `json:"unchecked"`
+	}
+	if jsonErr := json.Unmarshal([]byte(out), &report); jsonErr != nil || err == nil || len(report.Unchecked) != 1 || report.Unchecked[0].Driver != "docker-compose" {
+		t.Errorf("--json gave %v, %v:\n%s", jsonErr, err, out)
+	}
+}
