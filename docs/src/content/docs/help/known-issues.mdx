@@ -12,10 +12,6 @@ To see your version, run `urumi version`.
 - **PDF reports show `?` for many scripts.** The PDF export only has Western European letters, so text in Hindi, Tamil, Russian or Japanese, for example, is lost. The report on the page is correct. Export Markdown or JSON instead. ([#174](https://github.com/Ranjandas/urumi/issues/174))
 - **A restart ends a strict attempt.** If Urumi stops during a scenario, you can submit the lab as it is or remove it, but not carry on. ([#11](https://github.com/Ranjandas/urumi/issues/11))
 
-## Removing labs
-
-- **Stopping Urumi may leave a cloud lab running.** Urumi has 30 seconds to remove labs when you press <kbd>Ctrl</kbd>+<kbd>C</kbd>, and Terraform often needs longer. Submit or stop the lab in the Library first. If you didn't, run `urumi cleanup`, and check your cloud account. ([#166](https://github.com/Ranjandas/urumi/issues/166))
-
 ## Windows
 
 Windows is the newest platform. These limits are for labs that run commands on your computer. ([#23](https://github.com/Ranjandas/urumi/issues/23))

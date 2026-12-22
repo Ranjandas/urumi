@@ -328,6 +328,9 @@ type Server struct {
 	httpSrv  *http.Server
 	sessions map[string]*liveSession
 	errCh    chan error
+	// stopping is closed when the server shuts down, to end the event streams.
+	stopping chan struct{}
+	stopOnce sync.Once
 
 	subsMu sync.Mutex
 	subs   map[string]map[chan sseEvent]struct{}
@@ -415,6 +418,7 @@ func New(cfg Config) (*Server, error) {
 		defaultCatalogURL: cfg.DefaultCatalogURL,
 		catalogAutoSync:   cfg.CatalogAutoSync,
 		catalogErrs:       make(map[string]string),
+		stopping:          make(chan struct{}),
 	}
 	s.registerRoutes()
 	return s, nil
@@ -515,6 +519,8 @@ func (s *Server) Wait() error {
 
 // Shutdown stops active session timers and gracefully shuts down the HTTP server.
 func (s *Server) Shutdown(ctx context.Context) error {
+	// An open tab keeps its event stream open for good, and srv.Shutdown would wait for it.
+	s.stopOnce.Do(func() { close(s.stopping) })
 	s.mu.RLock()
 	srv := s.httpSrv
 	lives := make([]*liveSession, 0, len(s.sessions))
@@ -2531,8 +2537,8 @@ type AbandonResult struct {
 	Error     string
 }
 
-// ActiveSessionCount returns the number of unfinished, non-kept live sessions on this server.
-func (s *Server) ActiveSessionCount(ctx context.Context) int {
+// ActiveSessions returns the unfinished, non-kept live sessions on this server.
+func (s *Server) ActiveSessions(ctx context.Context) []store.SessionRecord {
 	s.mu.RLock()
 	candidates := make([]string, 0, len(s.sessions))
 	for id, ls := range s.sessions {
@@ -2541,15 +2547,16 @@ func (s *Server) ActiveSessionCount(ctx context.Context) int {
 		}
 	}
 	s.mu.RUnlock()
+	slices.Sort(candidates)
 
-	count := 0
+	var active []store.SessionRecord
 	for _, id := range candidates {
 		rec, err := s.store.GetSession(ctx, id)
 		if err == nil && engine.IsUnfinished(engine.SessionState(rec.State)) {
-			count++
+			active = append(active, *rec)
 		}
 	}
-	return count
+	return active
 }
 
 // AbandonActiveSessions tears down active, non-kept live sessions on graceful shutdown.
@@ -2611,6 +2618,15 @@ func (s *Server) AbandonActiveSessions(ctx context.Context, log driver.LogSink) 
 			s.mu.Lock()
 			delete(s.sessions, e.id)
 			s.mu.Unlock()
+			// The build or the submission removed the lab itself, or tried to.
+			if curState == engine.StateOrphaned {
+				results = append(results, AbandonResult{
+					SessionID: e.id,
+					Driver:    rec.Driver,
+					State:     curState,
+					Error:     rec.ErrorMessage,
+				})
+			}
 			continue
 		}
 
@@ -3269,6 +3285,8 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-s.stopping:
 			return
 		case ev := <-ch:
 			if err := writeSSE(ev); err != nil {
