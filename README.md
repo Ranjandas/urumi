@@ -74,7 +74,7 @@ Next, [take your first scenario](https://urumi.dev/get-started/first-scenario/).
 | System | macOS, Linux, and Linux inside WSL | The Windows build |
 | Driver | `exec`, `docker-compose` | `terraform`, SSH targets, `kind`, `minikube` and other plugins |
 
-CI takes sample scenarios from start to finish with the supported drivers on Linux, and tests the core on macOS. Preview parts may have gaps, and may change.
+CI runs the full Go test suite on Linux and macOS (with all sample scenarios on Linux and an `exec` scenario end-to-end on macOS). On Windows (preview), CI builds all packages and runs the supervisor, terminal, sandbox, and install-script tests; it does not run Docker, SSH, or full pack tests beyond the release smoke test. Preview parts may have gaps, and may change.
 
 ## Write your own scenarios
 

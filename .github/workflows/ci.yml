@@ -40,10 +40,33 @@ jobs:
           GOOS=windows go vet ./...
           GOOS=darwin go vet ./...
       - name: Test
-        run: go test -race ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race -v ./... | tee "$RUNNER_TEMP/go-test.log"
         env:
           # The sandbox's tests fail here, rather than skip, if this runner can't run the sandbox.
           URUMI_SANDBOX_REQUIRED: "1"
+      - name: List skipped tests
+        if: always()
+        shell: bash
+        run: |
+          echo "Skipped tests on Linux:"
+          {
+            echo "### Skipped tests (Linux)"
+            if [ -f "$RUNNER_TEMP/go-test.log" ]; then
+              skips=$(grep -E '^[[:space:]]*--- SKIP:' "$RUNNER_TEMP/go-test.log" || true)
+            else
+              skips=""
+            fi
+            if [ -n "$skips" ]; then
+              printf '%s\n' "$skips" >&2
+              printf '```text\n%s\n```\n' "$skips"
+            else
+              echo "(none)" >&2
+              echo "(none)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Build
         run: |
           go build -o ./bin/urumi ./cmd/urumi
@@ -142,11 +165,41 @@ jobs:
           cache: true
       - name: Vet
         run: go vet ./...
-      - name: Test supervisor & lifecycle
-        run: go test -race -v ./internal/sandbox/... ./internal/supervisor/... ./internal/store/... ./internal/engine/... ./internal/pack/... ./internal/packtest/... ./internal/server/...
+      - name: Test all packages
+        shell: bash
+        run: |
+          set -o pipefail
+          go test -race -v ./... | tee "$RUNNER_TEMP/go-test.log"
+      - name: List skipped tests
+        if: always()
+        shell: bash
+        run: |
+          echo "Skipped tests on macOS:"
+          {
+            echo "### Skipped tests (macOS)"
+            if [ -f "$RUNNER_TEMP/go-test.log" ]; then
+              skips=$(grep -E '^[[:space:]]*--- SKIP:' "$RUNNER_TEMP/go-test.log" || true)
+            else
+              skips=""
+            fi
+            if [ -n "$skips" ]; then
+              printf '%s\n' "$skips" >&2
+              printf '```text\n%s\n```\n' "$skips"
+            else
+              echo "(none)" >&2
+              echo "(none)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build
+        run: go build -o ./bin/urumi ./cmd/urumi
+      - name: Test smoke pack end-to-end, in the sandbox
+        run: ./bin/urumi pack test ./packs/smoke-local --trust --profile exec
 
   supervisor-windows:
     name: Supervisor & Terminal Tests (Windows)
+    # Windows is a preview. CI builds all packages and runs supervisor, runcmd, terminal, and pkg/driver
+    # tests here (alongside sandbox-windows and install-script-windows). It does not run Docker Compose,
+    # Minikube/Kind, Terraform/SSH, or full end-to-end pack tests beyond the release smoke test.
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -160,7 +213,27 @@ jobs:
       - name: Vet
         run: go vet ./internal/supervisor/... ./internal/runcmd ./internal/winjob ./internal/driver ./internal/terminal ./pkg/driver/...
       - name: Test supervisor & terminals
-        run: go test -v ./internal/supervisor/... ./internal/runcmd ./internal/terminal ./pkg/driver
+        shell: pwsh
+        run: |
+          go test -v ./internal/supervisor/... ./internal/runcmd ./internal/terminal ./pkg/driver | Tee-Object -FilePath "$env:RUNNER_TEMP\go-test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: List skipped tests
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "Skipped tests on Windows:"
+          $logPath = "$env:RUNNER_TEMP\go-test.log"
+          $skips = if (Test-Path $logPath) { Select-String -Path $logPath -Pattern '^\s*--- SKIP:' | ForEach-Object { $_.Line } } else { @() }
+          "### Skipped tests (Windows)" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($skips.Count -gt 0) {
+            $skips | ForEach-Object { Write-Host $_ }
+            '```text' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            $skips | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          } else {
+            Write-Host "(none)"
+            "(none)" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          }
 
   sandbox-windows:
     name: Sandbox Tests (Windows 11)
@@ -196,7 +269,25 @@ jobs:
         run: |
           $env:URUMI_WXC_EXEC = "$env:GITHUB_WORKSPACE\build\mxc\arm64\wxc-exec.exe"
           sh --version | Select-Object -First 1
-          go test -v ./internal/sandbox/...
+          go test -v ./internal/sandbox/... | Tee-Object -FilePath "$env:RUNNER_TEMP\go-test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: List skipped tests
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "Skipped tests on Windows 11 sandbox:"
+          $logPath = "$env:RUNNER_TEMP\go-test.log"
+          $skips = if (Test-Path $logPath) { Select-String -Path $logPath -Pattern '^\s*--- SKIP:' | ForEach-Object { $_.Line } } else { @() }
+          "### Skipped tests (Windows 11 sandbox)" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($skips.Count -gt 0) {
+            $skips | ForEach-Object { Write-Host $_ }
+            '```text' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            $skips | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+            '```' | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          } else {
+            Write-Host "(none)"
+            "(none)" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          }
 
   trial-release:
     name: Trial Release
