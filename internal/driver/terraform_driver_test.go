@@ -159,31 +159,6 @@ func TestTerraformPermissionsAndSensitiveOutputs(t *testing.T) {
 	}
 
 	baseDir := filepath.Join(t.TempDir(), "terraform-state")
-	sessDir := filepath.Join(baseDir, "s-perm")
-	tfDir := filepath.Join(sessDir, "tf")
-	if err := os.MkdirAll(tfDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Chmod(baseDir, 0o755)
-	_ = os.Chmod(sessDir, 0o755)
-	_ = os.Chmod(tfDir, 0o755)
-	stateFile := filepath.Join(tfDir, "terraform.tfstate")
-	if err := os.WriteFile(stateFile, []byte(`{}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.Chmod(stateFile, 0o644)
-
-	_ = NewTerraformDriver(baseDir)
-
-	for _, d := range []string{baseDir, sessDir, tfDir} {
-		if info, err := os.Stat(d); err != nil || info.Mode().Perm() != 0o700 {
-			t.Fatalf("repaired dir %s mode = %04o err=%v, want 0700", d, info.Mode().Perm(), err)
-		}
-	}
-	if info, err := os.Stat(stateFile); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("repaired state file mode = %04o err=%v, want 0600", info.Mode().Perm(), err)
-	}
-
 	src := t.TempDir()
 	_ = os.WriteFile(filepath.Join(src, "main.tf"), []byte("# ok\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(src, "helper.sh"), []byte("#!/bin/sh\n"), 0o755)

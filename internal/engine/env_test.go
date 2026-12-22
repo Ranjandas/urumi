@@ -326,23 +326,44 @@ func TestEnsureSessionDirsAndRepairStateTreePermissions(t *testing.T) {
 	_ = os.WriteFile(plain, []byte("hi\n"), 0o644)
 	_ = os.Chmod(plain, 0o644)
 	_ = os.Symlink(outside, filepath.Join(ws, "link.txt"))
+	tfState := filepath.Join(sessDir, "tf", "terraform.tfstate")
+	_ = os.MkdirAll(filepath.Dir(tfState), 0o755)
+	_ = os.WriteFile(tfState, []byte("{}"), 0o755)
+	lab := map[string]os.FileMode{
+		script: 0o755, plain: 0o640, ws: 0o750, filepath.Join(home, ".netrc"): 0o444,
+		filepath.Join(ws, "shared"): 0o777, filepath.Join(SessionTmpDir(sessDir), "socket.log"): 0o666,
+	}
+	for p, mode := range lab {
+		if _, err := os.Stat(p); err != nil && filepath.Base(p) == "shared" {
+			_ = os.MkdirAll(p, 0o755)
+		} else if err != nil {
+			_ = os.MkdirAll(filepath.Dir(p), 0o755)
+			_ = os.WriteFile(p, nil, 0o600)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	if err := RepairStateTreePermissions(root); err != nil {
 		t.Fatalf("RepairStateTreePermissions: %v", err)
 	}
 
-	for _, d := range []string{root, sessDir, logsDir, ws, home} {
+	for _, d := range []string{root, sessDir, logsDir, filepath.Join(sessDir, "tf")} {
 		if info, err := os.Stat(d); err != nil || info.Mode().Perm() != 0o700 {
 			t.Fatalf("repaired dir %s mode = %04o err=%v, want 0700", d, info.Mode().Perm(), err)
 		}
 	}
-	for _, f := range []string{execRec, logFile, plain} {
+	for _, f := range []string{execRec, logFile, tfState} {
 		if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("repaired file %s mode = %04o err=%v, want 0600", f, info.Mode().Perm(), err)
 		}
 	}
-	if info, err := os.Stat(script); err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatalf("repaired script %s mode = %04o err=%v, want 0700", script, info.Mode().Perm(), err)
+	// What the person did in the lab stays as it is.
+	for p, want := range lab {
+		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != want {
+			t.Errorf("%s in the lab is now %04o, %v; want %04o", p, info.Mode().Perm(), err, want)
+		}
 	}
 	if info, err := os.Stat(outside); err != nil || info.Mode().Perm() != 0o644 {
 		t.Fatalf("symlink target %s mode changed to %04o, expected untouched 0644", outside, info.Mode().Perm())

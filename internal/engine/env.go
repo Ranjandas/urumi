@@ -76,8 +76,9 @@ func EnsureSessionDirs(stateDir string) (workspace, home string, err error) {
 	return workspace, home, nil
 }
 
-// RepairStateTreePermissions tightens existing state directories to 0700 and state files to 0600
-// (preserving owner-execute on regular workspace scripts while keeping sensitive metadata 0600).
+// RepairStateTreePermissions tightens Urumi's own folders under rootDir to 0700 and its files to 0600, or 0700 if
+// their owner can run them. It never touches a session's workspace, home or tmp folder: those belong to the person,
+// and setting permissions there can be the task.
 func RepairStateTreePermissions(rootDir string) error {
 	if strings.TrimSpace(rootDir) == "" {
 		return nil
@@ -102,6 +103,9 @@ func RepairStateTreePermissions(rootDir string) error {
 			return nil
 		}
 		if d.IsDir() {
+			if rel, err := filepath.Rel(rootClean, p); err == nil && isLabDir(rel) {
+				return filepath.SkipDir
+			}
 			if filepath.Clean(p) == rootClean && isSharedBaseDir(p) {
 				return nil
 			}
@@ -122,6 +126,16 @@ func RepairStateTreePermissions(rootDir string) error {
 		_ = os.Chmod(p, mode)
 		return nil
 	})
+}
+
+// isLabDir reports whether rel, a path in the folder that holds every session's state, is a folder that a session's
+// lab uses.
+func isLabDir(rel string) bool {
+	switch filepath.Base(rel) {
+	case "workspace", "home", "tmp":
+		return filepath.Dir(filepath.Dir(rel)) == "." && filepath.Dir(rel) != "."
+	}
+	return false
 }
 
 // SessionTmpDir returns the session's temporary folder. The sandbox gives

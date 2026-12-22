@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,9 +39,6 @@ func NewTerraformDriver(stateBaseDir string) *TerraformDriver {
 		} else {
 			stateBaseDir = filepath.Join(os.TempDir(), "urumi-sessions")
 		}
-	}
-	if stateBaseDir != "" {
-		_ = repairTerraformStateTree(stateBaseDir)
 	}
 	return &TerraformDriver{
 		stateBaseDir: stateBaseDir,
@@ -529,40 +525,6 @@ func tightenTerraformStateFiles(workDir string) {
 	} {
 		_ = os.Chmod(filepath.Join(workDir, name), 0o600)
 	}
-}
-
-func repairTerraformStateTree(rootDir string) error {
-	info, err := os.Lstat(rootDir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return nil
-	}
-	return filepath.WalkDir(rootDir, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil || d.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-		if d.IsDir() {
-			_ = os.Chmod(p, 0o700)
-			return nil
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		base := strings.ToLower(d.Name())
-		mode := os.FileMode(0o600)
-		if !strings.Contains(base, ".tfstate") {
-			if fi, fiErr := d.Info(); fiErr == nil && fi.Mode()&0o100 != 0 {
-				mode = 0o700
-			}
-		}
-		_ = os.Chmod(p, mode)
-		return nil
-	})
 }
 
 // hasTFState reports whether Terraform may have created something: a local state, a state it could

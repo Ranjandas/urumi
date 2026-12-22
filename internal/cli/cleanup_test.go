@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -130,13 +131,46 @@ func TestCleanupLeavesKeptLabsUnlessIncluded(t *testing.T) {
 		return err == nil
 	}
 
+	// The kept lab's files, with permissions that a task asked for, and one of Urumi's own files.
+	stateDir := filepath.Join(tmp, "sessions", "kept")
+	modes := func() (lab, own os.FileMode) {
+		t.Helper()
+		for name, mode := range map[string]*os.FileMode{"workspace/report.txt": &lab, "exec-session.json": &own} {
+			info, err := os.Stat(filepath.Join(stateDir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			*mode = info.Mode().Perm()
+		}
+		return lab, own
+	}
+	for _, name := range []string{"workspace/report.txt", "exec-session.json"} {
+		p := filepath.Join(stateDir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	labMode, ownMode := modes()
+
 	out := run("--dry-run")
+	if lab, own := modes(); lab != labMode || own != ownMode {
+		t.Errorf("--dry-run changed permissions: the lab's file is %04o and Urumi's is %04o", lab, own)
+	}
 	strandedPart, keptPart, ok := strings.Cut(out, "Leaving 1 lab(s) you chose to keep")
 	if !ok || !strings.Contains(strandedPart, "- crashed ") || strings.Contains(strandedPart, "- kept ") || !strings.Contains(keptPart, "- kept ") {
 		t.Fatalf("expected kept lab in its own section, got:\n%s", out)
 	}
 
 	run("--yes")
+	if lab, own := modes(); lab != labMode || runtime.GOOS != "windows" && own != 0o600 {
+		t.Errorf("after cleanup the lab's file is %04o, want %04o, and Urumi's is %04o, want 0600", lab, labMode, own)
+	}
 	wantState("crashed", engine.StateCompleted)
 	wantState("kept", engine.StateKept)
 	if ran("down-kept") || ran("hook-kept") {

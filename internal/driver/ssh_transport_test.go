@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -243,5 +244,77 @@ func TestSSHAndSFTPTransports(t *testing.T) {
 	}
 	if _, err := os.Stat(targetFile); err != nil {
 		t.Fatalf("expected file on mock server disk: %v", err)
+	}
+}
+
+// silentSSHServer accepts connections and never says anything. closed gets one value for each connection that the
+// other side has closed.
+func silentSSHServer(t *testing.T) (target driver.TargetEndpoint, closed chan struct{}) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	closed = make(chan struct{}, 10)
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				_, _ = io.Copy(io.Discard, conn)
+				_ = conn.Close()
+				closed <- struct{}{}
+			}()
+		}
+	}()
+	return driver.TargetEndpoint{
+		ID:        "vm",
+		Transport: schema.TransportSpec{Type: "ssh", Host: "127.0.0.1", User: "u", Port: ln.Addr().(*net.TCPAddr).Port},
+		Metadata:  map[string]any{"sshPassword": "p"},
+	}, closed
+}
+
+func TestSilentSSHServerDoesNotBlock(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limit  time.Duration // the caller's
+		dial   time.Duration // the handshake's
+		cancel bool
+		want   error
+	}{
+		"caller's limit": {limit: 200 * time.Millisecond, dial: 15 * time.Second, want: context.DeadlineExceeded},
+		"own limit":      {limit: time.Minute, dial: 200 * time.Millisecond, want: os.ErrDeadlineExceeded},
+		"cancelled":      {limit: time.Minute, dial: 15 * time.Second, cancel: true, want: context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target, closed := silentSSHServer(t)
+			cfg, err := parseSSHTargetConfig(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Timeout = tc.dial
+			ctx, cancel := context.WithTimeout(t.Context(), tc.limit)
+			defer cancel()
+			if tc.cancel {
+				time.AfterFunc(200*time.Millisecond, cancel)
+			}
+			start := time.Now()
+			if _, err := dialSSH(ctx, cfg); !errors.Is(err, tc.want) {
+				// The deadline of the connection and of the caller pass at the same moment.
+				if tc.want != context.DeadlineExceeded || !errors.Is(err, os.ErrDeadlineExceeded) {
+					t.Errorf("err = %v, want %v", err, tc.want)
+				}
+			}
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("took %s", took)
+			}
+			select {
+			case <-closed:
+			case <-time.After(5 * time.Second):
+				t.Error("the connection is still open")
+			}
+		})
 	}
 }
