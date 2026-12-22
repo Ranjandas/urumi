@@ -12,11 +12,13 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,9 +200,9 @@ func runCheckUnscrubbed(
 	}
 
 	data, ranLabel, err := executeProbe(ctx, renderedChk, execEnv, drv, targets)
-	var noWorkdir *workdirError
-	if errors.As(err, &noWorkdir) {
-		res := noWorkdir.result(ranLabel)
+	var failed failure
+	if errors.As(err, &failed) {
+		res := failed.result(ranLabel)
 		res.CheckID = chk.ID
 		res.Description = chk.Description
 		res.MaxScore = maxScore
@@ -811,6 +813,9 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 	if err != nil {
 		return nil, ran, err
 	}
+	if (req.URL.Scheme != "http" && req.URL.Scheme != "https") || req.URL.Hostname() == "" {
+		return nil, ran, fmt.Errorf("the check's url %q must start with http:// or https:// and name a host", chk.URL)
+	}
 	for k, v := range chk.Headers {
 		req.Header.Set(k, v)
 	}
@@ -822,18 +827,40 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 	if err := network.CheckHost(req.URL.Hostname()); err != nil {
 		return nil, ran, err
 	}
-	client := network.Client(15 * time.Second)
+	wait := waitWithin(ctx, httpWait)
+	client := network.Client(wait)
 	start := time.Now()
+	// What a check says about an answer can't hold without one, so it fails. Only a check that tests reachable goes on.
+	unanswered := func(err error) (map[string]any, string, error) {
+		var badAddr *net.AddrError
+		if ctx.Err() != nil || errors.Is(err, sandbox.ErrNotAllowed) || errors.As(err, &badAddr) || strings.Contains(err.Error(), "invalid header field") {
+			return nil, ran, err
+		}
+		failed := &unansweredError{host: req.URL.Host, reason: unansweredReason(err, wait)}
+		if !mentionsReachable(chk.Assert) {
+			return nil, ran, failed
+		}
+		return map[string]any{
+			"reachable":   false,
+			"error":       failed.reason,
+			"status":      0,
+			"headers":     map[string]any{},
+			"body":        "",
+			"raw_body":    "",
+			"parsed":      nil,
+			"duration_ms": time.Since(start).Milliseconds(),
+		}, ran, nil
+	}
 	resp, err := client.Do(req)
 	durMs := time.Since(start).Milliseconds()
 	if err != nil {
-		return nil, ran, err
+		return unanswered(err)
 	}
 	defer resp.Body.Close()
 
 	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return nil, ran, err
+		return unanswered(err)
 	}
 	rawBody := string(rawBytes)
 
@@ -854,6 +881,8 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 	}
 
 	return map[string]any{
+		"reachable":   true,
+		"error":       "",
 		"status":      resp.StatusCode,
 		"headers":     headers,
 		"body":        bodyVal,
@@ -861,6 +890,66 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 		"parsed":      parsed,
 		"duration_ms": durMs,
 	}, ran, nil
+}
+
+// httpWait is how long an http check waits for the whole answer. Tests shorten it.
+var httpWait = 15 * time.Second
+
+// waitWithin returns limit, or a little less than the time ctx has left. A server that doesn't answer in a check with
+// a short grading.timeout then fails the check. Running into the check's own limit would make it an error.
+func waitWithin(ctx context.Context, limit time.Duration) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		limit = min(limit, time.Until(deadline)*9/10)
+	}
+	return max(limit, time.Millisecond)
+}
+
+// unansweredError says that no server gave a whole answer to an http check.
+type unansweredError struct {
+	host, reason string
+}
+
+func (e *unansweredError) Error() string {
+	return fmt.Sprintf("no answer from %s: %s", e.host, e.reason)
+}
+
+func (e *unansweredError) result(ran string) CheckResult {
+	return CheckResult{
+		Status:   CheckStatusFailed,
+		Ran:      ran,
+		Expected: "an answer from " + e.host,
+		Got:      e.Error(),
+	}
+}
+
+// unansweredReason leaves out the address, which the result shows already.
+func unansweredReason(err error, wait time.Duration) string {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return fmt.Sprintf("it took longer than %s", wait.Round(time.Millisecond))
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		err = urlErr.Err
+	}
+	return err.Error()
+}
+
+// mentionsReachable reports whether an assert tests the reachable value, at any depth.
+func mentionsReachable(spec any) bool {
+	switch v := spec.(type) {
+	case map[string]any:
+		for key, value := range v {
+			if strings.TrimPrefix(key, "$.") == "reachable" || key == "cel" && strings.Contains(fmt.Sprint(value), "reachable") || mentionsReachable(value) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(v, mentionsReachable)
+	case []map[string]any:
+		return slices.ContainsFunc(v, func(m map[string]any) bool { return mentionsReachable(m) })
+	}
+	return false
 }
 
 // checkNetwork returns where the checks that Urumi makes itself may connect.
@@ -900,7 +989,7 @@ func probePort(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 	if err != nil {
 		return nil, ran, err
 	}
-	conn, err := network.Dialer(3*time.Second)(ctx, proto, addr)
+	conn, err := network.Dialer(waitWithin(ctx, 3*time.Second))(ctx, proto, addr)
 	if errors.Is(err, sandbox.ErrNotAllowed) {
 		return nil, ran, err
 	}
@@ -1607,6 +1696,13 @@ const (
 	noWorkdirCode = 125
 	noWorkdirMark = "urumi: the check's working folder can't be used"
 )
+
+// failure is an error of a probe that fails its check, because what is wrong is in the lab and not in the check.
+// Any other error means that the check couldn't tell, and makes the report incomplete.
+type failure interface {
+	error
+	result(ran string) CheckResult
+}
 
 // workdirError says that a check's working folder is missing or can't be opened. The task often asks the person to
 // make that folder, so it fails the check and isn't an error of the check.

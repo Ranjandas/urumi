@@ -27,7 +27,7 @@ A probe looks at one thing and produces values. `assert` tests those values.
     <tr>
       <td><code>http</code></td>
       <td><ul><li><code>url</code></li><li><code>method</code></li><li><code>headers</code></li><li><code>body</code></li><li><code>parse</code></li></ul></td>
-      <td><ul><li><code>status</code></li><li><code>headers</code>: names in lower case</li><li><code>body</code></li><li><code>raw_body</code></li><li><code>parsed</code></li><li><code>duration_ms</code></li></ul></td>
+      <td><ul><li><code>reachable</code></li><li><code>error</code>: why there was no answer</li><li><code>status</code></li><li><code>headers</code>: names in lower case</li><li><code>body</code></li><li><code>raw_body</code></li><li><code>parsed</code></li><li><code>duration_ms</code></li></ul></td>
     </tr>
     <tr>
       <td><code>port</code>, <code>tcp</code></td>
@@ -86,6 +86,39 @@ Notes:
 - `service` uses `systemctl`, or `service` where there is no `systemctl`. `process` matches the exact process name while excluding the grading shell itself. `package` uses `dpkg-query`, `rpm` or `apk`, whichever is there.
 - A `script` prints one line of JSON: `{"passed": true, "message": "..."}`. It can add `score`, and `maxScore` to say what the score is out of. The check's `weight` decides what that is worth, so `"score": 3, "maxScore": 4` earns three quarters of the weight. A score below 0 or above the maximum is limited, and `urumi pack test` warns about it.
 - If the check's `workdir` doesn't exist or can't be opened, nothing is run and the check fails.
+
+## Failed or incomplete
+
+A check **fails** when it finds that the task isn't done. It is an **error** when it couldn't tell. One error makes the whole report **INCOMPLETE**, so the person sees that something is wrong with the check or the lab, not with their work.
+
+| Probe | Fails when | Is an error when |
+| --- | --- | --- |
+| `command` | an assert doesn't pass, or the `workdir` can't be opened | the command can't be started, such as when the target is gone |
+| `file` | an assert doesn't pass. A missing file has `exists: false` | the target can't be reached, or Urumi may not read the file |
+| `http` | an assert doesn't pass, or no server gives a whole answer: a refused connection, a timeout, a name that doesn't exist or a certificate that isn't trusted | the `url` or a header isn't valid, or Urumi may not connect there |
+| `port`, `tcp` | an assert doesn't pass. Without a connection, `listening` and `reachable` are `false` | the `protocol` or the address isn't valid, or Urumi may not connect there |
+| `dns` | an assert doesn't pass. Without a record, `resolved` is `false` | the `recordType` isn't supported, or Urumi may not look the name up |
+| `service`, `process`, `package`, `user`, `group`, `env` | an assert doesn't pass. Something missing has `running`, `installed` or `exists` set to `false` | the target can't be reached |
+| `script` | it prints `"passed": false`, or the `workdir` can't be opened | it doesn't print valid JSON, or can't be started |
+
+These are errors for every probe:
+
+- The check runs out of time (`grading.timeout`).
+- A value that it needs from `envFrom`, or in a template, is missing.
+- The `assert` isn't valid.
+
+### A server that should not answer
+
+An `http` check fails when no server answers, whatever its `assert` says. So `status: { neq: 200 }` doesn't pass only because the server is down. To test that a server doesn't answer, use `reachable`:
+
+```yaml
+probe: http
+url: "http://127.0.0.1:${{ .outputs.web_port }}/"
+assert:
+  reachable: false
+```
+
+When an `assert` uses `reachable` and there is no answer, `status` is `0` and `body` is empty.
 
 ## Parsers
 
