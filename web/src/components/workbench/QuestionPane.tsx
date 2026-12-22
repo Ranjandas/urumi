@@ -28,6 +28,7 @@ import { Input, Textarea } from '../ui/Input';
 import type { SaveState } from './answerSaver';
 import { InlineMarkdown } from './InlineMarkdown';
 import { MarkdownView } from './MarkdownView';
+import { UnsavedFilesNotice } from './UnsavedFilesNotice';
 import { effectiveCheckStatus, isQuestionIncomplete } from './questionStatus';
 import {
   hasEditorCapability,
@@ -57,6 +58,10 @@ export interface QuestionPaneProps {
     immediate?: boolean,
   ) => void;
   onRunCheck?: () => void;
+  /** Files open in the editor with edits that a check would not see. */
+  unsavedFiles?: string[];
+  /** Saves those files. False means at least one was not saved. */
+  onSaveFiles?: () => Promise<boolean>;
   onPrevious: () => void;
   onNext: () => void;
   onOpenFile?: (targetId: string, filePath: string) => void;
@@ -97,6 +102,8 @@ export function QuestionPane({
   checkError,
   onUpdateAnswer,
   onRunCheck,
+  unsavedFiles = [],
+  onSaveFiles,
   onPrevious,
   onNext,
   onOpenFile,
@@ -427,6 +434,23 @@ export function QuestionPane({
                 )}
               </Button>
             </div>
+
+            {onSaveFiles && (
+              <UnsavedFilesNotice
+                role="status"
+                files={unsavedFiles}
+                saveLabel="Save and check"
+                disabled={checking}
+                failedHint="The editor shows why."
+                onSave={async () => {
+                  const saved = await onSaveFiles();
+                  if (saved) onRunCheck();
+                  return saved;
+                }}
+              >
+                The check only sees what is saved in the lab.
+              </UnsavedFilesNotice>
+            )}
 
             {checkError && (
               <div className="rounded border border-[var(--fail)]/40 bg-[var(--failt)] px-3 py-2 text-xs text-[var(--fail)]">
