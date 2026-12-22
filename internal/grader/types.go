@@ -36,7 +36,9 @@ type CheckResult struct {
 	Expected    string      `json:"expected,omitempty"`
 	Got         string      `json:"got,omitempty"`
 	Error       string      `json:"error,omitempty"`
-	DurationMs  int64       `json:"durationMs"`
+	// Warning is a mistake in the check itself, for the pack's author. pack test shows it.
+	Warning    string `json:"warning,omitempty"`
+	DurationMs int64  `json:"durationMs"`
 }
 
 // EffectiveStatus returns Status when set, or infers it for persisted pre-status reports.

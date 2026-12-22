@@ -264,7 +264,11 @@ func GradeQuestion(ctx context.Context, opts QuestionOptions) QuestionResult {
 	qEnv := opts.ExtraEnv
 	envErr := opts.PreEnvError
 	if envErr == nil && len(q.Grading.EnvFrom) > 0 {
-		qEnv, envErr = ResolveEnvFromWithOptions(ctx, q.Grading.EnvFrom, opts.Runtime, opts.ExtraEnv, opts.BaseEnv, opts.CleanEnv, opts.Driver, opts.Targets, scrubber)
+		limit := qTimeout
+		if limit <= 0 {
+			limit = defaultCheckTimeout
+		}
+		qEnv, envErr = resolveEnvFrom(ctx, limit, q.Grading.EnvFrom, opts.Runtime, opts.ExtraEnv, opts.BaseEnv, opts.CleanEnv, opts.Driver, opts.Targets, scrubber)
 	}
 
 	checks := make([]CheckResult, 0, len(q.Grading.Checks))

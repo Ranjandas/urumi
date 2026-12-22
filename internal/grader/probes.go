@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,7 +79,9 @@ func runCheck(
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res := runCheckUnscrubbed(checkCtx, packDir, defaultTarget, chk, rc, env, hostBase, cleanEnv, drv, targets, scrubber)
+	res := runCheckSafely(chk, scrubber, func() CheckResult {
+		return runCheckUnscrubbed(checkCtx, packDir, defaultTarget, chk, rc, env, hostBase, cleanEnv, drv, targets, scrubber)
+	})
 	if ctx.Err() == nil && errors.Is(checkCtx.Err(), context.DeadlineExceeded) && !res.Passed {
 		msg := fmt.Sprintf("the check did not finish within %s; it was stopped (set grading.timeout on the question to change the limit)", limit)
 		res.Status = CheckStatusError
@@ -89,6 +93,34 @@ func runCheck(
 		res = scrubber.ScrubCheckResult(res)
 	}
 	return res
+}
+
+// runCheckSafely turns a crash in a check into an error of that check, so that the others are still graded. Checks
+// read files that people write in the lab, and those can have anything in them.
+func runCheckSafely(chk schema.CheckSpec, scrubber *Scrubber, run func() CheckResult) (res CheckResult) {
+	defer func() {
+		crash := recover()
+		if crash == nil {
+			return
+		}
+		msg := fmt.Sprintf("Urumi crashed while it ran this check: %v", crash)
+		log.Printf("check %q: %s\n%s", chk.ID, scrubber.ScrubString(msg), debug.Stack())
+		maxScore := chk.Weight
+		if maxScore <= 0 {
+			maxScore = 100
+		}
+		res = CheckResult{
+			CheckID:     chk.ID,
+			Description: chk.Description,
+			Status:      CheckStatusError,
+			MaxScore:    maxScore,
+			Ran:         chk.Probe,
+			Expected:    "the check runs",
+			Got:         msg,
+			Error:       msg,
+		}
+	}()
+	return run()
 }
 
 func runCheckUnscrubbed(
@@ -160,14 +192,21 @@ func runCheckUnscrubbed(
 		res := runScriptProbe(ctx, packDir, renderedChk, execEnv, drv, targets, scrubber)
 		res.CheckID = chk.ID
 		res.Description = chk.Description
-		if res.MaxScore <= 0 {
-			res.MaxScore = maxScore
-		}
+		res.MaxScore = maxScore
 		res.DurationMs = time.Since(start).Milliseconds()
 		return res
 	}
 
 	data, ranLabel, err := executeProbe(ctx, renderedChk, execEnv, drv, targets)
+	var noWorkdir *workdirError
+	if errors.As(err, &noWorkdir) {
+		res := noWorkdir.result(ranLabel)
+		res.CheckID = chk.ID
+		res.Description = chk.Description
+		res.MaxScore = maxScore
+		res.DurationMs = time.Since(start).Milliseconds()
+		return res
+	}
 	if err != nil {
 		return CheckResult{
 			CheckID:     chk.ID,
@@ -1429,6 +1468,10 @@ func runScriptProbe(
 	ran := formatExecTargetLabel(chk.Where, chk.Target, scriptCmd)
 
 	stdout, stderr, code, _, err := execCommandRaw(ctx, chk.Where, chk.Target, scriptCmd, chk.Workdir, chk.SourceFiles, chk.LoginShell, env, drv, targets)
+	var noWorkdir *workdirError
+	if errors.As(err, &noWorkdir) {
+		return noWorkdir.result(ran)
+	}
 	if err != nil {
 		return CheckResult{
 			Status:   CheckStatusError,
@@ -1455,22 +1498,30 @@ func runScriptProbe(
 			Error:    fmt.Sprintf("parse script output JSON: %v", err),
 		}
 	}
-	maxS := payload.MaxScore
-	if maxS <= 0 {
-		maxS = chk.Weight
+	weight := chk.Weight
+	if weight <= 0 {
+		weight = 100
 	}
-	if maxS <= 0 {
-		maxS = 100
+	// The script's own maximum says what its score is out of. The check's weight says what that is worth.
+	outOf := payload.MaxScore
+	if outOf <= 0 {
+		outOf = weight
 	}
 	score := payload.Score
 	if payload.Passed && score == 0 {
-		score = maxS
+		score = outOf
+	}
+	warning := ""
+	if score < 0 || score > outOf {
+		warning = fmt.Sprintf("the script's score is %v, which is not between 0 and %v", score, outOf)
+		score = min(max(score, 0), outOf)
 	}
 	return CheckResult{
 		Status:   statusForPassed(payload.Passed),
 		Passed:   payload.Passed,
-		Score:    score,
-		MaxScore: maxS,
+		Score:    round2(weight * score / outOf),
+		MaxScore: weight,
+		Warning:  warning,
 		Ran:      ran,
 		Expected: "passed == true",
 		Got:      fmt.Sprintf("passed=%v (%s)", payload.Passed, payload.Message),
@@ -1519,7 +1570,7 @@ func execCommandRaw(
 				return "", "", 1, time.Since(start).Milliseconds(), runErr
 			}
 		}
-		return out.Stdout, out.Stderr, code, time.Since(start).Milliseconds(), nil
+		return out.Stdout, out.Stderr, code, time.Since(start).Milliseconds(), workdirFailure(workdir, code, out.Stderr)
 	}
 
 	if drv == nil {
@@ -1548,24 +1599,60 @@ func execCommandRaw(
 	if ctx.Err() != nil {
 		return res.Stdout, res.Stderr, 1, dur, ctx.Err()
 	}
-	return res.Stdout, res.Stderr, res.ExitCode, dur, nil
+	return res.Stdout, res.Stderr, res.ExitCode, dur, workdirFailure(workdir, res.ExitCode, res.Stderr)
 }
 
+// A command that can't start in its working folder exits with this code, after this line on stderr.
+const (
+	noWorkdirCode = 125
+	noWorkdirMark = "urumi: the check's working folder can't be used"
+)
+
+// workdirError says that a check's working folder is missing or can't be opened. The task often asks the person to
+// make that folder, so it fails the check and isn't an error of the check.
+type workdirError struct {
+	workdir, reason string
+}
+
+func (e *workdirError) Error() string {
+	msg := fmt.Sprintf("the folder %s doesn't exist or can't be opened, so nothing was run", e.workdir)
+	if e.reason != "" {
+		msg += " (" + e.reason + ")"
+	}
+	return msg
+}
+
+func (e *workdirError) result(ran string) CheckResult {
+	return CheckResult{
+		Status:   CheckStatusFailed,
+		Ran:      ran,
+		Expected: "the folder " + e.workdir + " exists",
+		Got:      e.Error(),
+	}
+}
+
+func workdirFailure(workdir string, code int, stderr string) error {
+	reason, ok := strings.CutSuffix(strings.TrimSpace(stderr), noWorkdirMark)
+	if code != noWorkdirCode || !ok {
+		return nil
+	}
+	return &workdirError{workdir: workdir, reason: strings.TrimSpace(reason)}
+}
+
+// buildShellCommand puts the steps before a check's command on lines of their own that stop the shell when they
+// fail. Joined with &&, the part of a command after a ; or || would still run.
 func buildShellCommand(cmd, workdir string, sourceFiles []string) string {
-	var parts []string
+	var lines []string
 	if strings.TrimSpace(workdir) != "" {
-		parts = append(parts, "cd "+shellQuote(workdir))
+		lines = append(lines, fmt.Sprintf("cd %s || { echo %s >&2; exit %d; }", shellQuote(workdir), shellQuote(noWorkdirMark), noWorkdirCode))
 	}
 	for _, sf := range sourceFiles {
 		sf = strings.TrimSpace(sf)
 		if sf != "" {
-			parts = append(parts, fmt.Sprintf("if [ -f %s ]; then . %s; fi", shellQuote(sf), shellQuote(sf)))
+			lines = append(lines, fmt.Sprintf("if [ -f %s ]; then . %s; fi || exit", shellQuote(sf), shellQuote(sf)))
 		}
 	}
-	if len(parts) == 0 {
-		return cmd
-	}
-	return strings.Join(parts, " && ") + " && " + cmd
+	return strings.Join(append(lines, cmd), "\n")
 }
 
 func renderCheckSpec(chk schema.CheckSpec, rc engine.RuntimeContext, extraVars map[string]string) (schema.CheckSpec, error) {

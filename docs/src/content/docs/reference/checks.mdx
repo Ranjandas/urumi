@@ -84,7 +84,8 @@ Notes:
 - Every check stops after the question's `grading.timeout`, or after 2 minutes without one, and then counts as an error. Checks have no `timeout` field of their own.
 - With `parse`, `stdout` (for `command`) and `content` (for `file`) hold the parsed value, and `raw_stdout` and `raw_content` keep the text.
 - `service` uses `systemctl`, or `service` where there is no `systemctl`. `process` matches the exact process name while excluding the grading shell itself. `package` uses `dpkg-query`, `rpm` or `apk`, whichever is there.
-- A `script` prints one line of JSON: `{"passed": true, "message": "..."}`. It can add `score` and `maxScore`.
+- A `script` prints one line of JSON: `{"passed": true, "message": "..."}`. It can add `score`, and `maxScore` to say what the score is out of. The check's `weight` decides what that is worth, so `"score": 3, "maxScore": 4` earns three quarters of the weight. A score below 0 or above the maximum is limited, and `urumi pack test` warns about it.
+- If the check's `workdir` doesn't exist or can't be opened, nothing is run and the check fails.
 
 ## Parsers
 
@@ -94,7 +95,7 @@ Notes:
 | `yaml` | The YAML value. |
 | `toml` | The TOML value. |
 | `hcl` | The HCL blocks, such as `resource.aws_s3_bucket.logs.bucket`. |
-| `ini` | Sections and keys. |
+| `ini` | Sections and keys. If a section and a key before it have the same name, the section is used. |
 | `lines` | A list of lines. |
 
 ## Writing assert
@@ -154,5 +155,7 @@ These keys go directly under `assert`:
 `file`, `dotenv`, `json`, `yaml` and `command` read on the computer running Urumi, or on a target with `where: target` and `target`. On the computer running Urumi, a `path` with a template must stay in the lab's folders or in the profile's `sandbox.read`. Any other file needs its full path, which people see before the scenario starts.
 
 Values are secret unless `secret: false`. Urumi replaces secret values with `[REDACTED]` in every result, report and export. If a value is missing, every check that loads it fails: all checks in the scenario for scenario `envFrom`, the question's checks for question `envFrom`. Set `optional: true` to carry on without it. A file that Urumi may not read counts as missing too.
+
+Each source has the same time as a check: the question's `grading.timeout`, or 2 minutes without one and for the scenario's `envFrom`. A source that takes longer counts as missing. The checks that need it count as errors, and the rest are graded.
 
 In a command, read a secret from the environment (`"$NAME"`), not with a template. A template puts the value in the command itself, which other users of the computer can see in the process list while it runs.
