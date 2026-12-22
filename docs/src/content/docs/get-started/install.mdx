@@ -237,10 +237,41 @@ Everything is in `~/.urumi` in your home folder:
 | Path | What it holds |
 | --- | --- |
 | `~/.urumi/urumi.db` | Your attempts, answers, notes and score reports |
+| `~/.urumi/urumi.db.before-upgrade` | A copy of `urumi.db` from before the last upgrade that changed it |
 | `~/.urumi/packs/` | Scenarios you added from Git or a catalog |
 | `~/.urumi/plugins/` | Driver plugins |
 
 To remove Urumi completely, uninstall the program, then delete `~/.urumi`. Deleting it also deletes your score history.
+
+## Go back after an upgrade
+
+Some new versions of Urumi change the database, and an older version can't open it after that. Urumi makes a copy first, in `~/.urumi/urumi.db.before-upgrade`. It keeps only the last copy.
+
+To go back to the older version:
+
+1. Stop Urumi in every terminal.
+2. Install the older version.
+3. Put the copy in place of the database. On macOS and Linux:
+
+   ```sh
+   cd ~/.urumi
+   mkdir newer
+   mv urumi.db* newer/
+   cp newer/urumi.db.before-upgrade urumi.db
+   ```
+
+   On Windows, in PowerShell:
+
+   ```powershell
+   cd ~/.urumi
+   mkdir newer
+   mv urumi.db* newer/
+   cp newer/urumi.db.before-upgrade urumi.db
+   ```
+
+Attempts from after the upgrade are not in the copy. They stay in the `newer` folder, so you can put them back when you upgrade again.
+
+If you use `--db`, the copy is next to that file. When you delete an attempt, Urumi deletes it from the copy too. You can delete the copy when you no longer need it.
 
 ## Next
 

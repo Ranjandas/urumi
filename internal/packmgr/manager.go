@@ -158,7 +158,7 @@ func (m *Manager) removeStoredSignIns() {
 			continue
 		}
 		rec.SourceURL = strings.Replace(rec.SourceURL, secret, "", 1)
-		_ = m.store.UpsertInstalledPack(ctx, &rec)
+		_ = m.store.ReplacePackAddress(ctx, rec.ID, rec.SourceURL)
 		// Named in full, or git would look for a repository in the folders above.
 		if gitDir := filepath.Join(m.managedRoot(&rec), ".git"); filepath.IsAbs(gitDir) && isDir(gitDir) {
 			base, _ := splitSourceRef(rec.SourceURL)

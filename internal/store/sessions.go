@@ -448,6 +448,19 @@ func (s *Store) ListReports(ctx context.Context) (map[string]ReportRecord, error
 	return out, rows.Err()
 }
 
+// ReplacePackAddress changes where an installed pack comes from, also in the copy from before the last upgrade.
+func (s *Store) ReplacePackAddress(ctx context.Context, id, url string) error {
+	const query = `UPDATE installed_packs SET source_url = ? WHERE id = ?`
+	// The copy first: if this stops halfway, the database still shows that there is something to replace.
+	if err := s.editCopy(ctx, query, url, id); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, query, url, id); err != nil {
+		return fmt.Errorf("replace pack address: %w", err)
+	}
+	return nil
+}
+
 // UpsertInstalledPack saves or updates an installed pack entry.
 func (s *Store) UpsertInstalledPack(ctx context.Context, rec *InstalledPackRecord) error {
 	now := time.Now().UTC()
