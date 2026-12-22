@@ -23,6 +23,9 @@ const outputDir = process.env.E2E_OUTPUT || tmpdir();
 const home = mkdtempSync(path.join(tmpdir(), 'urumi-e2e-'));
 const MARKER = 'urumi-smoke-verified';
 
+/** Hides the sign-in token, because the output of CI is public. */
+const mask = (text) => text.replace(/#(boot|token)=[^\s)]*/g, '#$1=...');
+
 /** Starts urumi, and returns it with the link that opens and signs in to its page. */
 async function startUrumi() {
   const urumi = spawn(
@@ -40,8 +43,8 @@ async function startUrumi() {
     urumi.stdout.on('data', read);
     urumi.stderr.on('data', read);
     urumi.on('error', reject);
-    urumi.on('exit', (code) => reject(new Error(`urumi ended with ${code}:\n${output}`)));
-    setTimeout(() => reject(new Error(`urumi didn't start:\n${output}`)), 30_000).unref();
+    urumi.on('exit', (code) => reject(new Error(`urumi ended with ${code}:\n${mask(output)}`)));
+    setTimeout(() => reject(new Error(`urumi didn't start:\n${mask(output)}`)), 30_000).unref();
   });
   return { urumi, link: await link };
 }
@@ -136,12 +139,12 @@ try {
     mkdirSync(outputDir, { recursive: true });
     const picture = path.join(outputDir, 'urumi-e2e-failure.png');
     await page.screenshot({ path: picture }).catch(() => undefined);
-    console.error(`${errors.join('\n')}\nA picture of the page: ${picture}`);
+    console.error(`${mask(errors.join('\n'))}\nA picture of the page: ${picture}`);
     throw err;
   }
 } catch (err) {
   failed = true;
-  console.error('FAIL:', err);
+  console.error('FAIL:', mask(String(err?.stack ?? err)));
 } finally {
   await browser?.close();
   if (urumi && urumi.exitCode === null) {
