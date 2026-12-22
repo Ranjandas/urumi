@@ -229,7 +229,7 @@ describe('Target selection across workbench components', () => {
           workstation: workstationLastTarget,
         }}
         targetList={[proxyFirstTarget, workstationLastTarget]}
-        saving={false}
+        saveStatus="saved"
         onUpdateAnswer={vi.fn()}
         onPrevious={vi.fn()}
         onNext={vi.fn()}

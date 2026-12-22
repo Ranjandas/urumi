@@ -14,6 +14,7 @@ import { TerminalPane } from '../components/terminal/TerminalPane';
 import { EditorWorkspace } from '../components/editor/EditorWorkspace';
 import { Button } from '../components/ui/Button';
 import { useLeaveWarning } from '../components/ui/leaveWarning';
+import { AnswerSaver, type SaveState } from '../components/workbench/answerSaver';
 import { BreakOverlay } from '../components/workbench/BreakOverlay';
 import { EnvironmentDrawer } from '../components/workbench/EnvironmentDrawer';
 import { PicturesContext } from '../components/workbench/PackPicture';
@@ -21,6 +22,7 @@ import { QuestionPane } from '../components/workbench/QuestionPane';
 import { QuestionRail } from '../components/workbench/QuestionRail';
 import { SubmitReviewModal } from '../components/workbench/SubmitReviewModal';
 import { normalizeTargets } from '../components/workbench/targetSelection';
+import { UnsavedAnswers } from '../components/workbench/UnsavedAnswers';
 import { WorkbenchHeader } from '../components/workbench/WorkbenchHeader';
 import { isPaneKey, nextPaneIndex } from '../components/workbench/paneCycle';
 import { useZenMode } from '../components/workbench/zenMode';
@@ -45,7 +47,7 @@ export function Workbench({
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
 
   const [submitOpen, setSubmitOpen] = useState(false);
   const [envOpen, setEnvOpen] = useState(false);
@@ -88,8 +90,41 @@ export function Workbench({
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
   const draggingVerticalRef = useRef(false);
   const draggingHorizontalRef = useRef(false);
-  const saveTimerRef = useRef<number | null>(null);
-  const unsavedRef = useRef<{ questionId: string; record: AnswerRecord } | null>(null);
+
+  // The latest answers, also for a second edit before React has drawn the first.
+  const answersRef = useRef<Record<string, AnswerRecord>>({});
+  const showAnswers = useCallback((answers: Record<string, AnswerRecord>) => {
+    answersRef.current = answers;
+    setAnswersMap(answers);
+  }, []);
+
+  const saver = useMemo(
+    () =>
+      new AnswerSaver({
+        save: (record) =>
+          apiClient.upsertAnswer(sessionId, record.questionId, {
+            selected: record.selected,
+            textAnswer: record.textAnswer,
+            flagged: record.flagged,
+            notes: record.notes,
+            steps: record.steps,
+          }),
+        onSaved: ({ questionId, updatedAt, timeSpentSeconds }) => {
+          const shown = answersRef.current[questionId];
+          if (!shown) return;
+          showAnswers({
+            ...answersRef.current,
+            [questionId]: { ...shown, updatedAt, timeSpentSeconds },
+          });
+        },
+        onStates: setSaveStates,
+      }),
+    [sessionId, showAnswers],
+  );
+  useEffect(() => {
+    saver.start();
+    return () => saver.stop();
+  }, [saver]);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -101,7 +136,7 @@ export function Workbench({
       for (const ans of data.answers ?? []) {
         map[ans.questionId] = ans;
       }
-      setAnswersMap(map);
+      showAnswers(map);
       // Time is only recorded for opened questions, so this survives a refresh.
       setVisited(
         new Set(Object.values(map).filter((a) => a.timeSpentSeconds > 0).map((a) => a.questionId)),
@@ -137,7 +172,7 @@ export function Workbench({
     } finally {
       setLoading(false);
     }
-  }, [sessionId]);
+  }, [sessionId, showAnswers]);
 
   useEffect(() => {
     void loadDetail();
@@ -191,9 +226,6 @@ export function Workbench({
 
     return () => {
       ac.abort();
-      if (saveTimerRef.current !== null) {
-        window.clearTimeout(saveTimerRef.current);
-      }
     };
   }, [sessionId, onCompleted]);
 
@@ -269,50 +301,13 @@ export function Workbench({
     };
   }, [activeQuestionId, sessionId]);
 
-  const persistAnswer = useCallback(
-    async (questionId: string, record: AnswerRecord) => {
-      setSaving(true);
-      try {
-        const saved = await apiClient.upsertAnswer(sessionId, questionId, {
-          selected: record.selected,
-          textAnswer: record.textAnswer,
-          flagged: record.flagged,
-          notes: record.notes,
-          steps: record.steps,
-        });
-        setAnswersMap((prev) => ({ ...prev, [questionId]: saved }));
-      } finally {
-        setSaving(false);
-      }
-    },
-    [sessionId],
-  );
-
-  /** Saves the latest edit now instead of waiting for the typing delay. */
-  const flushAnswer = async () => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const unsaved = unsavedRef.current;
-    if (!unsaved) return;
-    unsavedRef.current = null;
-    try {
-      await persistAnswer(unsaved.questionId, unsaved.record);
-    } catch (err) {
-      // Keep the edit, so that the next save or the submit tries again.
-      unsavedRef.current ??= unsaved;
-      throw err;
-    }
-  };
-
   const handleUpdateAnswer = (
     patch: Partial<Pick<AnswerRecord, 'selected' | 'textAnswer' | 'flagged' | 'notes' | 'steps'>>,
     immediate = false,
   ) => {
     if (!activeQuestion) return;
     const qid = activeQuestion.id;
-    const current: AnswerRecord = answersMap[qid] ?? {
+    const current: AnswerRecord = answersRef.current[qid] ?? {
       sessionId,
       questionId: qid,
       selected: [],
@@ -324,30 +319,17 @@ export function Workbench({
       updatedAt: new Date().toISOString(),
     };
     const next: AnswerRecord = { ...current, ...patch };
-    setAnswersMap((prev) => ({ ...prev, [qid]: next }));
-
-    if (unsavedRef.current && unsavedRef.current.questionId !== qid) {
-      void flushAnswer().catch(() => undefined);
-    }
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    unsavedRef.current = { questionId: qid, record: next };
-
-    if (immediate) {
-      void flushAnswer().catch(() => undefined);
-    } else {
-      setSaving(true);
-      saveTimerRef.current = window.setTimeout(() => {
-        void flushAnswer().catch(() => undefined);
-      }, 350);
-    }
+    showAnswers({ ...answersRef.current, [qid]: next });
+    saver.edit(next, immediate);
   };
 
   const handlePause = async () => {
-    // Answers cannot be changed during a break.
-    await flushAnswer();
+    // Answers cannot be changed during a break, so without a save there is no break. The page says why.
+    try {
+      await saver.flush();
+    } catch {
+      return;
+    }
     await apiClient.pauseSession(sessionId);
   };
 
@@ -357,17 +339,19 @@ export function Workbench({
 
   const handleConfirmSubmit = async (keepAlive: boolean) => {
     try {
-      await flushAnswer();
+      await saver.flush();
     } catch (err) {
       // 409: the session is already being graded, so submitting only waits for its result.
-      if (!(err instanceof APIError && err.status === 409)) throw err;
+      if (!(err instanceof APIError && err.status === 409)) {
+        throw new Error("Not submitted, because your latest answers aren't saved. Try again.");
+      }
     }
     await apiClient.submitSession(sessionId, keepAlive);
     onCompleted();
   };
 
   const handleRunCheck = async (questionId: string) => {
-    await flushAnswer().catch(() => undefined);
+    await saver.flush().catch(() => undefined);
     setCheckingMap((prev) => ({ ...prev, [questionId]: true }));
     setCheckErrors((prev) => ({ ...prev, [questionId]: null }));
     try {
@@ -446,6 +430,10 @@ export function Workbench({
   const liveState = timerSnap?.state ?? detail?.session.state;
   useLeaveWarning(liveState === 'active' || liveState === 'paused');
 
+  useEffect(() => {
+    if (liveState) saver.setRunning(liveState === 'active');
+  }, [saver, liveState]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--ground)] text-[var(--ink2)] text-sm">
@@ -504,6 +492,12 @@ export function Workbench({
         onOpenSubmit={() => setSubmitOpen(true)}
         zen={zenMode.zen}
         onToggleZen={zenMode.toggle}
+      />
+
+      <UnsavedAnswers
+        questions={questions}
+        states={saveStates}
+        onRetry={state === 'active' ? () => void saver.flush().catch(() => undefined) : undefined}
       />
 
       {exitedProcesses
@@ -575,7 +569,7 @@ export function Workbench({
               outputs={outputs}
               targets={targetsMap}
               targetList={targetList}
-              saving={saving}
+              saveStatus={saveStates[activeQuestion.id]?.status ?? 'saved'}
               checkResult={checkResults[activeQuestion.id] ?? null}
               checking={checkingMap[activeQuestion.id] ?? false}
               checkError={checkErrors[activeQuestion.id] ?? null}
