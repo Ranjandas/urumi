@@ -20,6 +20,7 @@ import { EnvironmentDrawer } from '../components/workbench/EnvironmentDrawer';
 import { PicturesContext } from '../components/workbench/PackPicture';
 import { QuestionPane } from '../components/workbench/QuestionPane';
 import { QuestionRail } from '../components/workbench/QuestionRail';
+import { isOver, isSettling, SessionOutcome, type SessionStatus } from '../components/workbench/SessionOutcome';
 import { SubmitReviewModal } from '../components/workbench/SubmitReviewModal';
 import { normalizeTargets } from '../components/workbench/targetSelection';
 import { UnsavedAnswers } from '../components/workbench/UnsavedAnswers';
@@ -32,18 +33,24 @@ type WorkspaceLayout = 'editor' | 'split' | 'terminal';
 export interface WorkbenchProps {
   sessionId: string;
   initialQuestionId?: string;
+  /** Opens the score report. */
   onCompleted: () => void;
+  onBackToLibrary: () => void;
 }
 
 export function Workbench({
   sessionId,
   initialQuestionId,
   onCompleted,
+  onBackToLibrary,
 }: WorkbenchProps) {
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null);
   const [answersMap, setAnswersMap] = useState<Record<string, AnswerRecord>>({});
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
   const [timerSnap, setTimerSnap] = useState<TimerSnapshot | null>(null);
+  // From the server's events once they arrive, because the loaded session can be older.
+  const [status, setStatus] = useState<SessionStatus | null>(null);
+  const [keepAlive, setKeepAlive] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -98,6 +105,11 @@ export function Workbench({
     setAnswersMap(answers);
   }, []);
 
+  const onCompletedRef = useRef(onCompleted);
+  useEffect(() => {
+    onCompletedRef.current = onCompleted;
+  }, [onCompleted]);
+
   const saver = useMemo(
     () =>
       new AnswerSaver({
@@ -141,7 +153,9 @@ export function Workbench({
       setVisited(
         new Set(Object.values(map).filter((a) => a.timeSpentSeconds > 0).map((a) => a.questionId)),
       );
-      setTimerSnap({
+      const { state, errorMessage, interrupted } = data.session;
+      setStatus((prev) => (prev ? { ...prev, interrupted } : { state, errorMessage, interrupted }));
+      setTimerSnap((prev) => prev ?? {
         sessionId: data.session.id,
         state: data.session.state,
         remainingSeconds: data.session.remainingSeconds,
@@ -188,17 +202,24 @@ export function Workbench({
           try {
             const snap = JSON.parse(raw) as TimerSnapshot;
             setTimerSnap(snap);
+            // A last tick must not bring back a session that was submitted.
+            setStatus((prev) => {
+              if (prev && (prev.state === snap.state || isSettling(prev.state))) return prev;
+              return { state: snap.state };
+            });
           } catch {
             // Ignore malformed timer snapshot.
           }
         },
         state: (raw) => {
           try {
-            const data = JSON.parse(raw) as { state: SessionState };
-            setTimerSnap((prev) => (prev ? { ...prev, state: data.state } : prev));
-            if (data.state === 'completed' || data.state === 'kept') {
-              onCompleted();
-            }
+            const data = JSON.parse(raw) as { state: SessionState; errorMessage?: string };
+            setStatus((prev) => ({
+              state: data.state,
+              errorMessage: data.errorMessage,
+              // Reconnecting repeats the state. A new one means that something runs the session again.
+              interrupted: prev?.state === data.state ? prev.interrupted : undefined,
+            }));
           } catch {
             // Ignore malformed state update.
           }
@@ -227,7 +248,41 @@ export function Workbench({
     return () => {
       ac.abort();
     };
-  }, [sessionId, onCompleted]);
+  }, [sessionId]);
+
+  const over = status !== null && isOver(status);
+  const loadedState = detail?.session.state;
+  const becameActive = status?.state === 'active' && (loadedState === 'preflight' || loadedState === 'provisioning');
+  // The lab's targets and questions are only known once it is built.
+  useEffect(() => {
+    if (becameActive) void loadDetail();
+  }, [becameActive, loadDetail]);
+
+  // A session that is over shows its report, however it ended. Without one, the page says what happened.
+  const [noReport, setNoReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const lookForReport = useCallback(async () => {
+    setReportError(null);
+    try {
+      return (await apiClient.getSession(sessionId)).session.report !== undefined;
+    } catch (err) {
+      setReportError(err instanceof Error ? err.message : 'Unable to load the session');
+      return null;
+    }
+  }, [sessionId]);
+  const [lookSeq, setLookSeq] = useState(0);
+  useEffect(() => {
+    if (!over) return;
+    let cancelled = false;
+    void lookForReport().then((found) => {
+      if (cancelled || found === null) return;
+      if (found) onCompletedRef.current();
+      else setNoReport(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [over, lookForReport, lookSeq]);
 
   useEffect(() => {
     const handleMove = (e: PointerEvent) => {
@@ -337,7 +392,8 @@ export function Workbench({
     await apiClient.resumeSession(sessionId);
   };
 
-  const handleConfirmSubmit = async (keepAlive: boolean) => {
+  const handleConfirmSubmit = async (keep: boolean) => {
+    setKeepAlive(keep);
     try {
       await saver.flush();
     } catch (err) {
@@ -346,8 +402,13 @@ export function Workbench({
         throw new Error("Not submitted, because your latest answers aren't saved. Try again.");
       }
     }
-    await apiClient.submitSession(sessionId, keepAlive);
-    onCompleted();
+    await submit(keep);
+  };
+
+  const submit = async (keep: boolean) => {
+    const rec = await apiClient.submitSession(sessionId, keep);
+    // The events normally say this too, but they may be cut off.
+    setStatus({ state: rec.state, errorMessage: rec.errorMessage });
   };
 
   const handleRunCheck = async (questionId: string) => {
@@ -427,17 +488,17 @@ export function Workbench({
   }, [layout]);
 
   // Ctrl+W in the terminal closes the tab in most browsers, so ask first while the scenario runs.
-  const liveState = timerSnap?.state ?? detail?.session.state;
+  const liveState = status?.state;
   useLeaveWarning(liveState === 'active' || liveState === 'paused');
 
   useEffect(() => {
     if (liveState) saver.setRunning(liveState === 'active');
   }, [saver, liveState]);
 
-  if (loading) {
+  if (loading || (over && !noReport && !reportError)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--ground)] text-[var(--ink2)] text-sm">
-        Loading active workbench...
+        {over ? 'Opening your score report...' : 'Loading active workbench...'}
       </div>
     );
   }
@@ -448,7 +509,7 @@ export function Workbench({
         <div className="max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 space-y-4 text-center">
           <h1 className="font-display text-lg font-semibold">Unable to load session</h1>
           <p className="text-sm text-[var(--ink2)]">{loadError ?? 'Session missing'}</p>
-          <Button variant="primary" onClick={onCompleted}>
+          <Button variant="primary" onClick={onBackToLibrary}>
             Return to Library
           </Button>
         </div>
@@ -456,7 +517,7 @@ export function Workbench({
     );
   }
 
-  const state = timerSnap?.state ?? detail.session.state;
+  const state = status?.state ?? detail.session.state;
   const remainingSeconds = timerSnap?.remainingSeconds ?? detail.session.remainingSeconds;
   const breakRemainingSeconds =
     timerSnap?.breakRemainingSeconds ?? detail.session.breakRemainingSeconds;
@@ -472,6 +533,42 @@ export function Workbench({
 
   const showTopPane = layout !== 'terminal';
   const showBottomPane = layout !== 'editor';
+
+  if (over && !noReport) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--ground)] p-6">
+        <div className="max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 space-y-4 text-center">
+          <h1 className="font-display text-lg font-semibold">Unable to open the score report</h1>
+          <p role="alert" className="text-sm text-[var(--ink2)]">{reportError}</p>
+          <div className="flex justify-center gap-2.5">
+            <Button variant="primary" onClick={() => setLookSeq((n) => n + 1)}>
+              Try again
+            </Button>
+            <Button variant="secondary" onClick={onBackToLibrary}>
+              Back to Library
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (state !== 'active' && state !== 'paused') {
+    return (
+      <div className="h-screen flex flex-col overflow-hidden bg-[var(--ground)] text-[var(--ink)]">
+        <UnsavedAnswers questions={questions} states={saveStates} />
+        <SessionOutcome
+          packTitle={packTitle}
+          status={status ?? detail.session}
+          allowKeepAlive={detail.session.mode === 'practice' && allowKeepAlive}
+          keepAlive={keepAlive}
+          onKeepAliveChange={setKeepAlive}
+          onRetry={() => submit(keepAlive)}
+          onBackToLibrary={onBackToLibrary}
+        />
+      </div>
+    );
+  }
 
   const pictures = { sessionId: detail.session.id };
 
@@ -506,10 +603,10 @@ export function Workbench({
           <div
             key={proc.name}
             role="alert"
-            className="flex items-start justify-between gap-3 border-b border-[var(--amber)]/35 bg-[var(--amber)]/10 px-4 py-2 text-xs text-[var(--ink)]"
+            className="flex items-start justify-between gap-3 border-b border-[var(--flagf)]/45 bg-[var(--flagt)] px-4 py-2 text-xs text-[var(--ink)]"
           >
             <div className="flex items-start gap-2 min-w-0">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--amber)] mt-0.5" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--flag)] mt-0.5" />
               <div className="min-w-0">
                 <span className="font-semibold">
                   Lab process <code className="font-mono">{proc.name}</code> exited unexpectedly

@@ -217,6 +217,12 @@ function AppShell() {
     [loadCatalog],
   );
 
+  const backToLibrary = useCallback(() => {
+    writeHash('');
+    setRoute({ view: 'library' });
+    void loadCatalog();
+  }, [loadCatalog]);
+
   const handleSubmitInterrupted = useCallback(
     async (sessionId: string) => {
       await apiClient.submitSession(sessionId, false);
@@ -503,9 +509,11 @@ function AppShell() {
 
       {route.view === 'active' && (
         <Workbench
+          key={route.sessionId}
           sessionId={route.sessionId}
           initialQuestionId={focusQuestionBySession[route.sessionId]}
           onCompleted={() => handleCompleted(route.sessionId)}
+          onBackToLibrary={backToLibrary}
         />
       )}
 
@@ -513,12 +521,9 @@ function AppShell() {
         <ScoreReport
           sessionId={route.sessionId}
           versionInfo={versionInfo}
-          onBackToLibrary={() => {
-            writeHash('');
-            setRoute({ view: 'library' });
-            void loadCatalog();
-          }}
+          onBackToLibrary={backToLibrary}
           onPracticeQuestion={handlePracticeQuestion}
+          leftoverLab={sessions.find((s) => s.id === route.sessionId && s.report && (s.state === 'orphaned' || s.interrupted))}
           labKept={sessions.some((s) => s.id === route.sessionId && s.state === 'kept')}
           onStopLab={handleStopLab}
           onOpenAbout={() => setAboutOpen(true)}

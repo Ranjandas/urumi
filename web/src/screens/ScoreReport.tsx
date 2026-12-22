@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
-import type { Report, QuestionCheckResult, VersionInfo } from '../api/types';
+import type { Report, QuestionCheckResult, SessionRecord, VersionInfo } from '../api/types';
 import { UrumiMark } from '../components/brand/UrumiMark';
 import { BladeGauge, type BladeLayer } from '../components/brand/BladeGauge';
 import { InlineMarkdown } from '../components/workbench/InlineMarkdown';
@@ -36,6 +36,8 @@ export interface ScoreReportProps {
   onPracticeQuestion: (packId: string, scenarioId: string, questionId: string) => Promise<void>;
   /** Whether this attempt's lab was kept and has not been stopped yet. */
   labKept: boolean;
+  /** This attempt's session, when its lab could not be removed. */
+  leftoverLab?: SessionRecord;
   onStopLab: (sessionId: string) => Promise<void>;
   onOpenAbout?: () => void;
 }
@@ -53,6 +55,7 @@ export function ScoreReport({
   onBackToLibrary,
   onPracticeQuestion,
   labKept,
+  leftoverLab,
   onStopLab,
   onOpenAbout,
 }: ScoreReportProps) {
@@ -324,6 +327,33 @@ export function ScoreReport({
               closes, until you stop it.
             </span>
             <StopLabButton sessionId={sessionId} onStopLab={onStopLab} variant="secondary" />
+          </div>
+        )}
+
+        {leftoverLab && (
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-[var(--flagf)]/45 bg-[var(--flagt)] px-4 py-3 text-sm">
+            <div role="alert" className="flex min-w-0 flex-1 basis-80 items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--flag)]" aria-hidden />
+              <div className="min-w-0 space-y-1">
+                <p>
+                  <strong className="font-semibold">The lab could not be removed.</strong> Your score is saved, but parts
+                  of the lab may still be running. Remove it here, or run{' '}
+                  <code className="font-mono">urumi cleanup</code> in a terminal.
+                </p>
+                {leftoverLab.errorMessage && (
+                  <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words font-mono-tabular text-xs text-[var(--ink2)]">
+                    {leftoverLab.errorMessage}
+                  </p>
+                )}
+              </div>
+            </div>
+            <StopLabButton
+              sessionId={sessionId}
+              onStopLab={onStopLab}
+              variant="secondary"
+              label="Remove lab"
+              busyLabel="Removing lab..."
+            />
           </div>
         )}
 
