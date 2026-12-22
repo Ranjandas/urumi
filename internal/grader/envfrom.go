@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
+	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/sandbox"
@@ -42,6 +45,29 @@ func ResolveEnvFromWithOptions(
 	targets map[string]driver.TargetEndpoint,
 	scrubber *Scrubber,
 ) (map[string]string, error) {
+	return resolveEnvFrom(ctx, defaultCheckTimeout, sources, rc, baseEnv, hostBase, cleanEnv, drv, targets, scrubber)
+}
+
+// resolveEnvFrom gives each source the time that limit allows, as checks have.
+func resolveEnvFrom(
+	ctx context.Context,
+	limit time.Duration,
+	sources []schema.EnvSource,
+	rc engine.RuntimeContext,
+	baseEnv map[string]string,
+	hostBase map[string]string,
+	cleanEnv bool,
+	drv driver.Driver,
+	targets map[string]driver.TargetEndpoint,
+	scrubber *Scrubber,
+) (_ map[string]string, err error) {
+	// The checks that need these values then count as errors, and the rest are graded.
+	defer func() {
+		if crash := recover(); crash != nil {
+			err = fmt.Errorf("Urumi crashed while it loaded the values for this check: %v", crash)
+			log.Printf("envFrom: %s\n%s", scrubber.ScrubString(err.Error()), debug.Stack())
+		}
+	}()
 	merged := make(map[string]string, len(rc.Vars)+len(baseEnv))
 	for k, v := range rc.Vars {
 		merged[k] = v
@@ -83,6 +109,15 @@ func ResolveEnvFromWithOptions(
 	}
 
 	for _, src := range sources {
+		srcCtx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		// limited explains an error that is there because the source ran out of time.
+		limited := func(err error) error {
+			if err != nil && ctx.Err() == nil && errors.Is(srcCtx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("it did not finish within %s and was stopped", limit)
+			}
+			return err
+		}
 		isSecret := true
 		if src.Secret != nil {
 			isSecret = *src.Secret
@@ -118,9 +153,9 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "file":
-			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
+			raw, found, err := readEnvFileContent(srcCtx, policy, src, path, drv, targets)
 			if err != nil {
-				return merged, err
+				return merged, limited(err)
 			}
 			if !found {
 				if src.Optional {
@@ -134,9 +169,9 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "dotenv":
-			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
+			raw, found, err := readEnvFileContent(srcCtx, policy, src, path, drv, targets)
 			if err != nil {
-				return merged, err
+				return merged, limited(err)
 			}
 			if !found {
 				if src.Optional {
@@ -150,9 +185,9 @@ func ResolveEnvFromWithOptions(
 			}
 
 		case "json", "yaml", "yml":
-			raw, found, err := readEnvFileContent(ctx, policy, src, path, drv, targets)
+			raw, found, err := readEnvFileContent(srcCtx, policy, src, path, drv, targets)
 			if err != nil {
-				return merged, err
+				return merged, limited(err)
 			}
 			if !found {
 				if src.Optional {
@@ -175,8 +210,8 @@ func ResolveEnvFromWithOptions(
 				HostBase: hostBase,
 				CleanEnv: cleanEnv,
 			}
-			stdout, stderr, code, _, err := execCommandRaw(ctx, src.Where, src.Target, cmdStr, "", nil, false, execEnv, drv, targets)
-			if err != nil {
+			stdout, stderr, code, _, err := execCommandRaw(srcCtx, src.Where, src.Target, cmdStr, "", nil, false, execEnv, drv, targets)
+			if err = limited(err); err != nil {
 				if src.Optional {
 					continue
 				}

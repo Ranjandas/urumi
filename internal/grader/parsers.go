@@ -71,9 +71,19 @@ func parseLines(raw string) []any {
 	return out
 }
 
+// parseINI reads sections and keys. A file may have a top-level key and a section with the same name. The section
+// is used then, because it holds more.
 func parseINI(raw string) map[string]any {
 	root := make(map[string]any)
 	section := ""
+	sectionMap := func() map[string]any {
+		m, ok := root[section].(map[string]any)
+		if !ok {
+			m = make(map[string]any)
+			root[section] = m
+		}
+		return m
+	}
 	scanner := bufio.NewScanner(strings.NewReader(raw))
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -83,9 +93,7 @@ func parseINI(raw string) map[string]any {
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			section = strings.TrimSpace(line[1 : len(line)-1])
 			if section != "" {
-				if _, ok := root[section]; !ok {
-					root[section] = make(map[string]any)
-				}
+				sectionMap()
 			}
 			continue
 		}
@@ -96,11 +104,10 @@ func parseINI(raw string) map[string]any {
 		key := strings.TrimSpace(line[:eq])
 		val := strings.TrimSpace(line[eq+1:])
 		val = strings.Trim(val, `"'`)
-		if section == "" {
+		if section != "" {
+			sectionMap()[key] = val
+		} else if _, isSection := root[key].(map[string]any); !isSection {
 			root[key] = val
-		} else {
-			secMap, _ := root[section].(map[string]any)
-			secMap[key] = val
 		}
 	}
 	return root

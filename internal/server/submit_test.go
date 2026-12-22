@@ -15,6 +15,7 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/supervisor"
+	"github.com/Ranjandas/urumi/pkg/driver"
 )
 
 // slowPackDir writes a pack whose single check takes checkSeconds and passes only while the lab is up.
@@ -518,5 +519,35 @@ func TestInterruptedSessions(t *testing.T) {
 	}
 	if rep, err := srv.store.GetReport(t.Context(), sid); err != nil || !rep.Passed {
 		t.Errorf("report = %+v, %v, want a passing report", rep, err)
+	}
+}
+
+type crashingDriver struct{ driver.Driver }
+
+func (crashingDriver) Teardown(context.Context, driver.SessionContext, driver.LogSink) error {
+	panic("boom")
+}
+
+func TestCrashWhileFinishingASessionIsContained(t *testing.T) {
+	packs, _ := slowPackDir(t, "0")
+	srv, baseURL, _ := newTestServer(t, []string{packs})
+	sid := startSlowSession(t, srv, baseURL)
+	srv.mu.Lock()
+	ls := srv.sessions[sid]
+	real := ls.driver
+	ls.driver = crashingDriver{real}
+	srv.mu.Unlock()
+	t.Cleanup(func() { _ = real.Teardown(context.Background(), ls.sessionCtx, nil) })
+
+	// As the clock calls it, without an HTTP server that would catch the crash.
+	if _, err := srv.finalizeSession(t.Context(), sid, false); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("err = %v", err)
+	}
+	rec := sessionInDetail(t, srv, baseURL, sid)
+	if rec.State != "orphaned" || rec.Report == nil || !strings.Contains(rec.ErrorMessage, "boom") {
+		t.Errorf("session after a crash = %+v", rec)
+	}
+	if srv.finalizeInProgress(sid) != nil {
+		t.Error("the session still counts as being finished")
 	}
 }

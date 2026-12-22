@@ -100,7 +100,7 @@ Use `content` with `contains` or `matches` (a regular expression). See the examp
       contains: "Hello, Urumi"
 ```
 
-The command runs with `sh -c`. Set `workdir` to run it in a folder.
+The command runs with `sh -c`. Set `workdir` to run it in a folder. If the folder doesn't exist, the check fails without running the command.
 
 ### Values inside JSON, YAML and other files
 
@@ -178,7 +178,7 @@ Combine rules with `any_of`, `all_of` and `not`, or write one expression with `c
 
 ### Your own script
 
-When no probe fits, write a script. It must print one line of JSON with `passed`, and can add a `message`.
+When no probe fits, write a script. It must print one line of JSON with `passed`, and can add a `message`, or a `score` for partial credit.
 
 ```yaml
 - id: grader-script

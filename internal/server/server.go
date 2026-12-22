@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -2901,7 +2903,7 @@ func (s *Server) finalizeInProgress(id string) *finalizeRun {
 // finalizeSession grades a session, saves its report and tears its lab down. Concurrent calls for the
 // same session, such as a double submit or a submit as the time runs out, share one run and its
 // result. The run outlives ctx, so closing the browser tab does not interrupt it.
-func (s *Server) finalizeSession(ctx context.Context, id string, keepAlive bool) (*store.SessionRecord, error) {
+func (s *Server) finalizeSession(ctx context.Context, id string, keepAlive bool) (rec *store.SessionRecord, err error) {
 	s.finalizeMu.Lock()
 	if run := s.finalizing[id]; run != nil {
 		s.finalizeMu.Unlock()
@@ -2924,6 +2926,12 @@ func (s *Server) finalizeSession(ctx context.Context, id string, keepAlive bool)
 	s.finalizeMu.Unlock()
 
 	defer func() {
+		// The clock starts this on its own goroutine, where a crash would stop Urumi and every other lab.
+		if crash := recover(); crash != nil {
+			log.Printf("finish session %s: %v\n%s", id, crash, debug.Stack())
+			run.rec, run.err = nil, s.finalizeCrashed(ctx, id, crash)
+		}
+		rec, err = run.rec, run.err
 		cancelGrading()
 		s.finalizeMu.Lock()
 		delete(s.finalizing, id)
@@ -2932,6 +2940,42 @@ func (s *Server) finalizeSession(ctx context.Context, id string, keepAlive bool)
 	}()
 	run.rec, run.err = s.runFinalize(ctx, gradeCtx, id, keepAlive)
 	return run.rec, run.err
+}
+
+// finalizeCrashed leaves a session whose grading or teardown crashed in a state that people can act on.
+func (s *Server) finalizeCrashed(ctx context.Context, id string, crash any) error {
+	rec, err := s.store.GetSession(ctx, id)
+	if err != nil || rec.State != string(engine.StateCleaningUp) {
+		err := fmt.Errorf("%w: Urumi crashed: %v", errGradingFailed, crash)
+		s.gradingStopped(ctx, id, err)
+		return err
+	}
+	err = fmt.Errorf("Urumi crashed while it removed the lab: %v", crash)
+	if _, tErr := engine.TransitionSession(ctx, s.store, id, engine.StateOrphaned, err.Error()); tErr != nil {
+		return errors.Join(err, tErr)
+	}
+	s.mu.Lock()
+	delete(s.sessions, id)
+	s.mu.Unlock()
+	s.broadcast(id, "state", map[string]any{
+		"sessionId":    id,
+		"state":        string(engine.StateOrphaned),
+		"errorMessage": err.Error(),
+	})
+	return err
+}
+
+// gradingStopped tells the page why a session could not be graded, if it is still waiting for its grade.
+func (s *Server) gradingStopped(ctx context.Context, id string, reason error) {
+	grading := string(engine.StateGrading)
+	if err := s.store.CompareAndSetSessionState(ctx, id, grading, grading, reason.Error(), nil, nil); err != nil {
+		return
+	}
+	s.broadcast(id, "state", map[string]any{
+		"sessionId":    id,
+		"state":        grading,
+		"errorMessage": reason.Error(),
+	})
 }
 
 func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive bool) (*store.SessionRecord, error) {
@@ -2986,12 +3030,7 @@ func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive
 
 	if err := s.gradeAndPersistReport(gradeCtx, rec, ls); err != nil {
 		err = fmt.Errorf("%w: %w", errGradingFailed, err)
-		_ = s.store.UpdateSessionState(ctx, id, string(engine.StateGrading), err.Error(), nil, nil)
-		s.broadcast(id, "state", map[string]any{
-			"sessionId":    id,
-			"state":        string(engine.StateGrading),
-			"errorMessage": err.Error(),
-		})
+		s.gradingStopped(ctx, id, err)
 		return nil, err
 	}
 

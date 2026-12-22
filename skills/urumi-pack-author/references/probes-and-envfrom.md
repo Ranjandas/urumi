@@ -17,7 +17,7 @@ Do **not** invent top-level keys inside `assert` (for instance, do not write `co
 | `user` | `name`, optional `where`, `target` | `name`, `exists`, `uid`, `gid`, `shell`, `groups` |
 | `group` | `name`, optional `where`, `target` | `name`, `exists`, `gid`, `members` |
 | `env` | `name`, optional `where`, `target` | `name`, `exists`, `value` |
-| `script` | `run`, optional `where`, `target` | Custom script returning JSON `{passed, score, maxScore, message}` on stdout |
+| `script` | `run`, optional `where`, `target` | Custom script returning JSON `{passed, score, maxScore, message}` on stdout. `score` is out of `maxScore` (default: the check's `weight`), limited to 0 to `maxScore`; `weight` decides what it is worth |
 
 ## Common Assertion Patterns
 
@@ -75,7 +75,9 @@ Checks have no `timeout` field; `pack validate` rejects one. Limits per probe:
 - Every check of a question stops after the question's `grading.timeout`, or after 2 minutes without it (in Urumi 0.5.0 and later; before 0.5.0 there is no limit, and a `command` or `script` check that hangs stalls grading).
 - `http` requests also stop after 15 seconds, and `port`/`tcp` connections after 3.
 
-A check that runs out of time counts as an error, not a fail, and the report is marked incomplete.
+- Each `envFrom` source has the same limit as a check. The checks that need a source that runs out of time count as errors; the rest are graded.
+
+A check whose `workdir` is missing fails without running its command. A check that runs out of time counts as an error, not a fail, and the report is marked incomplete.
 
 ```yaml
 questions:

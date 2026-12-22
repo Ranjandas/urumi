@@ -463,6 +463,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		CleanEnv:  envState.CleanEnv,
 	})
 	report.BaselineReport = baseline
+	logWarnings(logLine, "baseline", baseline)
 	for _, q := range baseline.Questions {
 		for _, c := range q.Checks {
 			if !c.Passed {
@@ -530,6 +531,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		CleanEnv:  envState.CleanEnv,
 	})
 	report.SolvedReport = solved
+	logWarnings(logLine, "solved", solved)
 
 	if !solved.Passed || solved.Score < solved.MaxScore {
 		err := fmt.Errorf("solved grade did not achieve 100%% (passed=%v incomplete=%v errors=%d score=%.1f/%.1f)", solved.Passed, solved.IsIncomplete(), solved.EffectiveErrorCount(), solved.Score, solved.MaxScore)
@@ -540,6 +542,17 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	report.Passed = true
 	logLine(fmt.Sprintf("[solved] PASS (%.1f/%.1f, %.1f%%)", solved.Score, solved.MaxScore, solved.Percentage))
 	return report, nil
+}
+
+// logWarnings shows the mistakes that grading found in the checks themselves.
+func logWarnings(logLine func(string), phase string, rep *grader.Report) {
+	for _, q := range rep.Questions {
+		for _, c := range q.Checks {
+			if c.Warning != "" {
+				logLine(fmt.Sprintf("[%s] WARNING: check %s/%s: %s", phase, q.QuestionID, c.CheckID, c.Warning))
+			}
+		}
+	}
 }
 
 func selectProfile(p *schema.Scenario, requested string) (string, schema.ProfileSpec, error) {
