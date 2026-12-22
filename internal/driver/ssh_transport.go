@@ -118,15 +118,36 @@ func dialSSH(ctx context.Context, cfg sshTargetConfig) (*ssh.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dial ssh %s: %w", cfg.Addr, err)
 	}
+	// A machine that is still starting may accept the connection and then say nothing. ssh.NewClientConn has no
+	// limit of its own, so the connection gets one until the handshake is done.
+	stopOnCancel := closeOnCancel(ctx, conn)
+	deadline := time.Now().Add(cfg.Timeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
 	c, chans, reqs, err := ssh.NewClientConn(conn, cfg.Addr, sshCfg)
-	if err != nil {
+	stopOnCancel()
+	if err == nil {
+		err = conn.SetDeadline(time.Time{})
+	}
+	if err != nil || ctx.Err() != nil {
 		_ = conn.Close()
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("ssh handshake %s: %w", cfg.Addr, ctx.Err())
+		}
 		if hostKeyErr != nil {
 			return nil, hostKeyErr
 		}
 		return nil, fmt.Errorf("ssh handshake %s: %w", cfg.Addr, err)
 	}
 	return ssh.NewClient(c, chans, reqs), nil
+}
+
+// closeOnCancel closes c when ctx is cancelled, which ends whatever waits on it. Call the returned function when
+// the wait is over.
+func closeOnCancel(ctx context.Context, c io.Closer) (stop func() bool) {
+	return context.AfterFunc(ctx, func() { _ = c.Close() })
 }
 
 // SSHExec executes a non-interactive command over SSH.
@@ -148,7 +169,9 @@ func SSHExec(ctx context.Context, target driver.TargetEndpoint, req driver.ExecR
 	}
 	defer client.Close()
 
+	stopOnCancel := closeOnCancel(execCtx, client)
 	sess, err := client.NewSession()
+	stopOnCancel()
 	if err != nil {
 		return nil, fmt.Errorf("ssh new session: %w", err)
 	}
@@ -229,6 +252,7 @@ func SSHOpenPTY(ctx context.Context, target driver.TargetEndpoint, opts driver.P
 	if err != nil {
 		return nil, err
 	}
+	defer closeOnCancel(ctx, client)()
 
 	sess, err := client.NewSession()
 	if err != nil {
@@ -351,6 +375,7 @@ func (fs *SFTPFS) withClient(ctx context.Context, fn func(*sftp.Client) error) e
 		return err
 	}
 	defer sshClient.Close()
+	defer closeOnCancel(ctx, sshClient)()
 
 	sftpClient, err := sftp.NewClient(sshClient)
 	if err != nil {

@@ -51,8 +51,10 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 			sandbox.HideData(dbPath)
 			baseDir := filepath.Dir(dbPath)
 			stateDir := filepath.Join(baseDir, "sessions")
-			_ = engine.RepairStateTreePermissions(stateDir)
-			_ = engine.RepairStateTreePermissions(filepath.Join(baseDir, "terraform-state"))
+			if !dryRun {
+				_ = engine.RepairStateTreePermissions(stateDir)
+				_ = engine.RepairStateTreePermissions(filepath.Join(baseDir, "terraform-state"))
+			}
 
 			st, err := store.Open(dbPath)
 			if err != nil {
