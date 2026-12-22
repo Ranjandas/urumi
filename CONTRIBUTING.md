@@ -34,6 +34,10 @@ Some driver tests use Docker. If you change a pack, also run:
 ./bin/urumi pack test ./packs/smoke-local --trust
 ```
 
+## Log
+
+`urumi ui` and `urumi cleanup` write a log that people attach to bug reports. Use `log/slog`, with the session ID under `session`. Report an error once: `engine.TransitionSession` already logs the reason for a state change, and `applog.Failed` is for errors that would otherwise be dropped. Start background work with `defer applog.Recover(...)`. Never log an answer, a note, a command's arguments or a web address's query. `applog.Hide` keeps a secret value out.
+
 ## Pull requests
 
 - Add a test that fails without your change.

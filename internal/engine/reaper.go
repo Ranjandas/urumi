@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/Ranjandas/urumi/internal/applog"
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/internal/supervisor"
@@ -523,8 +525,10 @@ func (r *Reaper) markOrphanedIfPresent(ctx context.Context, sessionID, errMsg st
 		return
 	}
 	if CanTransition(SessionState(rec.State), StateOrphaned) {
-		_, _ = TransitionSession(ctx, r.store, sessionID, StateOrphaned, errMsg)
+		_, err := TransitionSession(ctx, r.store, sessionID, StateOrphaned, errMsg)
+		applog.Failed("mark the lab that is left", err, "session", sessionID)
 		return
 	}
-	_ = r.store.UpdateSessionState(ctx, sessionID, string(StateOrphaned), errMsg, nil, nil)
+	slog.Error("a lab could not be removed", "session", sessionID, "error", errMsg)
+	applog.Failed("mark the lab that is left", r.store.UpdateSessionState(ctx, sessionID, string(StateOrphaned), errMsg, nil, nil), "session", sessionID)
 }

@@ -102,6 +102,7 @@ Urumi keeps your scenarios, attempts and score reports in the `.urumi` folder in
 
 - Values a scenario marks as secret, such as passwords loaded with `envFrom`, are hidden in results and reports.
 - During an attempt, the checks and expected answers stay in the `urumi` program. They are never sent to the browser.
+- Urumi writes a [log](/help/troubleshooting/#report-a-problem) in the same folder, without your answers, your notes or the values it knows are secret. A lab's commands can't read it when they run in the sandbox.
 - Urumi sends nothing about you or your attempts anywhere. It goes online only to download the packs and catalogs you add, and for whatever your labs do.
 
 Everything runs and is graded on your own computer, so a score report is a practice result, not a proctored one. Someone with the pack can read its answers.

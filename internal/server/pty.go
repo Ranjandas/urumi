@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/applog"
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/store"
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -97,6 +98,7 @@ func newManagedPTY(key, id, sessionID, targetID string, sess driver.PTYSession, 
 }
 
 func (m *managedPTY) readLoop() {
+	defer applog.Recover("read a terminal", "session", m.sessionID)
 	defer func() {
 		m.mu.Lock()
 		m.closed = true

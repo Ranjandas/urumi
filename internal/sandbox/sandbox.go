@@ -193,7 +193,7 @@ func HideData(dbPath string) {
 			dataPaths = append(dataPaths, file+suffix)
 		}
 	}
-	for _, name := range []string{"sessions", "packs", "tools", "terraform-state", ".minikube"} {
+	for _, name := range []string{"sessions", "packs", "tools", "terraform-state", ".minikube", "logs"} {
 		dataPaths = append(dataPaths, filepath.Join(dir, name))
 	}
 }

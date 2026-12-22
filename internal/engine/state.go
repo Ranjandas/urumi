@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/store"
@@ -111,5 +112,10 @@ func TransitionSession(ctx context.Context, st *store.Store, sessionID string, n
 	if err := st.CompareAndSetSessionState(ctx, sessionID, cur.State, string(next), errMsg, startedAt, finishedAt); err != nil {
 		return nil, fmt.Errorf("session state transition %q -> %q: %w", from, next, err)
 	}
+	level, args := slog.LevelInfo, []any{"session", sessionID, "from", from, "to", next}
+	if errMsg != "" {
+		level, args = slog.LevelWarn, append(args, "error", errMsg)
+	}
+	slog.Log(ctx, level, "session state", args...)
 	return st.GetSession(ctx, sessionID)
 }

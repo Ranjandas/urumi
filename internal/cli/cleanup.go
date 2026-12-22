@@ -70,6 +70,8 @@ pack and no session still needs them. A lab that needs one again downloads it ag
 				return cleanupTools(cmd, st, baseDir, dryRun, yes, jsonOut)
 			}
 
+			defer openLog(cmd, baseDir, false)()
+
 			reg, closeDrivers, err := newDefaultDriverRegistry(baseDir, baseDir)
 			if err != nil {
 				return err

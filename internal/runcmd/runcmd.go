@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -89,6 +91,7 @@ func Run(ctx context.Context, cmd *exec.Cmd, opts Options) (Result, error) {
 		return nil
 	}
 
+	started := time.Now()
 	err := grp.start()
 	if err == nil {
 		err = cmd.Wait()
@@ -106,6 +109,8 @@ func Run(ctx context.Context, cmd *exec.Cmd, opts Options) (Result, error) {
 	for _, lw := range lines {
 		lw.flush()
 	}
+	// Not the arguments, which can hold a secret.
+	slog.Debug("command", "program", filepath.Base(cmd.Path), "took", time.Since(started).Round(time.Millisecond), "error", err)
 	return Result{Stdout: stdout.String(), Stderr: stderr.String()}, err
 }
 

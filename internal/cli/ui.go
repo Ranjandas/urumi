@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -51,6 +52,7 @@ func newUICmd() *cobra.Command {
 	var packDirs []string
 	var dbPath string
 	var noOpen bool
+	var debug bool
 
 	cmd := &cobra.Command{
 		Use:   "ui",
@@ -73,6 +75,7 @@ func newUICmd() *cobra.Command {
 
 			sandbox.HideData(dbPath)
 			baseDir := filepath.Dir(dbPath)
+			defer openLog(cmd, baseDir, debug)()
 			stateDir := filepath.Join(baseDir, "sessions")
 			_ = engine.RepairStateTreePermissions(stateDir)
 			_ = engine.RepairStateTreePermissions(filepath.Join(baseDir, "terraform-state"))
@@ -112,6 +115,7 @@ func newUICmd() *cobra.Command {
 			fmt.Fprintf(out, "Open browser: %s\n", authURL)
 			fmt.Fprintln(out, "Closed the browser tab? Open this link again to get back to your lab. It works until Urumi stops.")
 			if w := sandbox.Warning(); w != "" {
+				slog.Warn("sandbox", "warning", w)
 				fmt.Fprintf(cmd.ErrOrStderr(), "\n%s\n\n", w)
 			}
 
@@ -141,6 +145,7 @@ func newUICmd() *cobra.Command {
 	cmd.Flags().IntVar(&port, "port", 0, "TCP port on 127.0.0.1 to listen on (0 picks an ephemeral port)")
 	cmd.Flags().StringSliceVar(&packDirs, "pack-dir", nil, "Folders to search for scenarios")
 	cmd.Flags().StringVar(&dbPath, "db", "", "Path to Urumi SQLite database")
+	cmd.Flags().BoolVar(&debug, "debug", false, "Log more, and show the log in the terminal")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "Do not automatically open the browser")
 	return cmd
 }

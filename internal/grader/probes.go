@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -106,7 +106,7 @@ func runCheckSafely(chk schema.CheckSpec, scrubber *Scrubber, run func() CheckRe
 			return
 		}
 		msg := fmt.Sprintf("Urumi crashed while it ran this check: %v", crash)
-		log.Printf("check %q: %s\n%s", chk.ID, scrubber.ScrubString(msg), debug.Stack())
+		slog.Error("crash", "doing", "run a check", "check", chk.ID, "error", scrubber.ScrubString(msg), "stack", string(debug.Stack()))
 		maxScore := chk.Weight
 		if maxScore <= 0 {
 			maxScore = 100
