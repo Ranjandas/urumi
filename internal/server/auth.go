@@ -223,6 +223,11 @@ func (s *Server) handleAuthExchange(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Checked before the code is used up, so that another user can't make it fail for the person.
+	if fromAnotherUser(r) {
+		writeError(w, http.StatusForbidden, "only the person who started Urumi can use this sign-in link")
+		return
+	}
 	if !s.consumeBootCode(req.Code) {
 		writeError(w, http.StatusUnauthorized, "invalid or expired boot code")
 		return

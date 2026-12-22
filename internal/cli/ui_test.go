@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -338,5 +339,16 @@ questions:
 	rec2, err := st2.GetSession(ctx, out2.Session.ID)
 	if err != nil || rec2.State != string(engine.StateOrphaned) {
 		t.Fatalf("expected orphaned state after second Ctrl+C, got %+v err=%v", rec2, err)
+	}
+}
+
+func TestBrowserCommandHidesTheSignInCode(t *testing.T) {
+	const url = "http://127.0.0.1:1/#boot=abc"
+	cmd := browserCommand("darwin", url)
+	if strings.Contains(strings.Join(cmd.Args, " "), "abc") {
+		t.Errorf("the sign-in code is in the arguments: %v", cmd.Args)
+	}
+	if in, err := io.ReadAll(cmd.Stdin); err != nil || string(in) != "open location \""+url+"\"\n" {
+		t.Errorf("script = %q, %v", in, err)
 	}
 }

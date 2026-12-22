@@ -41,7 +41,7 @@ urumi pack add https://github.com/Ranjandas/urumi.git --subpath packs/smoke-loca
 
 Addresses must start with `https://` or use SSH, so that nobody on the network can change the pack. If you already have a pack with the same ID from another address, Urumi asks before it replaces it (`--replace` on the command line).
 
-Urumi clones the repository into `~/.urumi/packs/`. You need `git` installed. For a private repository, use an address that your `git` can already sign in to, such as an SSH address.
+Urumi clones the repository into `~/.urumi/packs/`. You need `git` installed. For a private repository, use an address that your `git` can already sign in to, such as an SSH address. Urumi refuses an address with a password or token in it.
 
 You can do the same in the app. In the Library, paste the address into **Add a pack from Git or local path** at the bottom of the list and select **Add**.
 

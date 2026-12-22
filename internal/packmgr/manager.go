@@ -137,7 +137,34 @@ func New(cfg Config) *Manager {
 		httpClient:     &checked,
 	}
 	m.recoverInterrupted()
+	m.removeStoredSignIns()
 	return m
+}
+
+// removeStoredSignIns removes the sign-in details that earlier versions kept with a pack's address, in the
+// database and in the pack's clone. Updates then sign in the way git does.
+func (m *Manager) removeStoredSignIns() {
+	if m.store == nil {
+		return
+	}
+	ctx := context.Background()
+	installed, err := m.store.ListInstalledPacks(ctx)
+	if err != nil {
+		return
+	}
+	for _, rec := range installed {
+		secret := signIn(rec.SourceURL)
+		if rec.SourceType != "git" || secret == "" {
+			continue
+		}
+		rec.SourceURL = strings.Replace(rec.SourceURL, secret, "", 1)
+		_ = m.store.UpsertInstalledPack(ctx, &rec)
+		// Named in full, or git would look for a repository in the folders above.
+		if gitDir := filepath.Join(m.managedRoot(&rec), ".git"); filepath.IsAbs(gitDir) && isDir(gitDir) {
+			base, _ := splitSourceRef(rec.SourceURL)
+			_, _ = git(ctx, "", "", "--git-dir="+gitDir, "remote", "set-url", "origin", base)
+		}
+	}
 }
 
 // CheckMinAppVersion validates whether the current Urumi version satisfies a pack's minAppVersion.
@@ -446,6 +473,9 @@ func (m *Manager) resolveSource(ctx context.Context, opts AddOptions) (source, e
 		}
 	}
 
+	if err := checkNoSignIn(rawSrc); err != nil {
+		return source{}, err
+	}
 	baseSrc, hashRef := splitSourceRef(rawSrc)
 	if ref == "" {
 		ref = hashRef

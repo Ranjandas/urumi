@@ -96,12 +96,17 @@ func newUICmd() *cobra.Command {
 			}
 
 			if !noOpen {
-				openURL := authURL
-				if bootURL, bootErr := srv.MintAutoOpenURL(); bootErr == nil {
-					openURL = bootURL
+				// Never the link above: its key works until Urumi stops, and a program's arguments are no secret.
+				openURL, err := srv.MintAutoOpenURL()
+				if err != nil {
+					return err
 				}
 				go func() {
-					_ = openBrowser(openURL)
+					start := time.Now()
+					// Later, it is the browser that ended, on systems where the command waits for it.
+					if err := browserCommand(runtime.GOOS, openURL).Run(); err != nil && time.Since(start) < 10*time.Second {
+						fmt.Fprintln(cmd.ErrOrStderr(), "The browser didn't open. Open the link above yourself.")
+					}
 				}()
 			}
 
@@ -259,17 +264,21 @@ func newDefaultDriverRegistry(baseDir, dataDir string) (*pkgdriver.Registry, fun
 	return reg, closePlugins, nil
 }
 
-func openBrowser(targetURL string) error {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
+// browserCommand returns the command that opens targetURL, which holds a sign-in code, in the browser.
+func browserCommand(goos, targetURL string) *exec.Cmd {
+	switch goos {
 	case "darwin":
-		cmd = exec.Command("open", targetURL)
+		// Other users can see a program's arguments, so the address goes through standard input.
+		cmd := exec.Command("osascript", "-")
+		cmd.Stdin = strings.NewReader(fmt.Sprintf("open location %q\n", targetURL))
+		return cmd
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", targetURL)
+		return exec.Command("cmd", "/c", "start", targetURL)
 	default:
-		cmd = exec.Command("xdg-open", targetURL)
+		// The browser itself is started with the address as an argument, so the server checks that the one
+		// who uses the code is the person who runs Urumi.
+		return exec.Command("xdg-open", targetURL)
 	}
-	return cmd.Start()
 }
 
 // defaultCatalogURL is the catalog that `urumi ui` subscribes new installs to, unless URUMI_NO_DEFAULT_CATALOG is set.
