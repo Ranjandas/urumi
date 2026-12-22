@@ -50,7 +50,7 @@ infrastructure:
 | `capabilities` | What it adds |
 | --- | --- |
 | `terminal: true` | Terminals on this target. Opt-in (`false` if omitted). At least one target in a profile must set `terminal: true`, unless every target uses `transport.type: http-proxy`. |
-| `webTab: true` | **Open web tab** in the Environment panel, for targets with a web address. |
+| `webTab: true` | **Open web tab** in the Environment panel, for targets with a web address. Connects only to this computer and the lab's own machines unless the profile sets `sandbox.network: internet`, and never to link-local or cloud metadata addresses. Packs must not rely on a web tab's address. |
 | `editor.enabled: true` | The file tree and editor. `editor.rootPath` is the folder it shows. |
 
 Set `default: true` on one target to choose which machine opens first in the terminal and editor. Without `default: true`, Urumi opens the first declared target that supports each capability.
@@ -197,6 +197,7 @@ To make a pack work in the sandbox:
 - Don't download anything from a host script. Put downloads in a container image, or run them on a target.
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
+- Don't rely on terminals reading the pack folder, on a web tab's address, or on reaching link-local or cloud metadata addresses.
 
 Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the scenario starts. It includes:
 
@@ -223,7 +224,7 @@ profiles:
 
 | Setting | What it allows |
 | --- | --- |
-| `network: internet` | Connections to any address, and looking up names, for commands and for `http`, `port` and `dns` checks. Without it, `local`: this computer only, and for checks the lab's own machines too. |
+| `network: internet` | Connections to any address, and looking up names, for commands, web tabs, and `http`, `port` and `dns` checks. Without it, `local`: this computer only, and for checks and web tabs the lab's own machines too. |
 | `read` | Reading these files and folders, by commands and by checks. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
 | `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet: there the scenario page blocks the profile before Start. |
 

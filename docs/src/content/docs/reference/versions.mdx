@@ -35,6 +35,13 @@ Versions before 1.0 are previews, published on GitHub as pre-releases. The forma
 
 Until 1.0, Homebrew and the install script install the newest preview. After 1.0, they install the latest release that isn't a preview. See [Install a preview](/get-started/install/#install-a-preview).
 
+## What can change
+
+- Urumi's local HTTP API, web addresses, ports, and the form of the sign-in link are internal and can change between versions.
+- Packs must not depend on a web tab's address, on terminals reading the pack folder, or on reaching link-local (`169.254.0.0/16`, `fe80::/10`) or cloud metadata addresses.
+- Packs should publish Compose ports on `127.0.0.1` only.
+- One Urumi process is for one person. Remote use isn't supported yet, though VM tools that forward loopback ports (such as Lima and WSL2) may work.
+
 ## Check your version
 
 ```sh

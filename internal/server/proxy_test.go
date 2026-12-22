@@ -8,12 +8,15 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
+	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 	"github.com/coder/websocket"
 )
@@ -451,5 +454,142 @@ func TestPerTargetProxyListeners(t *testing.T) {
 	srv.proxies.CloseSession("sess-proxy")
 	if _, err := noRedirect.Get(tab.Origin + "/dashboard/"); err == nil {
 		t.Fatal("expected listener to refuse connections after CloseSession")
+	}
+}
+
+func TestWebTabNetworkLimits(t *testing.T) {
+	metadataURLs := map[string]string{
+		"imds-v4":    "http://169.254.169.254/latest/meta-data/",
+		"ec2-v6":     "http://[fd00:ec2::254]/latest/meta-data/",
+		"gcp-v6":     "http://[fd20:ce::254]/",
+		"alibaba":    "http://100.100.100.200/",
+		"gcp-name":   "http://metadata.google.internal/",
+		"gcp-domain": "http://metadata.goog/",
+	}
+	makeSession := func(t *testing.T, srv *Server, id string, envOff bool, perms sandbox.Permissions, targets orderedTargets) {
+		t.Helper()
+		if envOff {
+			t.Setenv(sandbox.EnvVar, "off")
+		} else {
+			t.Setenv(sandbox.EnvVar, "on")
+		}
+		if err := sandbox.Record(filepath.Join(srv.stateDir, id), perms); err != nil {
+			t.Fatalf("record sandbox permissions: %v", err)
+		}
+		topoBytes, _ := json.Marshal(sessionTopology{Targets: targets})
+		if err := srv.store.CreateSession(context.Background(), &store.SessionRecord{
+			ID:               id,
+			PackID:           "p1",
+			PackVersion:      "1.0.0",
+			PackDir:          t.TempDir(),
+			Profile:          "local",
+			Driver:           "exec",
+			Mode:             "practice",
+			State:            string(engine.StateActive),
+			DurationSeconds:  600,
+			RemainingSeconds: 600,
+			TopologyJSON:     string(topoBytes),
+		}); err != nil {
+			t.Fatalf("create session %s: %v", id, err)
+		}
+	}
+	openTab := func(t *testing.T, srv *Server, baseURL, sessionID, targetID string) int {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/sessions/"+sessionID+"/targets/"+targetID+"/webtab", strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+srv.Token())
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST webtab %s/%s: %v", sessionID, targetID, err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	buildTargets := func(extra orderedTargets) orderedTargets {
+		targets := orderedTargets{
+			{ID: "loopback", Host: "127.0.0.1", URLs: map[string]string{"ui": "http://127.0.0.1:8080/"}, Capabilities: schema.TargetCapabilities{WebTab: true}},
+			{ID: "external", Host: "example.com", URLs: map[string]string{"ui": "https://example.com/"}, Capabilities: schema.TargetCapabilities{WebTab: true}},
+			{ID: "public-ip", Host: "203.0.113.9", URLs: map[string]string{"ui": "http://203.0.113.9/"}, Capabilities: schema.TargetCapabilities{WebTab: true}},
+			{ID: "private-lab", Host: "192.168.64.2", URLs: map[string]string{"ui": "http://192.168.64.2:8080/"}, Capabilities: schema.TargetCapabilities{WebTab: true}},
+		}
+		for id, rawURL := range metadataURLs {
+			u, _ := url.Parse(rawURL)
+			targets = append(targets, driverTargetForTest(id, u.Hostname(), rawURL))
+		}
+		return append(targets, extra...)
+	}
+
+	cases := []struct {
+		name      string
+		envOff    bool
+		perms     sandbox.Permissions
+		wantExt   int
+		wantPubIP int
+	}{
+		{name: "default local", perms: sandbox.Permissions{}, wantExt: http.StatusForbidden, wantPubIP: http.StatusForbidden},
+		{name: "containers only", perms: sandbox.Permissions{Checks: &sandbox.CheckAccess{NoCommands: true}}, wantExt: http.StatusForbidden, wantPubIP: http.StatusForbidden},
+		{name: "internet allowed", perms: sandbox.Permissions{Internet: true}, wantExt: http.StatusOK, wantPubIP: http.StatusOK},
+		{name: "profile sandbox off", perms: sandbox.Permissions{Off: true}, wantExt: http.StatusOK, wantPubIP: http.StatusOK},
+		{name: "env sandbox off", envOff: true, perms: sandbox.Permissions{}, wantExt: http.StatusOK, wantPubIP: http.StatusOK},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, baseURL, _ := newTestServer(t, nil)
+			makeSession(t, srv, "sess-net", tc.envOff, tc.perms, buildTargets(nil))
+
+			if got := openTab(t, srv, baseURL, "sess-net", "loopback"); got != http.StatusOK {
+				t.Errorf("loopback status = %d, want 200", got)
+			}
+			if got := openTab(t, srv, baseURL, "sess-net", "private-lab"); got != http.StatusOK {
+				t.Errorf("private-lab status = %d, want 200", got)
+			}
+			if got := openTab(t, srv, baseURL, "sess-net", "external"); got != tc.wantExt {
+				t.Errorf("external status = %d, want %d", got, tc.wantExt)
+			}
+			if got := openTab(t, srv, baseURL, "sess-net", "public-ip"); got != tc.wantPubIP {
+				t.Errorf("public-ip status = %d, want %d", got, tc.wantPubIP)
+			}
+			for id := range metadataURLs {
+				if got := openTab(t, srv, baseURL, "sess-net", id); got != http.StatusForbidden {
+					t.Errorf("%s status = %d, want 403", id, got)
+				}
+			}
+		})
+	}
+
+	t.Run("dial error returns 403", func(t *testing.T) {
+		t.Setenv(sandbox.EnvVar, "on")
+		upstream, _ := url.Parse("http://example.com/")
+		l, err := startTargetProxyListener("sess-err", "ext", "/", upstream, 0, "tok", sandbox.Policy{}.CheckNetwork().StrictMetadata())
+		if err != nil {
+			t.Fatalf("start listener: %v", err)
+		}
+		defer l.close()
+
+		boot, err := l.mintToken()
+		if err != nil {
+			t.Fatalf("mint token: %v", err)
+		}
+		jar, _ := cookiejar.New(nil)
+		client := &http.Client{Jar: jar}
+		resp, err := client.Get(l.origin + proxyAuthPath + "?token=" + url.QueryEscape(boot) + "&next=/")
+		if err != nil {
+			t.Fatalf("proxied GET: %v", err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("blocked upstream dial status = %d, want 403", resp.StatusCode)
+		}
+	})
+}
+
+func driverTargetForTest(id, host, rawURL string) driver.TargetEndpoint {
+	return driver.TargetEndpoint{
+		ID:           id,
+		Host:         host,
+		URLs:         map[string]string{"ui": rawURL},
+		Capabilities: schema.TargetCapabilities{WebTab: true},
 	}
 }

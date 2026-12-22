@@ -59,9 +59,11 @@ To grade a scenario, Urumi reads some files and environment variables itself, an
 
 - They read only the lab's own folders, the pack, what the scenario asks to read, and the files and environment variables listed before it starts. A link that leads somewhere else isn't followed.
 - They connect only to this computer and the lab's own machines, unless the scenario asks for the internet and you agree. This holds after a redirect too.
-- They never connect to a link-local address, such as the one where a cloud computer keeps its credentials.
+- They never connect to a link-local address or a cloud metadata service, such as the one where a cloud computer keeps its credentials.
 
 A check that would go further fails, and says why. These limits don't apply to a scenario whose commands run without the sandbox, because its commands could do the same.
+
+Web tabs follow the same network limits: they connect only to this computer and the lab's own machines unless the scenario asks for `sandbox.network: internet`, and they never connect to link-local or cloud metadata addresses, even when the sandbox is off.
 
 Commands and checks can't read Urumi's own database, other sessions or other packs, wherever you keep them.
 
@@ -92,7 +94,7 @@ Urumi's interface is a web page served by the `urumi` program on your computer.
 - Urumi refuses requests from other websites, and requests that use another host name, so a web page you visit can't use Urumi even though it runs on your computer.
 - Urumi's pages can't be shown inside other websites.
 - The page runs only Urumi's own scripts and talks only to the `urumi` program, under a strict content security policy. If a bug ever let a script into the page, it couldn't load code from elsewhere or send anything off your computer.
-- Web tabs that show a lab's web pages run on ports of their own, each with its own one-time key. A lab's page can't use Urumi's interface, read your other tabs, or take the Urumi page to another address.
+- Web tabs that show a lab's web pages run on ports of their own, each with its own one-time key. A lab's page can't use Urumi's interface, read Urumi's own storage, or take the Urumi page to another address. Because cookies ignore ports, two lab pages on `127.0.0.1` can still share non-`HttpOnly` cookies.
 - The editor never follows links out of the lab's folder.
 - The first time a terminal connects to a lab machine over SSH, Urumi remembers the machine's key. If the key changes later, Urumi stops and asks before it connects.
 

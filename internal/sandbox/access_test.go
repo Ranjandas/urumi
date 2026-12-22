@@ -202,6 +202,11 @@ func TestCheckHost(t *testing.T) {
 		{"::ffff:169.254.169.254", false, false, false, true},
 		{"fe80::1%en0", false, false, false, true},
 		{"fd00:ec2::254", false, false, false, true},
+		{"fd00:ec2::23", false, false, false, true},
+		{"fd20:ce::254", false, false, false, true},
+		{"100.100.100.200", false, false, false, true},
+		{"metadata.google.internal", false, false, false, true},
+		{"metadata.goog", false, false, false, true},
 	} {
 		for name, n := range map[string]struct {
 			net  CheckNetwork
@@ -239,5 +244,59 @@ func TestCheckClientStopsRedirectsAndLookups(t *testing.T) {
 			}
 			t.Errorf("%s: %v, want it refused", url, err)
 		}
+	}
+}
+
+func TestStrictMetadataBlocksEvenWhenSandboxOff(t *testing.T) {
+	t.Setenv(EnvVar, "off")
+	netPolicy := Policy{Allow: Permissions{Off: true}}.CheckNetwork("fd00:ec2::254", "fd20:ce::254").StrictMetadata()
+	for _, host := range []string{
+		"169.254.169.254",
+		"::ffff:169.254.169.254",
+		"fe80::1%en0",
+		"fd00:ec2::254",
+		"fd00:ec2::23",
+		"fd20:ce::254",
+		"100.100.100.200",
+		"metadata.google.internal",
+		"metadata.goog.",
+	} {
+		if err := netPolicy.CheckHost(host); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("StrictMetadata().CheckHost(%q) = %v, want ErrNotAllowed", host, err)
+		}
+	}
+	for _, host := range []string{"127.0.0.1", "example.com"} {
+		if err := netPolicy.CheckHost(host); err != nil {
+			t.Errorf("StrictMetadata().CheckHost(%q) = %v, want nil", host, err)
+		}
+	}
+}
+
+func TestCheckNetworkTransport(t *testing.T) {
+	t.Setenv(EnvVar, "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	tr := Policy{}.CheckNetwork().Transport(5 * time.Second)
+	defer tr.CloseIdleConnections()
+	if tr.DisableKeepAlives {
+		t.Fatal("Transport must keep connections alive")
+	}
+	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
+	resp, err := client.Get(srv.URL)
+	if err != nil {
+		t.Fatalf("GET local server: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET local server status = %d, want 200", resp.StatusCode)
+	}
+	if resp, err := client.Get("http://example.com/"); !errors.Is(err, ErrNotAllowed) {
+		if err == nil {
+			resp.Body.Close()
+		}
+		t.Fatalf("GET example.com: %v, want ErrNotAllowed", err)
 	}
 }
