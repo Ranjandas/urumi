@@ -1662,8 +1662,8 @@ func TestAbandonActiveSessionsPreservesKeptAlive(t *testing.T) {
 		t.Fatalf("finalize keepAlive: %v", err)
 	}
 
-	if got := srv.ActiveSessionCount(ctx); got != 1 {
-		t.Fatalf("expected ActiveSessionCount=1 (excluding keepAlive), got %d", got)
+	if got := len(srv.ActiveSessions(ctx)); got != 1 {
+		t.Fatalf("expected 1 active session (excluding keepAlive), got %d", got)
 	}
 
 	results := srv.AbandonActiveSessions(ctx, nil)

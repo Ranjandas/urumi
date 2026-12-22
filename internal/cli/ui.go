@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,29 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const uiShutdownTimeout = 30 * time.Second
+// shutdownOptions says how long stopping Urumi may spend on removing labs.
+type shutdownOptions struct {
+	// Local is the limit when every lab runs on this computer.
+	Local time.Duration
+	// Slow is the limit when a lab may be somewhere else, such as in a cloud account. Removing one of
+	// those can take minutes, and leaving it behind can cost money.
+	Slow time.Duration
+	// Cleanup is the command that removes the labs that are left.
+	Cleanup string
+}
+
+func newShutdownOptions(dbPath string, dbSet bool) shutdownOptions {
+	opts := shutdownOptions{Local: 30 * time.Second, Slow: 15 * time.Minute, Cleanup: "urumi cleanup"}
+	if dbSet {
+		opts.Cleanup += " --db " + strconv.Quote(dbPath)
+	}
+	return opts
+}
+
+// removedQuickly says whether a driver's labs are on this computer.
+func removedQuickly(driverName string) bool {
+	return driverName == "exec" || driverName == "docker-compose"
+}
 
 func newUICmd() *cobra.Command {
 	var port int
@@ -33,7 +56,8 @@ func newUICmd() *cobra.Command {
 		Use:   "ui",
 		Short: "Start the local Urumi web server and open the workbench UI",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if dbPath == "" {
+			dbSet := dbPath != ""
+			if !dbSet {
 				home, err := os.UserHomeDir()
 				if err != nil {
 					return fmt.Errorf("resolve home directory: %w", err)
@@ -110,7 +134,7 @@ func newUICmd() *cobra.Command {
 				}()
 			}
 
-			return runUIServer(srv, sigCh, out, uiShutdownTimeout)
+			return runUIServer(srv, sigCh, out, newShutdownOptions(dbPath, dbSet))
 		},
 	}
 
@@ -168,7 +192,7 @@ func reportUnfinishedSessions(ctx context.Context, st *store.Store, out io.Write
 	return nil
 }
 
-func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shutdownTimeout time.Duration) error {
+func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, opts shutdownOptions) error {
 	if out == nil {
 		out = io.Discard
 	}
@@ -183,8 +207,8 @@ func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shut
 	case <-sigCh:
 	}
 
-	active := srv.ActiveSessionCount(context.Background())
-	if active == 0 {
+	active := srv.ActiveSessions(context.Background())
+	if len(active) == 0 {
 		httpDone := make(chan error, 1)
 		go func() {
 			httpCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -200,9 +224,18 @@ func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shut
 		}
 	}
 
-	fmt.Fprintf(out, "\nStopping Urumi: tearing down %d active lab(s) (timeout %s). Press Ctrl+C again to exit immediately.\n", active, shutdownTimeout)
+	limit := opts.Local
+	for _, rec := range active {
+		if !removedQuickly(rec.Driver) {
+			limit = opts.Slow
+		}
+	}
+	fmt.Fprintf(out, "\nStopping Urumi. Removing %d %s first:\n", len(active), plural(len(active), "lab", "labs"))
+	printActiveLabs(out, active)
+	fmt.Fprintf(out, "This can take up to %s. Press Ctrl+C again to leave now, without removing %s.\n",
+		waitText(limit), plural(len(active), "it", "them"))
 
-	tdCtx, tdCancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	tdCtx, tdCancel := context.WithTimeout(context.Background(), limit)
 	defer tdCancel()
 
 	done := make(chan []server.AbandonResult, 1)
@@ -217,18 +250,24 @@ func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shut
 
 	select {
 	case results := <-done:
-		orphaned := 0
+		var left []store.SessionRecord
 		for _, res := range results {
-			if res.State == engine.StateOrphaned {
-				orphaned++
-				fmt.Fprintf(out, "Failed to tear down session %s (%s): %s\n", res.SessionID, res.Driver, res.Error)
+			if res.State != engine.StateOrphaned {
+				continue
 			}
+			rec := store.SessionRecord{ID: res.SessionID, Driver: res.Driver}
+			for _, a := range active {
+				if a.ID == res.SessionID {
+					rec = a
+				}
+			}
+			left = append(left, rec)
+			fmt.Fprintf(out, "Couldn't remove %s: %s\n", labText(rec), res.Error)
 		}
-		if orphaned > 0 {
-			fmt.Fprintln(out, "Some labs could not be torn down and were marked orphaned. Run 'urumi cleanup' to remove them.")
-		} else if len(results) > 0 {
-			fmt.Fprintf(out, "Tore down %d active lab(s) and marked session(s) abandoned.\n", len(results))
+		if removed := len(active) - len(left); removed > 0 {
+			fmt.Fprintf(out, "Removed %d %s.\n", removed, plural(removed, "lab", "labs"))
 		}
+		reportLeftLabs(out, left, opts.Cleanup)
 		select {
 		case err := <-waitCh:
 			return err
@@ -236,13 +275,53 @@ func runUIServer(srv *server.Server, sigCh <-chan os.Signal, out io.Writer, shut
 			return nil
 		}
 	case <-sigCh:
+		// Labs that are already gone are no longer active.
+		left := srv.ActiveSessions(context.Background())
 		tdCancel()
 		markCtx, markCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		srv.MarkActiveSessionsOrphaned(markCtx, "abandoned on shutdown: interrupted by second Ctrl+C")
 		markCancel()
-		fmt.Fprintln(out, "\nInterrupted during cleanup; exiting immediately. Run 'urumi cleanup' to remove remaining labs.")
+		fmt.Fprintln(out, "\nInterrupted again, leaving now.")
+		reportLeftLabs(out, left, opts.Cleanup)
 		return nil
 	}
+}
+
+func labText(rec store.SessionRecord) string {
+	return fmt.Sprintf("%s (scenario=%s, driver=%s)", rec.ID, scenarioLabel(rec.PackID, rec.ScenarioID), rec.Driver)
+}
+
+func printActiveLabs(out io.Writer, labs []store.SessionRecord) {
+	for _, rec := range labs {
+		fmt.Fprintf(out, "  - %s\n", labText(rec))
+	}
+}
+
+// reportLeftLabs names the labs that are still there and the command that removes them. It is the
+// last thing Urumi prints, so that it is not lost above other output.
+func reportLeftLabs(out io.Writer, left []store.SessionRecord, cleanup string) {
+	if len(left) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\n%d %s may still be running:\n", len(left), plural(len(left), "lab", "labs"))
+	printActiveLabs(out, left)
+	for _, rec := range left {
+		if !removedQuickly(rec.Driver) {
+			fmt.Fprintln(out, "A lab in a cloud account can cost money until it is removed.")
+			break
+		}
+	}
+	fmt.Fprintf(out, "To remove %s, run:\n  %s\n", plural(len(left), "it", "them"), cleanup)
+}
+
+// waitText writes a time limit in words.
+func waitText(d time.Duration) string {
+	if d >= time.Minute {
+		n := int(d.Minutes())
+		return fmt.Sprintf("%d %s", n, plural(n, "minute", "minutes"))
+	}
+	n := int(d.Seconds())
+	return fmt.Sprintf("%d %s", n, plural(n, "second", "seconds"))
 }
 
 // newDefaultDriverRegistry sets up the drivers. dataDir always holds the Terraform state, because

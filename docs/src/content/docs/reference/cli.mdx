@@ -21,7 +21,7 @@ urumi ui
 | `--port <number>` | The port to listen on. By default Urumi picks a free one. |
 | `--no-open` | Don't open the browser. Urumi prints the address to open instead. |
 
-Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time sign-in link. On startup, it checks the database and lists any unfinished sessions without altering them. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it: the first press tears down active non-kept labs (up to 30 seconds) and marks them `abandoned`; pressing <kbd>Ctrl</kbd>+<kbd>C</kbd> a second time exits at once and marks remaining labs `orphaned` so `urumi cleanup` can remove them later. On macOS and Linux, closing the terminal window (`SIGHUP`) triggers the same graceful shutdown; to keep Urumi running detached from your terminal, start it with `nohup` (for example, `nohup urumi ui --no-open &`).
+Urumi only listens on `127.0.0.1`, and the address it opens includes a one-time sign-in link. On startup, it checks the database and lists any unfinished sessions without altering them. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it: the first press removes the labs that are running, except those you chose to keep, and marks their sessions `abandoned`. Urumi waits up to 30 seconds for labs on your computer, and up to 15 minutes if a lab uses another driver, such as Terraform. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> again to leave at once. If a lab is left, its session is marked `orphaned`, and the last message names the lab and the command that removes it. On macOS and Linux, closing the terminal window (`SIGHUP`) triggers the same graceful shutdown; to keep Urumi running detached from your terminal, start it with `nohup` (for example, `nohup urumi ui --no-open &`).
 
 ## urumi pack
 

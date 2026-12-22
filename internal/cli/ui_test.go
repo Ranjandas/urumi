@@ -158,6 +158,106 @@ func (b *syncBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// startSlowLab starts a server with one lab whose removal blocks until its context ends.
+func startSlowLab(t *testing.T) (*server.Server, *store.Store, *blockingTeardownDriver, string) {
+	t.Helper()
+	tmp := t.TempDir()
+	st, err := store.Open(filepath.Join(tmp, "urumi.db"))
+	if err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	packDir := filepath.Join(tmp, "packs", "slow-pack")
+	if err := os.MkdirAll(filepath.Join(packDir, "prompts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(packDir, "INFRA.md"), []byte("# Slow"), 0o644)
+	_ = os.WriteFile(filepath.Join(packDir, "prompts", "q01.md"), []byte("Q"), 0o644)
+	_ = os.WriteFile(filepath.Join(packDir, "urumi.yaml"), []byte(`apiVersion: urumi.dev/v1beta1
+kind: Scenario
+metadata:
+  id: slow-pack
+  title: Slow Pack
+  version: "1.0.0"
+  difficulty: foundational
+  authors: [{ name: Urumi }]
+  license: MIT
+settings:
+  duration: 10m
+  passingScore: 70
+  modes: { strict: { enabled: true } }
+domains: [{ id: core, title: Core }]
+infrastructure:
+  defaultProfile: blocking
+  profiles:
+    blocking:
+      driver: blocking
+      topologyFile: ./INFRA.md
+      targets:
+        - id: host
+          label: Host
+          default: true
+          transport: { type: local-pty, shell: ["/bin/sh"] }
+          capabilities: { terminal: true }
+questions:
+  - id: q01
+    type: single_choice
+    domain: core
+    title: Q1
+    weight: 100
+    promptFile: prompts/q01.md
+    options: [{ id: a, text: A }, { id: b, text: B }]
+    answer: { correct: ["a"] }
+`), 0o644)
+
+	slowDrv := &blockingTeardownDriver{
+		started: make(chan struct{}),
+		unblock: make(chan struct{}),
+	}
+	t.Cleanup(func() { close(slowDrv.unblock) })
+	reg := pkgdriver.NewRegistry()
+	_ = reg.Register(slowDrv)
+
+	srv, err := server.New(server.Config{
+		Addr:     "127.0.0.1:0",
+		Store:    st,
+		Drivers:  reg,
+		PackDirs: []string{filepath.Join(tmp, "packs")},
+		StateDir: filepath.Join(tmp, "sessions"),
+		UIFS:     fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
+	})
+	if err != nil {
+		t.Fatalf("server.New: %v", err)
+	}
+	baseURL, err := srv.Start(context.Background())
+	if err != nil {
+		t.Fatalf("server.Start: %v", err)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/sessions", strings.NewReader(`{"packId":"slow-pack","profile":"blocking","mode":"strict","trustSource":true}`))
+	req.Header.Set("Authorization", "Bearer "+srv.Token())
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	var out struct {
+		Session struct {
+			ID string `json:"id"`
+		} `json:"session"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	resp.Body.Close()
+	return srv, st, slowDrv, out.Session.ID
+}
+
 func TestRunUIServerTwoStageCtrlC(t *testing.T) {
 	ctx := context.Background()
 
@@ -206,7 +306,7 @@ func TestRunUIServerTwoStageCtrlC(t *testing.T) {
 	var buf1 bytes.Buffer
 	done1 := make(chan error, 1)
 	go func() {
-		done1 <- runUIServer(srv1, sig1, &buf1, 10*time.Second)
+		done1 <- runUIServer(srv1, sig1, &buf1, testShutdownOptions)
 	}()
 
 	sig1 <- syscall.SIGINT
@@ -223,100 +323,13 @@ func TestRunUIServerTwoStageCtrlC(t *testing.T) {
 	}
 
 	// Case 2: Second Ctrl+C during slow teardown exits immediately and marks session orphaned.
-	tmp2 := t.TempDir()
-	st2, err := store.Open(filepath.Join(tmp2, "urumi.db"))
-	if err != nil {
-		t.Fatalf("store2: %v", err)
-	}
-	defer st2.Close()
-
-	packDir2 := filepath.Join(tmp2, "packs", "slow-pack")
-	if err := os.MkdirAll(filepath.Join(packDir2, "prompts"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	_ = os.WriteFile(filepath.Join(packDir2, "INFRA.md"), []byte("# Slow"), 0o644)
-	_ = os.WriteFile(filepath.Join(packDir2, "prompts", "q01.md"), []byte("Q"), 0o644)
-	_ = os.WriteFile(filepath.Join(packDir2, "urumi.yaml"), []byte(`apiVersion: urumi.dev/v1beta1
-kind: Scenario
-metadata:
-  id: slow-pack
-  title: Slow Pack
-  version: "1.0.0"
-  difficulty: foundational
-  authors: [{ name: Urumi }]
-  license: MIT
-settings:
-  duration: 10m
-  passingScore: 70
-  modes: { strict: { enabled: true } }
-domains: [{ id: core, title: Core }]
-infrastructure:
-  defaultProfile: blocking
-  profiles:
-    blocking:
-      driver: blocking
-      topologyFile: ./INFRA.md
-      targets:
-        - id: host
-          label: Host
-          default: true
-          transport: { type: local-pty, shell: ["/bin/sh"] }
-          capabilities: { terminal: true }
-questions:
-  - id: q01
-    type: single_choice
-    domain: core
-    title: Q1
-    weight: 100
-    promptFile: prompts/q01.md
-    options: [{ id: a, text: A }, { id: b, text: B }]
-    answer: { correct: ["a"] }
-`), 0o644)
-
-	slowDrv := &blockingTeardownDriver{
-		started: make(chan struct{}),
-		unblock: make(chan struct{}),
-	}
-	t.Cleanup(func() { close(slowDrv.unblock) })
-	reg2 := pkgdriver.NewRegistry()
-	_ = reg2.Register(slowDrv)
-
-	srv2, err := server.New(server.Config{
-		Addr:     "127.0.0.1:0",
-		Store:    st2,
-		Drivers:  reg2,
-		PackDirs: []string{filepath.Join(tmp2, "packs")},
-		StateDir: filepath.Join(tmp2, "sessions"),
-		UIFS:     fstest.MapFS{"index.html": {Data: []byte("<html></html>")}},
-	})
-	if err != nil {
-		t.Fatalf("server2.New: %v", err)
-	}
-	baseURL2, err := srv2.Start(context.Background())
-	if err != nil {
-		t.Fatalf("server2.Start: %v", err)
-	}
-
-	req2, _ := http.NewRequest(http.MethodPost, baseURL2+"/api/sessions", strings.NewReader(`{"packId":"slow-pack","profile":"blocking","mode":"strict","trustSource":true}`))
-	req2.Header.Set("Authorization", "Bearer "+srv2.Token())
-	req2.Header.Set("Content-Type", "application/json")
-	resp2, err := http.DefaultClient.Do(req2)
-	if err != nil {
-		t.Fatalf("create session2: %v", err)
-	}
-	var out2 struct {
-		Session struct {
-			ID string `json:"id"`
-		} `json:"session"`
-	}
-	_ = json.NewDecoder(resp2.Body).Decode(&out2)
-	resp2.Body.Close()
+	srv2, st2, slowDrv, sid2 := startSlowLab(t)
 
 	sig2 := make(chan os.Signal, 2)
 	var buf2 syncBuffer
 	done2 := make(chan error, 1)
 	go func() {
-		done2 <- runUIServer(srv2, sig2, &buf2, 10*time.Second)
+		done2 <- runUIServer(srv2, sig2, &buf2, testShutdownOptions)
 	}()
 
 	sig2 <- syscall.SIGINT
@@ -336,9 +349,71 @@ questions:
 		t.Fatal("expected runUIServer to exit immediately on second Ctrl+C")
 	}
 
-	rec2, err := st2.GetSession(ctx, out2.Session.ID)
+	rec2, err := st2.GetSession(ctx, sid2)
 	if err != nil || rec2.State != string(engine.StateOrphaned) {
 		t.Fatalf("expected orphaned state after second Ctrl+C, got %+v err=%v", rec2, err)
+	}
+	checkLastMessage(t, buf2.String(), sid2)
+}
+
+var testShutdownOptions = shutdownOptions{Local: 10 * time.Second, Slow: 10 * time.Second, Cleanup: "urumi cleanup"}
+
+// checkLastMessage checks that the output ends with the lab that is left and the command that removes it.
+func checkLastMessage(t *testing.T, out, sessionID string) {
+	t.Helper()
+	i := strings.Index(out, "may still be running")
+	if i < 0 || !strings.Contains(out[i:], sessionID) || !strings.HasSuffix(out, "run:\n  urumi cleanup\n") {
+		t.Errorf("the last message should name lab %s and the cleanup command:\n%s", sessionID, out)
+	}
+}
+
+// An open tab holds an event stream, which must not use up the time for removing labs.
+func TestRunUIServerNamesLabsItCouldNotRemoveInTime(t *testing.T) {
+	srv, st, drv, sid := startSlowLab(t)
+
+	req, _ := http.NewRequest(http.MethodGet, srv.BaseURL()+"/api/sessions/"+sid+"/events", nil)
+	req.Header.Set("Authorization", "Bearer "+srv.Token())
+	stream, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("open event stream: %v", err)
+	}
+	defer stream.Body.Close()
+	if _, err := stream.Body.Read(make([]byte, 1)); err != nil {
+		t.Fatalf("read event stream: %v", err)
+	}
+
+	sig := make(chan os.Signal, 2)
+	var buf syncBuffer
+	done := make(chan error, 1)
+	start := time.Now()
+	go func() {
+		// The driver is not one that runs on this computer, so it gets the longer limit.
+		done <- runUIServer(srv, sig, &buf, shutdownOptions{Local: time.Millisecond, Slow: 3 * time.Second, Cleanup: "urumi cleanup"})
+	}()
+	sig <- syscall.SIGINT
+	select {
+	case <-drv.started:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the lab's removal never started:\n%s", buf.String())
+	}
+	if waited := time.Since(start); waited > 1500*time.Millisecond {
+		t.Errorf("the open stream delayed the removal by %s", waited)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("runUIServer: %v", err)
+	}
+	if rec, err := st.GetSession(context.Background(), sid); err != nil || rec.State != string(engine.StateOrphaned) {
+		t.Errorf("session = %+v, %v, want orphaned", rec, err)
+	}
+	checkLastMessage(t, buf.String(), sid)
+}
+
+func TestShutdownOptionsKeepTheDatabase(t *testing.T) {
+	if got := newShutdownOptions("/x/urumi.db", false).Cleanup; got != "urumi cleanup" {
+		t.Errorf("cleanup = %q", got)
+	}
+	if got := newShutdownOptions("/my labs/u.db", true).Cleanup; got != `urumi cleanup --db "/my labs/u.db"` {
+		t.Errorf("cleanup = %q", got)
 	}
 }
 
