@@ -18,8 +18,6 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	// Answers and reports go with the session. Process records have no foreign key, because
-	// pack test records processes without a session.
 	res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id = ? AND state IN ('completed', 'abandoned', 'failed')`, id)
 	if err != nil {
 		return fmt.Errorf("delete session: %w", err)
@@ -34,8 +32,12 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 		}
 		return ErrSessionInUse
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM session_processes WHERE session_id = ?`, id); err != nil {
-		return fmt.Errorf("delete session processes: %w", err)
+	// Named one by one, not left to foreign keys: process records have none, because pack test records
+	// processes without a session, and answers and notes are private.
+	for _, table := range []string{"session_answers", "session_reports", "session_processes"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE session_id = ?`, id); err != nil {
+			return fmt.Errorf("delete from %s: %w", table, err)
+		}
 	}
 	return tx.Commit()
 }
