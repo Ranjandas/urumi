@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   bootstrapAuthFromHash,
   clearAuthToken,
@@ -21,10 +21,14 @@ import { useFullscreenShortcut } from './components/ui/fullscreen';
 import { BuildingLab } from './screens/BuildingLab';
 import { Library } from './screens/Library';
 import { ScoreReport } from './screens/ScoreReport';
-import { Workbench } from './screens/Workbench';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { ShieldOff } from 'lucide-react';
 import { ContainmentBanner, HostAccessList } from './components/HostAccessList';
+
+// Load the workbench (and its terminal + editor engines) only when a session opens.
+const Workbench = lazy(() =>
+  import('./screens/Workbench').then((m) => ({ default: m.Workbench })),
+);
 
 type ActiveRoute =
   | { view: 'library' }
@@ -508,13 +512,21 @@ function AppShell() {
       )}
 
       {route.view === 'active' && (
-        <Workbench
-          key={route.sessionId}
-          sessionId={route.sessionId}
-          initialQuestionId={focusQuestionBySession[route.sessionId]}
-          onCompleted={() => handleCompleted(route.sessionId)}
-          onBackToLibrary={backToLibrary}
-        />
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[var(--ground)] text-[var(--ink2)] text-sm">
+              Loading workbench...
+            </div>
+          }
+        >
+          <Workbench
+            key={route.sessionId}
+            sessionId={route.sessionId}
+            initialQuestionId={focusQuestionBySession[route.sessionId]}
+            onCompleted={() => handleCompleted(route.sessionId)}
+            onBackToLibrary={backToLibrary}
+          />
+        </Suspense>
       )}
 
       {route.view === 'report' && (
