@@ -55,4 +55,23 @@ Before you push a tag:
 - Go through `docs/src/content/docs/help/known-issues.mdx`: remove what this version fixes, and add open issues that people will notice.
 - If the version adds database migrations, add a line to `released` in `internal/store/upgrade_test.go`.
 
-Push a tag such as `v1.2.3` on a commit in `main`. The release workflow runs CI first, and publishes only if it passes.
+Then rehearse it: under **Actions**, start the **Release** workflow by hand. It builds and tests everything, and publishes nothing. Select the option to fail on purpose to see that a failed test stops it.
+
+Push a tag such as `v1.2.3` on a commit in `main`. The workflow:
+
+1. Runs CI, and builds the release files.
+2. Tests those files on Linux, macOS and Windows: the program, a scenario, the page in a browser, the install scripts and the Homebrew formula.
+3. Uploads them to a draft release, makes it public, and updates Homebrew.
+
+Nobody can download anything before step 3. If a test fails, delete the tag with `git push origin :v1.2.3`, fix the problem, and push the tag again. If something fails in step 3, run only the failed jobs again.
+
+### Withdraw a release
+
+A release that turns out to be broken needs a fixed version soon, because people who have it only get out with an upgrade. Until then, stop others from getting it:
+
+1. Make it a draft again, which takes its files offline: `gh release edit v1.2.3 --draft`. The install scripts then pick the version before it.
+2. In `Ranjandas/homebrew-tap`, revert the commit `Update Urumi to 1.2.3`, and push.
+3. Say what is wrong at the top of the known issues page, and what to do: how to go back, or to wait for the fix. If the version added database migrations, link to [Go back after an upgrade](https://urumi.dev/get-started/install/#go-back-after-an-upgrade).
+4. Fix it, and release it as the next version. Never use the number again: the files people have would no longer match its checksums.
+
+Keep the tag, so that the code of what people installed can still be found. For a security problem, also publish an advisory.

@@ -113,6 +113,11 @@ feed 0.0.0-0 "$V" 0.0.0-0.1
 install --prefix "$T/preview" || die "install the newest preview"
 "$T/preview/urumi" version | grep -q "$V" || die "did not install the newest preview"
 echo "ok: no stable release installs the newest preview"
+# A tag is in the feed before its files are up, and stays there if the release is withdrawn.
+feed 999.0.0 "$V" 998.0.0
+install --prefix "$T/unpublished" || die "skip a version without files"
+"$T/unpublished/urumi" version | grep -q "$V" || die "did not skip the versions without files"
+echo "ok: skips versions without files"
 feed
 refused "could not find the newest version"
 

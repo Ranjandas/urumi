@@ -208,14 +208,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          cache: pnpm
+      - name: Build the web UI
+        run: scripts/embed-ui.sh
       - name: Build the release files without publishing them
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.6 # keep the same in ci.yml and release.yml
           args: release --snapshot --clean --skip=publish,sbom
-        env:
-          HOMEBREW_TAP_SSH_KEY: ""
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trial-release
@@ -223,6 +228,7 @@ jobs:
             dist/urumi*.tar.gz
             dist/urumi*_windows_*.zip
             dist/checksums.txt
+            dist/homebrew/Formula
           retention-days: 1
           if-no-files-found: error
 
@@ -242,9 +248,16 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Lint
         if: runner.os == 'Linux'
-        run: shellcheck --severity=warning docs/public/install.sh scripts/test-install.sh
+        run: shellcheck --severity=warning docs/public/install.sh scripts/*.sh
       - name: Test
         run: scripts/test-install.sh "$RUNNER_TEMP/release"
+      - name: Test the program and its UI
+        env:
+          URUMI_BROWSER_REQUIRED: "1"
+        run: scripts/test-release.sh "$RUNNER_TEMP/release"
+      - name: Test the Homebrew formula
+        if: runner.os == 'macOS'
+        run: scripts/test-formula.sh "$RUNNER_TEMP/release"
 
   install-script-windows:
     name: Install Script (Windows, ${{ matrix.shell }})
@@ -264,6 +277,12 @@ jobs:
       - name: Test
         shell: pwsh
         run: scripts/test-install.ps1 "$env:RUNNER_TEMP/release" ${{ matrix.shell }}
+      - name: Test the program and its UI
+        if: matrix.shell == 'pwsh'
+        shell: bash
+        env:
+          URUMI_BROWSER_REQUIRED: "1"
+        run: scripts/test-release.sh "$RUNNER_TEMP/release"
 
   web:
     name: Frontend Typecheck & Build
