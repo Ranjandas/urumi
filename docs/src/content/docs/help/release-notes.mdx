@@ -5,6 +5,30 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.7.0
+
+A preview focused on reliability, lighter lab polling, local logging, and tighter network and credential rules. Sessions and reports from 0.6 work as before; two security changes may affect packs with external web tabs or private catalogs that put credentials in the URL. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Breaking changes**
+
+- Web tabs now follow the profile's sandbox network limits, like checks: a web tab reaches only this computer and the lab's machines unless the profile sets `sandbox: {network: internet}`, and cloud metadata endpoints are always blocked. `urumi pack validate` warns when a web tab points outside those limits. See [Security](/security/).
+- Catalog addresses with embedded sign-in details (such as `https://name:token@example.com/catalog.json`) or secret query parameters (such as `?token=...`) are refused. Put credentials for private HTTPS catalogs in `~/.netrc` (or `$NETRC`) instead.
+
+**Taking scenarios**
+
+- **Run check** warns when open files in the editor have unsaved edits that grading would miss.
+- Editor file-tree and open-file polling pauses while the browser tab is hidden and slows down when nothing changes. SSH labs reuse a single SSH/SFTP connection per target, and container folder listing runs a fixed number of programs and reports unreadable-folder errors instead of showing an empty folder.
+- Reports that contain characters outside the PDF's Western European font warn before export and inside the generated PDF, recommending Markdown or JSON. Markdown exports use longer code fences when a check result contains triple backticks.
+- Stopping Urumi gives cloud labs time to finish tearing down and names any resources left behind.
+- Terminals close cleanly after exit, no longer block on named pipes, and the terminal tip no longer covers the tab bar.
+
+**Diagnostics and fixes**
+
+- Urumi keeps a local log file (pass `--debug` to also print verbose logs to the terminal), redacts URL credentials and query strings, and contains crashes in background work.
+- Fixed rare races in cancellation, session activation, breaks, and the exam clock.
+- Documented v1.0.0 compatibility boundaries on [Versions](/reference/versions/).
+- Release builds are tested across platforms (archives, install scripts, Homebrew formula, and an end-to-end browser scenario) before anything is published, CI runs the full Go test suite on macOS, and CI audits shipped npm packages.
+
 ## 0.6.0
 
 A preview about not losing work: Urumi says when an answer or a file isn't saved, takes you back to a lab after its tab closes, and no longer ends a practice run when its time is up. It also holds checks to the same limits as the rest of a scenario. Your attempts and reports are kept, but Urumi 0.5 can't open them after the upgrade, and some packs need a change. To install it, see [Install a preview](/get-started/install/#install-a-preview).
