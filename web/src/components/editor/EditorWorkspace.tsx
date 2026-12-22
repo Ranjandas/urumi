@@ -100,6 +100,8 @@ function tabKey(targetId: string, path: string): string {
 
 /** How often the file tree checks for files changed outside the editor, such as in the terminal. */
 export const TREE_POLL_MS = 2500;
+/** Longest delay between background checks when nothing changes. */
+export const TREE_POLL_MAX_MS = 30000;
 
 function sortEntries(entries: FileEntry[]): FileEntry[] {
   return [...entries].sort((a, b) => {
@@ -228,15 +230,18 @@ export function EditorWorkspace({
 
   const expandedRef = useRef(expandedDirs);
   expandedRef.current = expandedDirs;
+  const entriesRef = useRef(entriesByDir);
+  entriesRef.current = entriesByDir;
   const pollInFlight = useRef(false);
+  const resetTreePollRef = useRef<(() => void) | null>(null);
 
   // refreshTree lists the top folder and every open folder again. Files can change outside the
   // editor at any time, for example when the user runs mv or rm in the terminal. A silent refresh
   // is a background check: it shows no spinner and leaves error messages alone.
   const refreshTree = useCallback(
-    async (targetId: string, silent = false) => {
-      if (!targetId) return;
-      if (silent && pollInFlight.current) return;
+    async (targetId: string, silent = false): Promise<'changed' | 'unchanged' | 'skipped'> => {
+      if (!targetId) return 'skipped';
+      if (silent && pollInFlight.current) return 'skipped';
       if (silent) pollInFlight.current = true;
       if (!silent) {
         setTreeLoading(true);
@@ -265,6 +270,9 @@ export function EditorWorkspace({
         const gone = results
           .filter((r) => r.dir !== '.' && r.err instanceof APIError && r.err.status === 404)
           .map((r) => tabKey(targetId, r.dir));
+        const changed =
+          gone.length > 0 ||
+          results.some((r) => r.entries && !sameEntries(entriesRef.current[tabKey(targetId, r.dir)], r.entries));
         setEntriesByDir((prev) => {
           let next = prev;
           for (const r of results) {
@@ -287,10 +295,15 @@ export function EditorWorkspace({
           });
         }
         const rootErr = results[0].err;
-        if (!silent && rootErr) {
-          setTreeError(errorText(rootErr, 'Unable to list files'));
+        const subErr = results.find(
+          (r) => r.dir !== '.' && r.err && !(r.err instanceof APIError && r.err.status === 404),
+        )?.err;
+        const shownErr = rootErr ?? subErr;
+        if (!silent && shownErr) {
+          setTreeError(errorText(shownErr, 'Unable to list files'));
           setChangedHostKey((rootErr instanceof APIError && rootErr.hostKeyFingerprint) || null);
         }
+        return changed ? 'changed' : 'unchanged';
       } finally {
         if (silent) pollInFlight.current = false;
         else setTreeLoading(false);
@@ -299,27 +312,93 @@ export function EditorWorkspace({
     [sessionId],
   );
 
-  // Keep the tree in step with the disk while it is on screen.
+  // Keep the tree in step with the disk while it is on screen, slowing down when nothing changes
+  // and stopping while the browser tab is hidden.
   useEffect(() => {
     if (!selectedTargetId || !treeOpen) return;
-    const tick = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshTree(selectedTargetId, true);
+    let cancelled = false;
+    let timer: number | undefined;
+    let delay = TREE_POLL_MS;
+    let inFlight = false;
+    let resetPending = false;
+
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
       }
     };
-    const timer = window.setInterval(tick, TREE_POLL_MS);
-    window.addEventListener('focus', tick);
-    document.addEventListener('visibilitychange', tick);
+
+    const schedule = (ms: number) => {
+      clearTimer();
+      if (cancelled || document.visibilityState !== 'visible') return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void run();
+      }, ms);
+    };
+
+    const run = async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      if (inFlight) {
+        resetPending = true;
+        return;
+      }
+      inFlight = true;
+      resetPending = false;
+      try {
+        const outcome = await refreshTree(selectedTargetId, true);
+        if (cancelled || document.visibilityState !== 'visible') return;
+        if (outcome === 'skipped') {
+          schedule(TREE_POLL_MS);
+          return;
+        }
+        if (outcome === 'changed' || resetPending) {
+          delay = TREE_POLL_MS;
+          resetPending = false;
+        } else {
+          delay = Math.min(delay * 2, TREE_POLL_MAX_MS);
+        }
+        schedule(delay);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const wake = () => {
+      clearTimer();
+      if (document.visibilityState !== 'visible') return;
+      delay = TREE_POLL_MS;
+      void run();
+    };
+
+    resetTreePollRef.current = () => {
+      delay = TREE_POLL_MS;
+      if (inFlight) {
+        resetPending = true;
+        return;
+      }
+      schedule(TREE_POLL_MS);
+    };
+
+    if (document.visibilityState === 'visible') {
+      schedule(TREE_POLL_MS);
+    }
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', tick);
-      document.removeEventListener('visibilitychange', tick);
+      cancelled = true;
+      clearTimer();
+      resetTreePollRef.current = null;
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
   }, [selectedTargetId, treeOpen, refreshTree]);
 
   // A refresh asked for while handling an action runs after the state from that action is in place.
   useEffect(() => {
     if (refreshSeq > 0 && selectedTargetId) {
+      resetTreePollRef.current?.();
       void refreshTree(selectedTargetId, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -470,9 +549,9 @@ export function EditorWorkspace({
   // checkOpenFile looks whether something else, such as a command in the terminal, changed an open file. A tab without
   // edits then shows the new text. With edits, or if the file is gone, the person decides.
   const checkOpenFile = useCallback(
-    async (key: string) => {
+    async (key: string): Promise<boolean> => {
       const tab = tabsRef.current.find((t) => t.key === key);
-      if (!tab?.version || tab.saving) return;
+      if (!tab?.version || tab.saving) return false;
       let conflict: OpenFileTab['conflict'];
       let fresh: { content: string; version?: string; readOnly?: boolean } | null = null;
       try {
@@ -481,7 +560,7 @@ export function EditorWorkspace({
           fresh = { content: res.content, version: res.version, readOnly: res.binary };
         }
       } catch (err) {
-        if (!(err instanceof APIError && err.status === 404)) return;
+        if (!(err instanceof APIError && err.status === 404)) return false;
         conflict = 'deleted';
       }
       setOpenTabs((prev) =>
@@ -495,22 +574,79 @@ export function EditorWorkspace({
           return t.conflict === next ? t : { ...t, conflict: next };
         }),
       );
+      return fresh !== null || conflict !== undefined;
     },
     [sessionId, setOpenTabs],
   );
 
+  const isActiveFileTab = openTabs.some((t) => t.key === activeTabKey);
+
   useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState === 'visible') void checkOpenFile(activeTabKey);
+    if (!isActiveFileTab) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let delay = TREE_POLL_MS;
+    let inFlight = false;
+    let resetPending = false;
+
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
     };
-    tick();
-    const timer = window.setInterval(tick, TREE_POLL_MS);
-    window.addEventListener('focus', tick);
+
+    const schedule = (ms: number) => {
+      clearTimer();
+      if (cancelled || document.visibilityState !== 'visible') return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void run();
+      }, ms);
+    };
+
+    const run = async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      if (inFlight) {
+        resetPending = true;
+        return;
+      }
+      inFlight = true;
+      resetPending = false;
+      try {
+        const changed = await checkOpenFile(activeTabKey);
+        if (cancelled || document.visibilityState !== 'visible') return;
+        if (changed || resetPending) {
+          delay = TREE_POLL_MS;
+          resetPending = false;
+        } else {
+          delay = Math.min(delay * 2, TREE_POLL_MAX_MS);
+        }
+        schedule(delay);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const wake = () => {
+      clearTimer();
+      if (document.visibilityState !== 'visible') return;
+      delay = TREE_POLL_MS;
+      void run();
+    };
+
+    if (document.visibilityState === 'visible') {
+      void run();
+    }
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', tick);
+      cancelled = true;
+      clearTimer();
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
-  }, [activeTabKey, checkOpenFile]);
+  }, [activeTabKey, isActiveFileTab, checkOpenFile]);
 
   const savesInProgress = useRef(new Map<string, Promise<boolean>>());
 
@@ -587,6 +723,7 @@ export function EditorWorkspace({
     setExpandedDirs((prev) => ({ ...prev, [key]: nextExpanded }));
     // Load the folder every time it opens: what is cached may be out of date.
     if (nextExpanded) {
+      resetTreePollRef.current?.();
       void loadDirectory(selectedTargetId, dirPath);
     }
   };
@@ -908,7 +1045,7 @@ export function EditorWorkspace({
 
   const renderTreeEntries = (dirPath: string, depth: number): ReactNode => {
     const entries = entriesByDir[tabKey(selectedTargetId, dirPath)] ?? [];
-    if (entries.length === 0 && depth === 0 && !treeLoading) {
+    if (entries.length === 0 && depth === 0 && !treeLoading && !treeError) {
       return (
         <div className="px-3 py-2 text-[11px] text-[var(--ink3)]">Directory empty</div>
       );
@@ -1283,7 +1420,12 @@ export function EditorWorkspace({
                   type="button"
                   title="Refresh files"
                   disabled={!selectedTargetId}
-                  onClick={() => selectedTargetId && void refreshTree(selectedTargetId)}
+                  onClick={() => {
+                    if (selectedTargetId) {
+                      resetTreePollRef.current?.();
+                      void refreshTree(selectedTargetId);
+                    }
+                  }}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${treeLoading ? 'animate-spin' : ''}`} />

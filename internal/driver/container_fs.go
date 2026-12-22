@@ -23,6 +23,7 @@ const maxFileRead = 64 << 20
 type containerFS struct {
 	container string
 	root      string
+	run       func(ctx context.Context, script string, stdin io.Reader, args ...string) (*driver.ExecResult, error)
 }
 
 // NewContainerFS returns the file system of a running container, limited to root.
@@ -35,6 +36,9 @@ func NewContainerFS(container, root string) driver.TargetFS {
 
 // sh runs script in the container. Paths must go in args, where the shell does not expand them.
 func (fs *containerFS) sh(ctx context.Context, script string, stdin io.Reader, args ...string) (*driver.ExecResult, error) {
+	if fs.run != nil {
+		return fs.run(ctx, script, stdin, args...)
+	}
 	dockerArgs := []string{"exec"}
 	if stdin != nil {
 		dockerArgs = append(dockerArgs, "-i")
@@ -69,30 +73,60 @@ func (fs *containerFS) List(ctx context.Context, path string) ([]driver.FileEntr
 	if err != nil {
 		return nil, err
 	}
-	script := `ls -1A -- "$1" | while IFS= read -r name; do
-  full="$1/$name"
-  if [ -d "$full" ]; then
-    kind="d"
-    sz=0
-  else
-    kind="f"
-    if [ -f "$full" ] && [ -r "$full" ]; then
-      sz=$(wc -c < "$full" 2>/dev/null | tr -d '[:space:]')
-      [ -n "$sz" ] || sz=0
+	script := `if [ -e "$1" ] && [ ! -d "$1" ]; then
+  echo "not a directory" >&2
+  exit 20
+fi
+ls -1A -- "$1" >/dev/null || exit $?
+cd -- "$1" || { echo "permission denied" >&2; exit 13; }
+has_any() { [ -e "$1" ] || [ -L "$1" ]; }
+fmt=""
+run_stat() {
+  if [ -z "$fmt" ]; then
+    if stat -c '%A' . >/dev/null 2>&1; then
+      fmt=c
     else
-      sz=0
+      fmt=f
     fi
   fi
-  printf '%s\t%s\t%s\n' "$kind" "$sz" "$name"
-done`
+  if [ "$fmt" = c ]; then
+    stat -c '%A	%s	%n' "$@"
+  else
+    stat -f '%Sp	%z	%N' "$@"
+  fi
+}
+has_any ./.[!.]* && { run_stat ./.[!.]* || exit $?; }
+has_any ./..?* && { run_stat ./..?* || exit $?; }
+has_any ./* && { run_stat ./* || exit $?; }
+exit 0`
 	res, err := fs.sh(ctx, script, nil, p)
 	if err != nil {
 		return nil, err
 	}
 	if res.ExitCode != 0 {
-		return nil, fmt.Errorf("list %q failed: %s", p, res.Stderr)
+		stderr := strings.TrimSpace(res.Stderr)
+		lower := strings.ToLower(stderr)
+		if res.ExitCode == 2 || strings.Contains(lower, "no such file") {
+			return nil, fmt.Errorf("list %q: %w (%s)", p, os.ErrNotExist, stderr)
+		}
+		if res.ExitCode == 13 || strings.Contains(lower, "permission denied") {
+			return nil, fmt.Errorf("list %q: %w (%s)", p, os.ErrPermission, stderr)
+		}
+		return nil, fmt.Errorf("list %q failed: %s", p, stderr)
 	}
 	return parseListOutput(p, res.Stdout)
+}
+
+func isStatMode(s string) bool {
+	if len(s) < 10 || !strings.ContainsRune("d-lbcps", rune(s[0])) {
+		return false
+	}
+	for i := 1; i < 10; i++ {
+		if !strings.ContainsRune("rwxstST-", rune(s[i])) {
+			return false
+		}
+	}
+	return true
 }
 
 func parseListOutput(basePath, stdout string) ([]driver.FileEntry, error) {
@@ -108,20 +142,27 @@ func parseListOutput(basePath, stdout string) ([]driver.FileEntry, error) {
 			return nil, fmt.Errorf("parse list output line %q: expected 3 tab-separated fields", line)
 		}
 		kind, sizeRaw, name := parts[0], parts[1], parts[2]
-		if kind != "d" && kind != "f" {
+		statMode := isStatMode(kind)
+		if kind != "d" && kind != "f" && !statMode {
 			return nil, fmt.Errorf("parse list output line %q: unexpected entry kind %q", line, kind)
 		}
-		if name == "" {
+		name = strings.TrimPrefix(name, "./")
+		if name == "" || name == "." || name == ".." {
 			return nil, fmt.Errorf("parse list output line %q: empty entry name", line)
 		}
 		sz, err := strconv.ParseInt(strings.TrimSpace(sizeRaw), 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("parse list output line %q: invalid size %q: %w", line, sizeRaw, err)
 		}
+		isDir := kind == "d" || (statMode && kind[0] == 'd')
+		isReg := kind == "f" || (statMode && kind[0] == '-')
+		if !isReg {
+			sz = 0
+		}
 		out = append(out, driver.FileEntry{
 			Name:  name,
 			Path:  filepath.ToSlash(filepath.Join(basePath, name)),
-			IsDir: kind == "d",
+			IsDir: isDir,
 			Size:  sz,
 		})
 	}

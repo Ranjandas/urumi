@@ -4,7 +4,7 @@ import { createRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { APIError, apiClient } from '../../api/client';
 import type { TargetEndpoint } from '../../api/types';
-import { EditorWorkspace, TREE_POLL_MS, type EditorHandle } from './EditorWorkspace';
+import { EditorWorkspace, TREE_POLL_MAX_MS, TREE_POLL_MS, type EditorHandle } from './EditorWorkspace';
 
 vi.mock('./MonacoCodeEditor', () => ({
   MonacoCodeEditor: ({
@@ -693,5 +693,100 @@ describe('EditorWorkspace file tree', () => {
         await screen.findByText('Move main.tf: challenge-1 already has an item named main.tf'),
       ).toBeInTheDocument();
     });
+  });
+
+  it('stops polling while hidden and resumes immediately when visible again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      const list = vi.spyOn(apiClient, 'fsList').mockResolvedValue({
+        path: '.',
+        entries: [entry('/workspace/main.tf')],
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await screen.findByText('main.tf');
+      const afterLoad = list.mock.calls.length;
+
+      visibility = 'hidden';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MAX_MS * 2);
+      expect(list.mock.calls.length).toBe(afterLoad);
+
+      visibility = 'visible';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await waitFor(() => expect(list.mock.calls.length).toBe(afterLoad + 1));
+    } finally {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'visible',
+      });
+      vi.useRealTimers();
+    }
+  });
+
+  it('backs off tree polling when unchanged and resets when entries change', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let entries = [entry('/workspace/a.tf')];
+      const list = vi.spyOn(apiClient, 'fsList').mockImplementation(async () => ({
+        path: '.',
+        entries,
+      }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await screen.findByText('a.tf');
+      const start = list.mock.calls.length;
+
+      // First unchanged poll at 1x.
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+      await waitFor(() => expect(list.mock.calls.length).toBe(start + 1));
+
+      // Next poll backs off to 2x: nothing fires at 1x.
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+      expect(list.mock.calls.length).toBe(start + 1);
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+      await waitFor(() => expect(list.mock.calls.length).toBe(start + 2));
+
+      // Next poll backs off to 4x: nothing fires before 4x.
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS * 3);
+      expect(list.mock.calls.length).toBe(start + 2);
+      entries = [entry('/workspace/a.tf'), entry('/workspace/b.tf')];
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+      await waitFor(() => expect(list.mock.calls.length).toBe(start + 3));
+      expect(await screen.findByText('b.tf')).toBeInTheDocument();
+
+      // After a change, delay resets back to 1x.
+      await vi.advanceTimersByTimeAsync(TREE_POLL_MS);
+      await waitFor(() => expect(list.mock.calls.length).toBe(start + 4));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows an error without Directory empty when a folder cannot be read', async () => {
+    vi.spyOn(apiClient, 'fsList').mockImplementation(async (_s, _t, path = '.') => {
+      if (path === '.') throw new APIError(403, 'permission denied');
+      return { path, entries: [] };
+    });
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    expect(await screen.findByText('permission denied')).toBeInTheDocument();
+    expect(screen.queryByText('Directory empty')).not.toBeInTheDocument();
+  });
+
+  it('shows an error when expanding an unreadable subfolder', async () => {
+    vi.spyOn(apiClient, 'fsList').mockImplementation(async (_s, _t, path = '.') => {
+      if (path === '.') return { path, entries: [entry('/workspace/locked', true)] };
+      throw new APIError(403, 'cannot read locked');
+    });
+    render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+    fireEvent.click(await screen.findByText('locked'));
+    expect(await screen.findByText('cannot read locked')).toBeInTheDocument();
   });
 });
