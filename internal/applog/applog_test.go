@@ -39,15 +39,15 @@ func TestLogHidesSecrets(t *testing.T) {
 	Hide("two\n\"lines\"")
 	Hide("1")
 	slog.Info("text hunter2", "a", "x hunter2-long y", "err", fmt.Errorf("sent %q: %w", "hunter2", errors.New("two\n\"lines\"")),
-		"url", "https://me:s3cret@example.com/a", "n", 1)
+		"url", "https://me:s3cret@example.com/a", "qurl", "https://example.com/catalog.json?token=qsecret&x=1", "n", 1)
 	slog.Debug("not this")
 	got := read(t, l.Path())
-	for _, bad := range []string{"hunter2", "long", "lines", "s3cret", "not this"} {
+	for _, bad := range []string{"hunter2", "long", "lines", "s3cret", "qsecret", "not this"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("the log has %q: %s", bad, got)
 		}
 	}
-	if !strings.Contains(got, "n=1") || !strings.Contains(got, "example.com/a") {
+	if !strings.Contains(got, "n=1") || !strings.Contains(got, "example.com/a") || !strings.Contains(got, "example.com/catalog.json?[REDACTED]") {
 		t.Errorf("the log lost something: %s", got)
 	}
 	if console.Len() != 0 {

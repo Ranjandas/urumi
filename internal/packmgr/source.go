@@ -84,6 +84,88 @@ func checkCatalogURL(u *url.URL) error {
 	return fmt.Errorf("refusing to get a catalog over %s://, because others on the network could change it. Use https://", u.Scheme)
 }
 
+var secretQueryKeys = map[string]struct{}{
+	"token":                {},
+	"access_token":         {},
+	"api_key":              {},
+	"apikey":               {},
+	"key":                  {},
+	"secret":               {},
+	"password":             {},
+	"passwd":               {},
+	"auth":                 {},
+	"sig":                  {},
+	"signature":            {},
+	"credential":           {},
+	"pat":                  {},
+	"jwt":                  {},
+	"session":              {},
+	"x-amz-signature":      {},
+	"x-amz-security-token": {},
+	"x-goog-signature":     {},
+	"x-goog-credential":    {},
+}
+
+func isSecretQueryKey(key string) bool {
+	k := strings.ToLower(strings.TrimSpace(key))
+	if _, ok := secretQueryKeys[k]; ok {
+		return true
+	}
+	for _, suffix := range []string{"_token", "_key", "_secret", "_password", "_auth", "_sig", "_signature", "-token", "-key", "-secret", "-signature"} {
+		if strings.HasSuffix(k, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkCatalogNoSignIn refuses catalog URLs carrying embedded credentials or secret query parameters,
+// because catalog addresses are stored in the database and shown in the UI and CLI. The error never repeats them.
+func checkCatalogNoSignIn(raw string) error {
+	const msg = "the catalog address has sign-in details or a secret in it, and Urumi doesn't keep those. Remove them from the address and put credentials in ~/.netrc instead"
+	if signIn(raw) != "" {
+		return errors.New(msg)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil
+	}
+	if u.User != nil {
+		return errors.New(msg)
+	}
+	if (u.Scheme == "http" || u.Scheme == "https") && u.RawQuery != "" {
+		for _, pair := range strings.Split(u.RawQuery, "&") {
+			k, _, _ := strings.Cut(pair, "=")
+			if unescaped, err := url.QueryUnescape(k); err == nil {
+				k = unescaped
+			}
+			if isSecretQueryKey(k) {
+				return errors.New(msg)
+			}
+		}
+	}
+	return nil
+}
+
+// SafeCatalogURL returns a catalog address with any userinfo, query string, and fragment removed,
+// suitable for logs and error messages.
+func SafeCatalogURL(raw string) string {
+	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+		u.User = nil
+		u.RawQuery = ""
+		u.Fragment = ""
+		return u.String()
+	}
+	s := raw
+	if secret := signIn(s); secret != "" {
+		s = strings.Replace(s, secret, "", 1)
+	}
+	if base, _, ok := strings.Cut(s, "?"); ok {
+		s = base
+	}
+	return s
+}
+
 // isRemoteCatalog reports whether a catalog comes from another computer.
 func isRemoteCatalog(catalogURL string) bool {
 	u, err := url.Parse(catalogURL)

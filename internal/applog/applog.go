@@ -178,13 +178,17 @@ func HideAny(value any) {
 // login matches a user name and password in a web address.
 var login = regexp.MustCompile(`://[^/\s"'<>]*@`)
 
+// urlQuery matches the query part of a web address, which may carry tokens or secrets.
+var urlQuery = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>?#]+)\?[^\s"'<>#]+`)
+
 func redact(s string) string {
 	secrets.RLock()
 	for _, v := range secrets.values {
 		s = strings.ReplaceAll(s, v, hidden)
 	}
 	secrets.RUnlock()
-	return login.ReplaceAllString(s, "://"+hidden+"@")
+	s = login.ReplaceAllString(s, "://"+hidden+"@")
+	return urlQuery.ReplaceAllString(s, "$1?"+hidden)
 }
 
 // clean takes secrets out of every value, and shortens long ones, such as the output of a failed command.
