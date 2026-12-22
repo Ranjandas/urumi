@@ -30,6 +30,9 @@ import { useZenMode } from '../components/workbench/zenMode';
 
 type WorkspaceLayout = 'editor' | 'split' | 'terminal';
 
+/** In strict mode, edits are saved without a wait when this little time is left. */
+const SAVE_AT_ONCE_SECONDS = 5;
+
 export interface WorkbenchProps {
   sessionId: string;
   initialQuestionId?: string;
@@ -106,6 +109,9 @@ export function Workbench({
     answersRef.current = answers;
     setAnswersMap(answers);
   }, []);
+
+  // In strict mode, answers can't be saved once the clock reaches zero.
+  const lastSecondsRef = useRef(false);
 
   const onCompletedRef = useRef(onCompleted);
   useEffect(() => {
@@ -204,6 +210,8 @@ export function Workbench({
           try {
             const snap = JSON.parse(raw) as TimerSnapshot;
             setTimerSnap(snap);
+            lastSecondsRef.current = !snap.runsOver && snap.remainingSeconds <= SAVE_AT_ONCE_SECONDS;
+            if (lastSecondsRef.current && snap.state === 'active') void saver.flush().catch(() => undefined);
             // A last tick must not bring back a session that was submitted.
             setStatus((prev) => {
               if (prev && (prev.state === snap.state || isSettling(prev.state))) return prev;
@@ -250,7 +258,7 @@ export function Workbench({
     return () => {
       ac.abort();
     };
-  }, [sessionId]);
+  }, [sessionId, saver]);
 
   const over = status !== null && isOver(status);
   const loadedState = detail?.session.state;
@@ -377,7 +385,7 @@ export function Workbench({
     };
     const next: AnswerRecord = { ...current, ...patch };
     showAnswers({ ...answersRef.current, [qid]: next });
-    saver.edit(next, immediate);
+    saver.edit(next, immediate || lastSecondsRef.current);
   };
 
   const handlePause = async () => {

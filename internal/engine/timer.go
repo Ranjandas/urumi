@@ -28,6 +28,8 @@ type TimerSnapshot struct {
 
 // SessionTimer runs a server-authoritative monotonic countdown for one session.
 type SessionTimer struct {
+	// changeMu lets one change happen at a time, including its write to the database. Take it before mu.
+	changeMu     sync.Mutex
 	mu           sync.Mutex
 	store        *store.Store
 	sessionID    string
@@ -113,13 +115,17 @@ func (t *SessionTimer) Start(ctx context.Context) {
 		defer close(done)
 		ticker := time.NewTicker(t.tickInterval)
 		defer ticker.Stop()
+		last := time.Now()
 
 		for {
 			select {
 			case <-runCtx.Done():
 				return
 			case <-ticker.C:
-				if expired := t.step(runCtx); expired {
+				// A busy computer drops ticks, so count the time that went by.
+				var n int
+				n, last = ticksSince(last, time.Now(), t.tickInterval)
+				if n > 0 && t.advance(runCtx, n) {
 					return
 				}
 			}
@@ -144,62 +150,64 @@ func (t *SessionTimer) Stop() {
 	}
 }
 
-// Pause starts a scheduled break if allowed.
+// Pause starts a scheduled break if allowed. If it can't be saved, the session stays active.
 func (t *SessionTimer) Pause(ctx context.Context) (TimerSnapshot, error) {
+	t.changeMu.Lock()
+	defer t.changeMu.Unlock()
+
 	t.mu.Lock()
-	if t.state != StateActive {
-		t.mu.Unlock()
+	state, breaksUsed, breakSec := t.state, t.breaksUsed, t.breakDurSec
+	t.mu.Unlock()
+	if state != StateActive {
 		return TimerSnapshot{}, errors.New("session can only be paused while active")
 	}
-	if t.maxBreaks <= 0 || t.breaksUsed >= t.maxBreaks {
-		t.mu.Unlock()
+	if t.maxBreaks <= 0 || breaksUsed >= t.maxBreaks {
 		return TimerSnapshot{}, errors.New("no breaks remaining")
 	}
-	breakSec := t.breakDurSec
 	if breakSec <= 0 {
 		breakSec = 15 * 60
 	}
-	t.breaksUsed++
-	t.breakRemSec = breakSec
-	t.state = StatePaused
-	snap := t.snapshotLocked()
-	t.mu.Unlock()
-
-	if t.store != nil {
-		_, err := TransitionSession(ctx, t.store, t.sessionID, StatePaused, "")
-		if err != nil {
-			return snap, err
-		}
-		if err := t.store.UpdateTimerCheckpoint(ctx, t.sessionID, snap.RemainingSeconds, snap.BreaksUsed, snap.BreakRemainingSeconds); err != nil {
-			return snap, err
-		}
-	}
-	if t.onTick != nil {
-		t.onTick(snap)
-	}
-	return snap, nil
+	return t.change(ctx, StatePaused, breaksUsed+1, breakSec)
 }
 
-// Resume ends a scheduled break early and resumes the active scenario timer.
+// Resume ends a scheduled break early and resumes the active scenario timer. If it can't be saved, the
+// break goes on.
 func (t *SessionTimer) Resume(ctx context.Context) (TimerSnapshot, error) {
+	t.changeMu.Lock()
+	defer t.changeMu.Unlock()
+
 	t.mu.Lock()
-	if t.state != StatePaused {
-		t.mu.Unlock()
+	state, breaksUsed := t.state, t.breaksUsed
+	t.mu.Unlock()
+	if state != StatePaused {
 		return TimerSnapshot{}, errors.New("session is not paused")
 	}
-	t.breakRemSec = 0
-	t.state = StateActive
-	snap := t.snapshotLocked()
-	t.mu.Unlock()
+	return t.change(ctx, StateActive, breaksUsed, 0)
+}
 
+// change saves a new state and then takes it over, so that a failed write leaves the clock and the database
+// the same. The caller holds changeMu.
+func (t *SessionTimer) change(ctx context.Context, next SessionState, breaksUsed, breakRemSec int) (TimerSnapshot, error) {
+	// A page that goes away must not stop this between the write and the clock.
+	ctx = context.WithoutCancel(ctx)
 	if t.store != nil {
-		if _, err := TransitionSession(ctx, t.store, t.sessionID, StateActive, ""); err != nil {
-			return snap, err
+		t.mu.Lock()
+		remaining := t.remainingSec
+		t.mu.Unlock()
+		// The state goes last. If it can't be saved, the next tick puts the old break times back.
+		if err := t.store.UpdateTimerCheckpoint(ctx, t.sessionID, remaining, breaksUsed, breakRemSec); err != nil {
+			return TimerSnapshot{}, err
 		}
-		if err := t.store.UpdateTimerCheckpoint(ctx, t.sessionID, snap.RemainingSeconds, snap.BreaksUsed, 0); err != nil {
-			return snap, err
+		if _, err := TransitionSession(ctx, t.store, t.sessionID, next, ""); err != nil {
+			return TimerSnapshot{}, err
 		}
 	}
+	t.mu.Lock()
+	t.state = next
+	t.breaksUsed = breaksUsed
+	t.breakRemSec = breakRemSec
+	snap := t.snapshotLocked()
+	t.mu.Unlock()
 	if t.onTick != nil {
 		t.onTick(snap)
 	}
@@ -244,17 +252,29 @@ func NewTimerSnapshot(sessionID, state string, durationSec, remainingSec int, ru
 	return snap
 }
 
-func (t *SessionTimer) step(ctx context.Context) bool {
+// step advances the clock by one second.
+func (t *SessionTimer) step(ctx context.Context) bool { return t.advance(ctx, 1) }
+
+// advance moves the clock on by a number of seconds, and reports whether it is done.
+func (t *SessionTimer) advance(ctx context.Context, seconds int) bool {
+	t.changeMu.Lock()
+	defer t.changeMu.Unlock()
+
 	t.mu.Lock()
-	var autoResumed bool
+	var breakOver bool
 	var expired bool
 	var creditQID string
+	var credit int
 
 	switch t.state {
 	case StateActive:
+		credit = seconds
 		// A practice clock keeps counting past zero, into negative remaining time.
-		if t.remainingSec > 0 || t.runsOver {
-			t.remainingSec--
+		if !t.runsOver {
+			credit = min(seconds, max(0, t.remainingSec))
+		}
+		t.remainingSec -= credit
+		if credit > 0 {
 			creditQID = t.focusedQID
 		}
 		if t.remainingSec <= 0 && !t.runsOver {
@@ -262,27 +282,26 @@ func (t *SessionTimer) step(ctx context.Context) bool {
 			expired = true
 		}
 	case StatePaused:
-		if t.breakRemSec > 0 {
-			t.breakRemSec--
-		}
-		if t.breakRemSec == 0 {
-			t.state = StateActive
-			autoResumed = true
-		}
+		t.breakRemSec = max(0, t.breakRemSec-seconds)
+		breakOver = t.breakRemSec == 0
 	default:
 		t.mu.Unlock()
 		return true
 	}
-
 	snap := t.snapshotLocked()
 	t.mu.Unlock()
 
+	if breakOver {
+		// If this can't be saved, the next tick tries again.
+		if _, err := t.change(ctx, StateActive, snap.BreaksUsed, 0); err != nil && t.onTick != nil {
+			t.onTick(snap)
+		}
+		return false
+	}
+
 	if t.store != nil {
 		if creditQID != "" {
-			_ = t.store.AddQuestionTime(ctx, t.sessionID, creditQID, 1)
-		}
-		if autoResumed {
-			_, _ = TransitionSession(ctx, t.store, t.sessionID, StateActive, "")
+			_ = t.store.AddQuestionTime(ctx, t.sessionID, creditQID, credit)
 		}
 		if expired {
 			_, _ = TransitionSession(ctx, t.store, t.sessionID, StateGrading, "")
@@ -299,4 +318,17 @@ func (t *SessionTimer) step(ctx context.Context) bool {
 		go t.onExpire(context.WithoutCancel(ctx), t.sessionID)
 	}
 	return expired
+}
+
+// maxCatchUp is how many ticks the clock makes up for at once. A longer gap means that the computer slept,
+// and that time doesn't count: some systems include it in the time since the last tick, and others don't.
+const maxCatchUp = 30
+
+// ticksSince returns how many whole ticks went by since last, and the time up to which they count.
+func ticksSince(last, now time.Time, tick time.Duration) (int, time.Time) {
+	n := int(now.Sub(last) / tick)
+	if n > maxCatchUp {
+		return 1, now
+	}
+	return n, last.Add(time.Duration(n) * tick)
 }
