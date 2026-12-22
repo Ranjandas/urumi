@@ -387,6 +387,12 @@ export function TerminalPane({
     // Only when the session or its targets change, not on every tab change.
   }, [sessionId, terminalTargets]);
 
+  // Bring the open tab into view when there are more tabs than fit.
+  const activeTabRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeKey]);
+
   // The tab itself opens the terminal and shows any error.
   const spawnTerminal = (targetId: string) => {
     const targetMeta = terminalTargets.find((t) => t.id === targetId);
@@ -438,14 +444,22 @@ export function TerminalPane({
       }
     >
       {/* Terminal Tab Strip */}
-      <div className="@container flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[var(--tbar)] border-b border-[var(--tline)] overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-0">
+      <div className="flex items-center gap-2 px-2.5 py-1.5 bg-[var(--tbar)] border-b border-[var(--tline)]">
+        {/* The tabs come first: when space is short the hint goes, then the tabs scroll. */}
+        <div
+          className="flex items-center gap-1 min-w-0 overflow-x-auto [scrollbar-width:none]"
+          onWheel={(e) => {
+            // The scrollbar is hidden, so an ordinary wheel has to scroll the tabs too.
+            if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+        >
           {tabs.map((tab, idx) => {
             const isActive = tab.key === activeKey;
             return (
               <div
                 key={tab.key}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border transition-colors ${
+                ref={isActive ? activeTabRef : undefined}
+                className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border transition-colors ${
                   isActive
                     ? 'bg-[var(--term)] text-[var(--tink)] border-[var(--tmark)]/70'
                     : 'bg-transparent text-[var(--tdim)] border-transparent hover:bg-[var(--tink)]/5 hover:text-[var(--tink)]'
@@ -474,13 +488,15 @@ export function TerminalPane({
               </div>
             );
           })}
+        </div>
 
+        <div className="flex items-center gap-1 shrink-0">
           {terminalTargets.length > 1 && (
             <select
               aria-label="Target host for new terminal"
               value={selectedNewTarget}
               onChange={(e) => setSelectedNewTarget(e.target.value)}
-              className="ml-1 rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[11px] font-mono-tabular text-[var(--tink)]"
+              className="max-w-[140px] rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[11px] font-mono-tabular text-[var(--tink)]"
             >
               {terminalTargets.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -504,23 +520,32 @@ export function TerminalPane({
           </button>
         </div>
 
-        {/* Font Controls + Shell Shortcut Isolation Notice */}
-        <div className="flex items-center gap-2 shrink-0">
-          <span id={keysHintId} className="hidden @lg:inline text-[11px] font-mono-tabular text-[var(--tdim)] whitespace-nowrap">
-            <span className="hidden @3xl:inline">
-              Ctrl C goes to the shell.{' '}
-              <a
-                href={BROWSER_KEYS_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="underline decoration-current/40 underline-offset-2 hover:text-[var(--tink)] hover:decoration-current"
-              >
-                Keys the browser keeps
-              </a>
-              .{' '}
-            </span>
-            <kbd className="rounded border border-[var(--tline)] px-1 font-mono-tabular">F6</kbd> leaves the terminal
+        {/* Shell shortcut hint. It is one line high, and a part that doesn't fit wraps out of sight. The empty first
+            item lets the F6 part wrap too, and the reversed row drops the longer part first. */}
+        <div
+          id={keysHintId}
+          className="flex h-5 min-w-0 flex-1 flex-row-reverse flex-wrap gap-x-2 overflow-hidden text-[11px] leading-5 font-mono-tabular text-[var(--tdim)] whitespace-nowrap"
+        >
+          <span aria-hidden="true" className="-ml-2 h-5 w-px" />
+          <span className="h-5">
+            <kbd className="rounded border border-[var(--tline)] px-1 font-mono-tabular">F6</kbd> leaves the terminal.
           </span>
+          <span className="h-5">
+            Ctrl C goes to the shell.{' '}
+            <a
+              href={BROWSER_KEYS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-current/40 underline-offset-2 hover:text-[var(--tink)] hover:decoration-current"
+            >
+              Keys the browser keeps
+            </a>
+            .
+          </span>
+        </div>
+
+        {/* Font controls */}
+        <div className="flex items-center gap-2 shrink-0">
           <span className="rounded bg-[var(--term)] border border-[var(--tline)] px-1.5 py-0.5 text-[10px] font-mono-tabular text-[var(--tdim)]">
             {engineLabel}
           </span>
