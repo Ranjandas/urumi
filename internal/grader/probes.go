@@ -425,7 +425,9 @@ func probeLocalFile(ctx context.Context, chk schema.CheckSpec, rawPath, ran stri
 		}
 		return nil, ran, err
 	}
-	fillLocalFileMetadata(out, f, chk.Parse)
+	if err := fillLocalFileMetadata(out, f, chk.Parse); err != nil && testsContent(chk.Assert) {
+		return nil, ran, fmt.Errorf("read file %q: %w", chk.Path, err)
+	}
 	return out, ran, nil
 }
 
@@ -595,6 +597,9 @@ fi`
 		})
 		if readErr != nil {
 			return nil, ran, readErr
+		}
+		if readRes.ExitCode != 0 && !testsContent(chk.Assert) {
+			return out, ran, nil
 		}
 		if readRes.ExitCode != 0 {
 			msg := strings.TrimSpace(readRes.Stderr)
@@ -766,10 +771,28 @@ func parseSymbolicMode(rwx string) (uint64, error) {
 	return mode, nil
 }
 
-func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt string) {
+// testsContent reports whether an assert tests what is in a file. Only then does a file that can't be read stop the
+// check: a task may ask for a file that nobody can read, and check only its mode.
+func testsContent(assert map[string]any) bool {
+	return mentions(assert, "content", "raw_content", "parsed", "sha256")
+}
+
+// fileMode returns a file's permission bits as stat prints them, with setuid, setgid and sticky.
+func fileMode(m os.FileMode) string {
+	bits := uint32(m.Perm())
+	for flag, bit := range map[os.FileMode]uint32{os.ModeSetuid: 0o4000, os.ModeSetgid: 0o2000, os.ModeSticky: 0o1000} {
+		if m&flag != 0 {
+			bits |= bit
+		}
+	}
+	return fmt.Sprintf("%04o", bits)
+}
+
+// fillLocalFileMetadata fills in out, and returns an error if the file is there but can't be read.
+func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt string) error {
 	linfo := f.Info
 	out["exists"] = true
-	out["mode"] = fmt.Sprintf("%04o", linfo.Mode().Perm())
+	out["mode"] = fileMode(linfo.Mode())
 	out["size"] = linfo.Size()
 	if owner, group := lookupFileOwnerGroup(linfo); owner != "" || group != "" {
 		out["owner"] = owner
@@ -788,11 +811,15 @@ func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt s
 		out["type"] = "file"
 	}
 
-	if !linfo.IsDir() {
-		if rawBytes, err := f.Read(); err == nil {
-			populateFileContent(out, rawBytes, parseFmt)
-		}
+	rawBytes, err := f.Read()
+	if errors.Is(err, sandbox.ErrNotRegular) || linfo.Mode()&os.ModeSymlink != 0 && errors.Is(err, os.ErrNotExist) {
+		return nil // a folder, a pipe, or a link to one or to nothing, has no content
 	}
+	if err != nil {
+		return err
+	}
+	populateFileContent(out, rawBytes, parseFmt)
+	return nil
 }
 
 func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]driver.TargetEndpoint) (map[string]any, string, error) {
@@ -837,7 +864,7 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 			return nil, ran, err
 		}
 		failed := &unansweredError{host: req.URL.Host, reason: unansweredReason(err, wait)}
-		if !mentionsReachable(chk.Assert) {
+		if !mentions(chk.Assert, "reachable") {
 			return nil, ran, failed
 		}
 		return map[string]any{
@@ -935,19 +962,24 @@ func unansweredReason(err error, wait time.Duration) string {
 	return err.Error()
 }
 
-// mentionsReachable reports whether an assert tests the reachable value, at any depth.
-func mentionsReachable(spec any) bool {
+// mentions reports whether an assert tests one of the values called names, at any depth.
+func mentions(spec any, names ...string) bool {
 	switch v := spec.(type) {
 	case map[string]any:
 		for key, value := range v {
-			if strings.TrimPrefix(key, "$.") == "reachable" || key == "cel" && strings.Contains(fmt.Sprint(value), "reachable") || mentionsReachable(value) {
+			root := strings.TrimPrefix(key, "$.")
+			if i := strings.IndexAny(root, ".["); i >= 0 {
+				root = root[:i]
+			}
+			inCEL := func(name string) bool { return strings.Contains(fmt.Sprint(value), name) }
+			if slices.Contains(names, root) || key == "cel" && slices.ContainsFunc(names, inCEL) || mentions(value, names...) {
 				return true
 			}
 		}
 	case []any:
-		return slices.ContainsFunc(v, mentionsReachable)
+		return slices.ContainsFunc(v, func(item any) bool { return mentions(item, names...) })
 	case []map[string]any:
-		return slices.ContainsFunc(v, func(m map[string]any) bool { return mentionsReachable(m) })
+		return slices.ContainsFunc(v, func(m map[string]any) bool { return mentions(m, names...) })
 	}
 	return false
 }

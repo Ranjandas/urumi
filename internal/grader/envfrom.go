@@ -1,7 +1,6 @@
 package grader
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -98,12 +97,17 @@ func resolveEnvFrom(
 		return engine.RenderTemplate("envFrom", raw, rcCopy)
 	}
 
+	markedSecret := false // by the author, for the source being read
 	recordVar := func(k, v string, isSecret bool) {
 		if k == "" {
 			return
 		}
 		merged[k] = v
-		if isSecret && scrubber != nil && v != "" {
+		switch {
+		case !isSecret || scrubber == nil || v == "":
+		case len(v) < minSecretLength && !markedSecret:
+			scrubber.noteShort(k)
+		default:
 			scrubber.Add(v)
 		}
 	}
@@ -119,6 +123,7 @@ func resolveEnvFrom(
 			return err
 		}
 		isSecret := true
+		markedSecret = src.Secret != nil && *src.Secret
 		if src.Secret != nil {
 			isSecret = *src.Secret
 		}
@@ -332,9 +337,8 @@ func readLocalEnvFile(policy sandbox.Policy, src schema.EnvSource, path string) 
 
 func parseDotenv(raw string) map[string]string {
 	out := make(map[string]string)
-	scanner := bufio.NewScanner(strings.NewReader(raw))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	for line := range strings.Lines(raw) {
+		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

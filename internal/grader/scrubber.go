@@ -1,6 +1,8 @@
 package grader
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,7 +16,12 @@ const RedactedPlaceholder = "[REDACTED]"
 type Scrubber struct {
 	mu      sync.RWMutex
 	secrets map[string]struct{}
+	short   map[string]struct{}
 }
+
+// minSecretLength is the length from which a value counts as a secret without being marked as one. Hiding a value
+// such as 1 everywhere makes results unreadable, and doesn't hide it: the gaps show where it was.
+const minSecretLength = 4
 
 // NewScrubber creates an empty Scrubber.
 func NewScrubber() *Scrubber {
@@ -41,6 +48,23 @@ func (s *Scrubber) Add(secret string) {
 			s.secrets[trimmed] = struct{}{}
 		}
 	}
+}
+
+// noteShort remembers that the value called name is shown, because it is short and not marked as a secret.
+func (s *Scrubber) noteShort(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.short == nil {
+		s.short = make(map[string]struct{})
+	}
+	s.short[name] = struct{}{}
+}
+
+// ShortValues returns the names of the values that are shown because they are short and not marked as secrets.
+func (s *Scrubber) ShortValues() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Sorted(maps.Keys(s.short))
 }
 
 // ScrubString replaces every registered secret in input with "[REDACTED]".

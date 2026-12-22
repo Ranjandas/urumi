@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,7 +26,8 @@ case $1 in
 version) echo '{"terraform_version":"1.9.9"}' ;;
 apply) echo '{"resources":[{"type":"x"}]}' > terraform.tfstate; echo 'Apply complete' ;;
 output) echo '{"host":{"sensitive":false,"value":"10.0.0.1"},"pass":{"sensitive":true,"value":"p"}}' ;;
-destroy) echo '{"resources":[]}' > terraform.tfstate ;;
+state) [ -z "$FAIL_PUSH" ] && cp "$3" terraform.tfstate ;;
+destroy) grep -o '"type":"[a-z]*"' terraform.tfstate >> "$0.destroyed"; echo '{"resources":[]}' > terraform.tfstate ;;
 esac
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
@@ -124,5 +126,57 @@ func TestDiscoverOrphansLeavesLabsOfLiveProcessesAlone(t *testing.T) {
 	found, err := NewTerraformDriver(state).DiscoverOrphans(ctx)
 	if err != nil || len(found) != 1 || found[0].SessionID != "ended" {
 		t.Errorf("found %+v, %v", found, err)
+	}
+}
+
+func TestTerraformLabWhoseStateWasNotSaved(t *testing.T) {
+	bin, _ := fakeTerraform(t, "terraform")
+	base := t.TempDir()
+	add := func(id, file, content string) string {
+		t.Helper()
+		path := filepath.Join(base, id, "tf", file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeTerraformRecord(filepath.Join(base, id), terraformRecord{Binary: bin}); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	add("empty", "terraform.tfstate", `{"resources":[]}`)
+	add("no-state", "main.tf", "")
+	unsaved := add("unsaved", "errored.tfstate", `{"resources":[{"type":"lost"}]}`)
+	add("remote", filepath.Join(".terraform", "terraform.tfstate"), `{"backend":{"type":"s3"}}`)
+	add("damaged", "terraform.tfstate", `{"resou`)
+
+	d := NewTerraformDriver(base)
+	found, err := d.DiscoverOrphans(t.Context())
+	var ids []string
+	for _, f := range found {
+		ids = append(ids, f.SessionID)
+	}
+	if want := []string{"damaged", "remote", "unsaved"}; err != nil || !slices.Equal(ids, want) {
+		t.Fatalf("found %v, %v; want %v", ids, err, want)
+	}
+
+	session := driver.SessionContext{SessionID: "unsaved"}
+	t.Setenv("FAIL_PUSH", "1")
+	failing := session
+	failing.Env = map[string]string{"FAIL_PUSH": "1"}
+	if err := d.Teardown(t.Context(), failing, nil); err == nil || !strings.Contains(err.Error(), unsaved) {
+		t.Errorf("a state that can't be restored gave %v", err)
+	}
+	if _, err := os.Stat(unsaved); err != nil {
+		t.Fatalf("the only record of the lab is gone: %v", err)
+	}
+	t.Setenv("FAIL_PUSH", "")
+	if err := d.Teardown(t.Context(), session, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(bin + ".destroyed"); !strings.Contains(string(got), "lost") {
+		t.Errorf("destroy didn't see the resources: %q", got)
 	}
 }

@@ -358,6 +358,16 @@ func (d *TerraformDriver) Teardown(ctx context.Context, session driver.SessionCo
 	}
 
 	tf := newTerraformCLI(session, rec, workDir, log)
+	// Terraform writes this file when it can't save the state. Destroy doesn't read it, so without this step it
+	// would find nothing to remove, and the only record of the lab's resources would be deleted below.
+	if _, err := os.Stat(filepath.Join(workDir, erroredState)); err == nil {
+		if _, err := tf.run(ctx, log, "state", "push", erroredState); err != nil {
+			return fmt.Errorf("cannot restore the state that was not saved (%s): %w", filepath.Join(workDir, erroredState), err)
+		}
+		if err := os.Remove(filepath.Join(workDir, erroredState)); err != nil {
+			return err
+		}
+	}
 	var destroyErr error
 	for attempt := 1; attempt <= 2 && ctx.Err() == nil; attempt++ {
 		if destroyErr = tf.step(ctx, "destroy", "-auto-approve"); destroyErr == nil {
@@ -397,9 +407,8 @@ func (d *TerraformDriver) DiscoverOrphans(_ context.Context) ([]driver.OrphanRes
 		if !e.IsDir() {
 			continue
 		}
-		statePath := filepath.Join(d.stateBaseDir, e.Name(), "tf", "terraform.tfstate")
-		n, err := countTFStateResources(statePath)
-		if err != nil || n == 0 {
+		statePath, about := leftoverState(filepath.Join(d.stateBaseDir, e.Name(), "tf"))
+		if statePath == "" {
 			continue
 		}
 		if raw, err := os.ReadFile(terraformRecordPath(filepath.Join(d.stateBaseDir, e.Name()))); err == nil {
@@ -413,10 +422,34 @@ func (d *TerraformDriver) DiscoverOrphans(_ context.Context) ([]driver.OrphanRes
 			SessionID: e.Name(),
 			ID:        statePath,
 			Kind:      "tfstate",
-			Name:      fmt.Sprintf("%s (%d resource(s))", e.Name(), n),
+			Name:      fmt.Sprintf("%s (%s)", e.Name(), about),
 		})
 	}
 	return orphans, nil
+}
+
+const erroredState = "errored.tfstate"
+
+// leftoverState returns the file that shows that a lab may still have resources, and what it says about them. A lab
+// that was removed has no work folder, so a remote backend there means that nobody destroyed the lab.
+func leftoverState(workDir string) (path, about string) {
+	path = filepath.Join(workDir, erroredState)
+	if _, err := os.Stat(path); err == nil {
+		return path, "its state was not saved"
+	}
+	path = filepath.Join(workDir, "terraform.tfstate")
+	n, err := countTFStateResources(path)
+	switch {
+	case err == nil && n > 0:
+		return path, fmt.Sprintf("%d resource(s)", n)
+	case err != nil && !errors.Is(err, os.ErrNotExist):
+		return path, "its state can't be read"
+	}
+	path = filepath.Join(workDir, ".terraform", "terraform.tfstate")
+	if _, err := os.Stat(path); err == nil {
+		return path, "its state is in a remote backend"
+	}
+	return "", ""
 }
 
 func countTFStateResources(statePath string) (int, error) {
@@ -530,7 +563,7 @@ func tightenTerraformStateFiles(workDir string) {
 // hasTFState reports whether Terraform may have created something: a local state, a state it could
 // not save, or a configured remote backend.
 func hasTFState(workDir string) bool {
-	for _, name := range []string{"terraform.tfstate", "errored.tfstate", filepath.Join(".terraform", "terraform.tfstate")} {
+	for _, name := range []string{"terraform.tfstate", erroredState, filepath.Join(".terraform", "terraform.tfstate")} {
 		if _, err := os.Stat(filepath.Join(workDir, name)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}

@@ -55,7 +55,7 @@ func main() {
 | `OpenPTY` | Open an interactive shell on a target, for terminals. |
 | `FileSystem` | List, read and write files on a target, for the editor and file checks. |
 | `Teardown` | Remove everything the lab made for one attempt. |
-| `DiscoverOrphans` | Find labs from earlier attempts that were never removed, for `urumi cleanup`. |
+| `DiscoverOrphans` | Find labs from earlier attempts that were never removed, for `urumi cleanup`. If you can't look, return an error, so that Urumi can say that labs may be left. |
 
 Build it with the right name, and put it in the plugin folder:
 

@@ -121,12 +121,22 @@ func (p Policy) agreedFile(raw, path string) bool {
 	return !within(realPath(path), hiddenData())
 }
 
+// ErrNotRegular means a path leads to a folder, a named pipe or a device, which has no content to check.
+var ErrNotRegular = errors.New("not a regular file")
+
 func plainFile(path string) (CheckedFile, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return CheckedFile{}, err
 	}
-	f := CheckedFile{Info: info, content: func() ([]byte, error) { return os.ReadFile(path) }}
+	f := CheckedFile{Info: info, content: func() ([]byte, error) {
+		if info, err := os.Stat(path); err != nil {
+			return nil, err
+		} else if !info.Mode().IsRegular() {
+			return nil, ErrNotRegular
+		}
+		return os.ReadFile(path)
+	}}
 	if info.Mode()&fs.ModeSymlink != 0 {
 		f.Link, _ = os.Readlink(path)
 	}
@@ -199,6 +209,11 @@ func (p Policy) readReal(real string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
+	if info, err := root.Stat(rel); err != nil {
+		return nil, err
+	} else if !info.Mode().IsRegular() {
+		return nil, ErrNotRegular
+	}
 	return root.ReadFile(rel)
 }
 

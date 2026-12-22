@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -336,9 +335,8 @@ func parseKeyValueFile(path string) (map[string]string, error) {
 
 func parseKeyValue(raw []byte) (map[string]string, error) {
 	res := make(map[string]string)
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	for line := range strings.Lines(string(raw)) {
+		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -350,7 +348,7 @@ func parseKeyValue(raw []byte) (map[string]string, error) {
 		val := strings.TrimSpace(line[idx+1:])
 		res[key] = val
 	}
-	return res, sc.Err()
+	return res, nil
 }
 
 func parseOutputsFile(path string) (map[string]any, error) {
@@ -385,8 +383,7 @@ func parseOutputs(raw []byte) (map[string]any, error) {
 }
 
 func emitLines(sink LogSink, text string) {
-	sc := bufio.NewScanner(strings.NewReader(text))
-	for sc.Scan() {
-		sink(sc.Text())
+	for line := range strings.Lines(text) {
+		sink(strings.TrimRight(line, "\r\n"))
 	}
 }

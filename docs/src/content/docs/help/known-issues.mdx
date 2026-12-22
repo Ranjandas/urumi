@@ -14,7 +14,6 @@ To see your version, run `urumi version`.
 
 ## Removing labs
 
-- **Cleanup says nothing is left while Docker is stopped.** `urumi cleanup` can't see Docker labs then, and doesn't say so. Start Docker, then run it again. ([#151](https://github.com/Ranjandas/urumi/issues/151))
 - **Stopping Urumi may leave a cloud lab running.** Urumi has 30 seconds to remove labs when you press <kbd>Ctrl</kbd>+<kbd>C</kbd>, and Terraform often needs longer. Submit or stop the lab in the Library first. If you didn't, run `urumi cleanup`, and check your cloud account. ([#166](https://github.com/Ranjandas/urumi/issues/166))
 
 ## Windows
@@ -23,12 +22,6 @@ Windows is the newest platform. These limits are for labs that run commands on y
 
 - Urumi can't open a terminal with the `sh` from Git for Windows in the sandbox.
 - A scenario can't use Docker from its commands. Docker Compose labs aren't affected.
-
-## Writing scenarios
-
-- **Local `file` checks miss some permission bits.** On your own computer, `mode` leaves out the setuid, setgid and sticky bits, and a file that can't be read looks empty. Use a `command` check with `ls -l` for these. ([#154](https://github.com/Ranjandas/urumi/issues/154))
-- **Short secrets hide too much.** A value from `envFrom` is hidden wherever it appears, so a value of `1` also hides every other 1 in the results. Set `secret: false` on values that aren't secret. ([#157](https://github.com/Ranjandas/urumi/issues/157))
-- **Lines longer than 64 KB are cut** in INI and dotenv files, and everything after them is ignored. ([#160](https://github.com/Ranjandas/urumi/issues/160))
 
 ## What the sandbox doesn't stop
 

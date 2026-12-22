@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,5 +107,18 @@ func TestHookFilesDoNotLeadOutOfTheirFolder(t *testing.T) {
 	}
 	if got, err := parseOutputsFile(path); err == nil {
 		t.Errorf("read %v through a link", got)
+	}
+}
+
+func TestHookOutputWithLongLines(t *testing.T) {
+	long := strings.Repeat("x", 100<<10)
+	got, err := parseKeyValue([]byte("A=" + long + "\nB=2\n"))
+	if err != nil || got["A"] != long || got["B"] != "2" {
+		t.Errorf("lost part of the values: %v", err)
+	}
+	var lines []string
+	emitLines(func(line string) { lines = append(lines, line) }, "first\r\n"+long+"\n\nlast")
+	if !slices.Equal(lines, []string{"first", long, "", "last"}) {
+		t.Errorf("the log has %d lines", len(lines))
 	}
 }

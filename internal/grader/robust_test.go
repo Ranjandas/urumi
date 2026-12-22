@@ -28,6 +28,56 @@ func TestINISectionWithTheNameOfAKey(t *testing.T) {
 	}
 }
 
+func TestLongLines(t *testing.T) {
+	long := strings.Repeat("x", 100<<10)
+	ini, err := ParseContent("ini", "[s]\na = "+long+"\nb = 2\n")
+	if want := map[string]any{"s": map[string]any{"a": long, "b": "2"}}; err != nil || !reflect.DeepEqual(ini, want) {
+		t.Errorf("the INI parser lost part of the file: %v", err)
+	}
+	if got := parseDotenv("A=" + long + "\nB=2\n"); got["A"] != long || got["B"] != "2" {
+		t.Error("the dotenv parser lost part of the file")
+	}
+}
+
+func TestShortValuesAreSecretOnlyWhenMarked(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		value  string
+		secret *bool
+		hidden bool
+		short  bool
+	}{
+		{"1", nil, false, true},
+		{"abc", nil, false, true},
+		{"abcd", nil, true, false},
+		{"1", &yes, true, false},
+		{"abcd", &yes, true, false},
+		{"1", &no, false, false},
+		{"abcd", &no, false, false},
+	} {
+		path := filepath.Join(t.TempDir(), "value")
+		if err := os.WriteFile(path, []byte(c.value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		scrubber := NewScrubber()
+		src := schema.EnvSource{Type: "file", Where: "host", Path: path, As: "VALUE", Secret: c.secret}
+		pack := &schema.Scenario{
+			Metadata: schema.Metadata{ID: "p"},
+			Grading:  &schema.GradingConfig{EnvFrom: []schema.EnvSource{src}},
+			Questions: []schema.Question{{ID: "q", Type: "lab", Weight: 1, Grading: &schema.QuestionGrading{
+				Checks: []schema.CheckSpec{hostCheck("c", "true")},
+			}}},
+		}
+		Grade(t.Context(), Options{PackDir: t.TempDir(), Mode: "practice", Pack: pack, Scrubber: scrubber})
+		if hidden := scrubber.ScrubString("got "+c.value) == "got "+RedactedPlaceholder; hidden != c.hidden {
+			t.Errorf("%q with secret %v: hidden = %v, want %v", c.value, c.secret, hidden, c.hidden)
+		}
+		if short := len(scrubber.ShortValues()) > 0; short != c.short {
+			t.Errorf("%q with secret %v: reported as short = %v, want %v", c.value, c.secret, short, c.short)
+		}
+	}
+}
+
 func FuzzParseContent(f *testing.F) {
 	for _, raw := range []string{"", "a = 1\n[a]\nb = 2", `{"a": [1, null]}`, "a: &x {b: *x}", "resource \"a\" \"b\" {\n c = d.e\n}\nresource \"a\" {}", "[[a]]\nb = 1", "? [a]\n: b"} {
 		f.Add(raw)
