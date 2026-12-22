@@ -51,7 +51,7 @@ func (s *Server) syncOne(ctx context.Context, url string) {
 	defer s.catalogMu.Unlock()
 	if err != nil {
 		s.catalogErrs[url] = err.Error()
-		slog.Warn("a catalog was not downloaded", "catalog", url, "error", err)
+		slog.Warn("a catalog was not downloaded", "catalog", packmgr.SafeCatalogURL(url), "error", err)
 	} else {
 		delete(s.catalogErrs, url)
 	}

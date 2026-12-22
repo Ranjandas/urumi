@@ -743,6 +743,9 @@ func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*Catalog
 	if cleaned == "" {
 		return nil, errors.New("catalog URL or path is required")
 	}
+	if err := checkCatalogNoSignIn(cleaned); err != nil {
+		return nil, err
+	}
 	idx, rawBytes, err := m.fetchAndValidateCatalog(ctx, cleaned)
 	if err != nil {
 		return nil, err
@@ -768,16 +771,23 @@ func (m *Manager) SubscribeCatalog(ctx context.Context, rawURL string) (*Catalog
 // AddPendingCatalog subscribes to a catalog without downloading it, unless it is already subscribed. The next sync
 // downloads it, so a subscription made offline still works later.
 func (m *Manager) AddPendingCatalog(ctx context.Context, rawURL, name string) error {
+	cleaned := strings.TrimSpace(rawURL)
+	if cleaned == "" {
+		return errors.New("catalog URL or path is required")
+	}
+	if err := checkCatalogNoSignIn(cleaned); err != nil {
+		return err
+	}
 	sources, err := m.store.ListCatalogSources(ctx)
 	if err != nil {
 		return err
 	}
 	for _, src := range sources {
-		if src.URL == rawURL {
+		if src.URL == cleaned {
 			return nil
 		}
 	}
-	return m.store.UpsertCatalogSource(ctx, &store.CatalogSourceRecord{URL: rawURL, Name: name, IndexJSON: "{}", SyncedAt: time.Unix(0, 0).UTC()})
+	return m.store.UpsertCatalogSource(ctx, &store.CatalogSourceRecord{URL: cleaned, Name: name, IndexJSON: "{}", SyncedAt: time.Unix(0, 0).UTC()})
 }
 
 // SyncCatalogs re-fetches and validates every subscribed catalog source. A catalog that fails doesn't stop the
@@ -792,7 +802,7 @@ func (m *Manager) SyncCatalogs(ctx context.Context) ([]CatalogSummary, error) {
 	for _, src := range sources {
 		summary, err := m.SubscribeCatalog(ctx, src.URL)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("sync catalog %q: %w", src.URL, err))
+			errs = append(errs, fmt.Errorf("sync catalog %q: %w", SafeCatalogURL(src.URL), err))
 			continue
 		}
 		out = append(out, *summary)
@@ -873,28 +883,41 @@ func (m *Manager) findCatalogEntry(ctx context.Context, id string) (CatalogPackE
 }
 
 func (m *Manager) fetchAndValidateCatalog(ctx context.Context, source string) (*schema.Catalog, []byte, error) {
+	if err := checkCatalogNoSignIn(source); err != nil {
+		return nil, nil, err
+	}
+	safeSource := SafeCatalogURL(source)
 	var raw []byte
 	var err error
 
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
 		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 		if reqErr != nil {
-			return nil, nil, reqErr
+			return nil, nil, fmt.Errorf("invalid catalog address %q", safeSource)
 		}
 		if err := checkCatalogURL(req.URL); err != nil {
 			return nil, nil, err
 		}
+		if req.URL.Scheme == "https" && req.Header.Get("Authorization") == "" {
+			if user, pass, ok := lookupNetrc(req.URL.Hostname()); ok {
+				req.SetBasicAuth(user, pass)
+			}
+		}
 		resp, doErr := m.httpClient.Do(req)
 		if doErr != nil {
-			return nil, nil, fmt.Errorf("fetch catalog %q: %w", source, doErr)
+			var ue *url.Error
+			if errors.As(doErr, &ue) {
+				doErr = ue.Err
+			}
+			return nil, nil, fmt.Errorf("fetch catalog %q: %w", safeSource, doErr)
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return nil, nil, fmt.Errorf("fetch catalog %q returned HTTP %d", source, resp.StatusCode)
+			return nil, nil, fmt.Errorf("fetch catalog %q returned HTTP %d", safeSource, resp.StatusCode)
 		}
 		raw, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		if err != nil {
-			return nil, nil, fmt.Errorf("read catalog %q: %w", source, err)
+			return nil, nil, fmt.Errorf("read catalog %q: %w", safeSource, err)
 		}
 	} else {
 		path := source
