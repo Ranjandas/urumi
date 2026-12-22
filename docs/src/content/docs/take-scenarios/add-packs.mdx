@@ -164,7 +164,7 @@ Each scenario shows how contained it is, in the library list and on the start pa
 
 The start panel also shows each area the scenario uses, with how much of it the scenario can reach: **Allowed**, **Limited** or **Blocked**. The areas are programs, files, environment variables, network, and Docker and system access. **Review permissions** opens the full list, where each item is marked **High risk**, **Caution** or **Note**.
 
-The first time you start a scenario from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to. A scenario that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download. [Security](/security/) explains what protects you, and what doesn't.
+The first time you start a scenario from a source, Urumi asks whether you trust it and shows the same list. It asks again if an update asks for more than you agreed to, including new access for its containers or its grading. A scenario that turns the sandbox off is asked about twice. Only say yes for people you trust, the same as you would with any script you download. [Security](/security/) explains what protects you, and what doesn't.
 
 ### What the sandbox needs
 
@@ -198,8 +198,9 @@ With the sandbox off, Urumi says so at the top of the library and when it starts
 - Commands can connect to programs on this computer, such as a local database or a development server. A program that listens without a password is open to them.
 - Commands see your environment variables unless the scenario lists the ones it needs. In the sandbox they can't send them off this computer, but they can use them against programs on it.
 - Commands can use as much processor time, memory and disk space as they like.
-- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the scenario starts.
-- Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the scenario starts.
+- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders, environment variables or extra rights, is listed before the scenario starts, along with every setting Urumi doesn't recognise. Docker Compose gets only the environment variables on that list, besides Docker's own settings.
+- A container's port that isn't published on `127.0.0.1` can be reached by other computers on your network. The list says which ones.
+- Urumi makes some checks itself, outside the sandbox. They follow the same limits: see [Checks that Urumi makes itself](/security/#checks-that-urumi-makes-itself).
 - On macOS, a program can listen on every address, and other computers on the same network, such as a phone on your wifi, can then connect to it. The macOS sandbox has no rule that limits this. Turning on the macOS firewall (System Settings › Network › Firewall) blocks it.
 - The sandbox is built on the operating system's own (Seatbelt on macOS, Landlock and seccomp on Linux, MXC on Windows). A flaw in it could let a command out, so the trust question still matters.
 

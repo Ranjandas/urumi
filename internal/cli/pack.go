@@ -127,6 +127,7 @@ func newPackTestCmd() *cobra.Command {
 				return err
 			}
 			dataDir := filepath.Dir(dbPath)
+			sandbox.HideData(dbPath)
 			if w := sandbox.Warning(); w != "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), w)
 			}

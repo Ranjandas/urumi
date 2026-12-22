@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -180,21 +181,28 @@ func testContainerFS(t *testing.T, target driver.TargetEndpoint, d *ComposeDrive
 
 func TestToolEnv(t *testing.T) {
 	t.Setenv("URUMI_TEST_SECRET", "host-secret")
+	t.Setenv("URUMI_TEST_TOLD", "told-value")
 	t.Setenv("DOCKER_CONTEXT", "colima")
-	env := func(clean bool) string {
-		raw, _ := json.Marshal(dockerEnv(driver.SessionContext{CleanEnv: clean, Env: map[string]string{"LAB": "1"}}))
-		return string(raw)
-	}
-	if got := env(false); !strings.Contains(got, "host-secret") {
-		t.Errorf("a normal environment lost a host variable: %s", got)
-	}
-	got := env(true)
-	if strings.Contains(got, "host-secret") {
-		t.Error("a clean environment has a host variable")
-	}
-	for _, want := range []string{"LAB=1", "DOCKER_CONTEXT=colima", "PATH="} {
-		if !strings.Contains(got, want) {
-			t.Errorf("a clean environment lacks %s", want)
+	for _, clean := range []bool{false, true} {
+		session := driver.SessionContext{CleanEnv: clean, Env: map[string]string{"LAB": "1"}}
+		raw, _ := json.Marshal(toolEnv(session, nil, nil))
+		if got := strings.Contains(string(raw), "host-secret"); got == clean {
+			t.Errorf("clean %v: the tool has the host's variables: %v", clean, got)
+		}
+
+		// A Compose file can hand any variable docker has to a container.
+		ctx := sandbox.WithPolicy(context.Background(), sandbox.Policy{Allow: sandbox.Permissions{
+			Checks: &sandbox.CheckAccess{ComposeEnv: []string{"URUMI_TEST_TOLD"}},
+		}})
+		raw, _ = json.Marshal(dockerEnv(session, composeEnvNames(ctx)...))
+		got := string(raw)
+		if strings.Contains(got, "host-secret") {
+			t.Errorf("clean %v: docker has a variable that people weren't told about", clean)
+		}
+		for _, want := range []string{"LAB=1", "DOCKER_CONTEXT=colima", "PATH=", "URUMI_TEST_TOLD=told-value"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("clean %v: docker lacks %s", clean, want)
+			}
 		}
 	}
 }

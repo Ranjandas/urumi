@@ -32,6 +32,8 @@ type gradeExecEnv struct {
 	Vars     map[string]string
 	HostBase map[string]string
 	CleanEnv bool
+	// RawPath is a file check's path as the pack wrote it, before its templates were filled in.
+	RawPath string
 }
 
 func (g gradeExecEnv) urumiKeys() map[string]string {
@@ -150,6 +152,7 @@ func runCheckUnscrubbed(
 		Vars:     checkEnv,
 		HostBase: hostBase,
 		CleanEnv: cleanEnv,
+		RawPath:  chk.Path,
 	}
 
 	// Custom JSON-emitting script probe handles its own score/pass payload.
@@ -227,7 +230,7 @@ func executeProbe(
 	case "file":
 		return probeFile(ctx, chk, env, drv, targets)
 	case "http":
-		return probeHTTP(ctx, chk)
+		return probeHTTP(ctx, chk, targets)
 	case "port", "tcp":
 		return probePort(ctx, chk, targets)
 	case "dns":
@@ -303,15 +306,7 @@ func probeFile(
 	}
 
 	if chk.Where == "host" || chk.Target == "" {
-		linfo, err := os.Lstat(chk.Path)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return out, ran, nil
-			}
-			return nil, ran, err
-		}
-		fillLocalFileMetadata(out, chk.Path, linfo, chk.Parse)
-		return out, ran, nil
+		return probeLocalFile(ctx, chk, env.RawPath, ran, out)
 	}
 
 	if drv == nil {
@@ -325,16 +320,9 @@ func probeFile(
 	if target.Transport.Type == "docker-exec" || target.Transport.Type == "ssh" {
 		return probeFileViaExec(ctx, chk, env, drv, target, ran, out)
 	}
-	if driver.IsHostTarget(target) && filepath.IsAbs(chk.Path) {
-		linfo, err := os.Lstat(chk.Path)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return out, ran, nil
-			}
-			return nil, ran, err
-		}
-		fillLocalFileMetadata(out, chk.Path, linfo, chk.Parse)
-		return out, ran, nil
+	if driver.IsHostTarget(target) {
+		chk.Path = hostTargetPath(target, chk.Path)
+		return probeLocalFile(ctx, chk, env.RawPath, ran, out)
 	}
 
 	tfs, fsErr := drv.FileSystem(ctx, target)
@@ -373,6 +361,31 @@ func probeFile(
 	}
 
 	return nil, ran, fmt.Errorf("filesystem unavailable on target %q: %v", chk.Target, fsErr)
+}
+
+// hostTargetPath is where path is on this computer. A relative path starts in the target's editor folder.
+func hostTargetPath(target driver.TargetEndpoint, path string) string {
+	if filepath.IsAbs(path) || target.Capabilities.Editor == nil || target.Capabilities.Editor.RootPath == "" {
+		return path
+	}
+	return filepath.Join(target.Capabilities.Editor.RootPath, path)
+}
+
+// probeLocalFile looks at a file on this computer, within what the person agreed to.
+func probeLocalFile(ctx context.Context, chk schema.CheckSpec, rawPath, ran string, out map[string]any) (map[string]any, string, error) {
+	policy, err := sandbox.CheckPolicy(ctx)
+	if err != nil {
+		return nil, ran, err
+	}
+	f, err := policy.CheckFile(rawPath, chk.Path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return out, ran, nil
+		}
+		return nil, ran, err
+	}
+	fillLocalFileMetadata(out, f, chk.Parse)
+	return out, ran, nil
 }
 
 func probeFileViaExec(
@@ -712,7 +725,8 @@ func parseSymbolicMode(rwx string) (uint64, error) {
 	return mode, nil
 }
 
-func fillLocalFileMetadata(out map[string]any, path string, linfo os.FileInfo, parseFmt string) {
+func fillLocalFileMetadata(out map[string]any, f sandbox.CheckedFile, parseFmt string) {
+	linfo := f.Info
 	out["exists"] = true
 	out["mode"] = fmt.Sprintf("%04o", linfo.Mode().Perm())
 	out["size"] = linfo.Size()
@@ -724,8 +738,8 @@ func fillLocalFileMetadata(out map[string]any, path string, linfo os.FileInfo, p
 	switch {
 	case linfo.Mode()&os.ModeSymlink != 0:
 		out["type"] = "symlink"
-		if target, err := os.Readlink(path); err == nil {
-			out["linked_to"] = target
+		if f.Link != "" {
+			out["linked_to"] = f.Link
 		}
 	case linfo.IsDir():
 		out["type"] = "dir"
@@ -734,13 +748,13 @@ func fillLocalFileMetadata(out map[string]any, path string, linfo os.FileInfo, p
 	}
 
 	if !linfo.IsDir() {
-		if rawBytes, err := os.ReadFile(path); err == nil {
+		if rawBytes, err := f.Read(); err == nil {
 			populateFileContent(out, rawBytes, parseFmt)
 		}
 	}
 }
 
-func probeHTTP(ctx context.Context, chk schema.CheckSpec) (map[string]any, string, error) {
+func probeHTTP(ctx context.Context, chk schema.CheckSpec, targets map[string]driver.TargetEndpoint) (map[string]any, string, error) {
 	method := strings.ToUpper(strings.TrimSpace(chk.Method))
 	if method == "" {
 		method = http.MethodGet
@@ -762,7 +776,14 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec) (map[string]any, strin
 		req.Header.Set(k, v)
 	}
 
-	client := &http.Client{Timeout: 15 * time.Second}
+	network, err := checkNetwork(ctx, targets)
+	if err != nil {
+		return nil, ran, err
+	}
+	if err := network.CheckHost(req.URL.Hostname()); err != nil {
+		return nil, ran, err
+	}
+	client := network.Client(15 * time.Second)
 	start := time.Now()
 	resp, err := client.Do(req)
 	durMs := time.Since(start).Milliseconds()
@@ -803,6 +824,19 @@ func probeHTTP(ctx context.Context, chk schema.CheckSpec) (map[string]any, strin
 	}, ran, nil
 }
 
+// checkNetwork returns where the checks that Urumi makes itself may connect.
+func checkNetwork(ctx context.Context, targets map[string]driver.TargetEndpoint) (sandbox.CheckNetwork, error) {
+	policy, err := sandbox.CheckPolicy(ctx)
+	if err != nil {
+		return sandbox.CheckNetwork{}, err
+	}
+	var hosts []string
+	for _, t := range targets {
+		hosts = append(hosts, t.Host)
+	}
+	return policy.CheckNetwork(hosts...), nil
+}
+
 func probePort(ctx context.Context, chk schema.CheckSpec, targets map[string]driver.TargetEndpoint) (map[string]any, string, error) {
 	host := strings.TrimSpace(chk.Host)
 	if host == "" && chk.Target != "" {
@@ -823,8 +857,14 @@ func probePort(ctx context.Context, chk schema.CheckSpec, targets map[string]dri
 		return nil, ran, fmt.Errorf("unsupported port protocol %q: only \"tcp\" is supported", chk.Protocol)
 	}
 
-	dialer := net.Dialer{Timeout: 3 * time.Second}
-	conn, err := dialer.DialContext(ctx, proto, addr)
+	network, err := checkNetwork(ctx, targets)
+	if err != nil {
+		return nil, ran, err
+	}
+	conn, err := network.Dialer(3*time.Second)(ctx, proto, addr)
+	if errors.Is(err, sandbox.ErrNotAllowed) {
+		return nil, ran, err
+	}
 	listening := err == nil
 	if conn != nil {
 		_ = conn.Close()
@@ -846,6 +886,13 @@ func probeDNS(ctx context.Context, chk schema.CheckSpec) (map[string]any, string
 	}
 	ran := fmt.Sprintf("dns %s %s", recType, chk.Name)
 
+	network, err := checkNetwork(ctx, nil)
+	if err != nil {
+		return nil, ran, err
+	}
+	if err := network.CheckHost(chk.Name); err != nil {
+		return nil, ran, err
+	}
 	resolver := net.DefaultResolver
 	var records []any
 
@@ -1340,6 +1387,13 @@ func probeEnv(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, drv d
 	if chk.Where == "host" || chk.Target == "" {
 		if env.CleanEnv {
 			return map[string]any{"name": chk.Name, "exists": false, "value": ""}, ran, nil
+		}
+		policy, err := sandbox.CheckPolicy(ctx)
+		if err != nil {
+			return nil, ran, err
+		}
+		if err := policy.AllowsEnv(chk.Name); err != nil {
+			return nil, ran, err
 		}
 		v, ok := os.LookupEnv(chk.Name)
 		return map[string]any{"name": chk.Name, "exists": ok, "value": v}, ran, nil

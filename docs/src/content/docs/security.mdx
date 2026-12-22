@@ -19,7 +19,7 @@ This page is for anyone who wants to know what a scenario can do on their comput
 
 Adding a pack runs nothing. Urumi reads its files and checks them, and that's all.
 
-The first time you start a scenario from a pack, Urumi asks whether you trust the pack and where it came from. Trusting a pack covers its other scenarios too, unless one asks for more than the sandbox allows. It shows what the scenario does on your computer: the scripts and programs it runs, the files and environment variables it reads, what its containers can reach, and how much of each area of your computer it uses. Urumi asks again when an update asks for more than you agreed to, and asks twice before a scenario that turns the sandbox off. In scripts, `urumi pack test --trust` and `--allow-unsandboxed` answer the same questions.
+The first time you start a scenario from a pack, Urumi asks whether you trust the pack and where it came from. Trusting a pack covers its other scenarios too, unless one asks for more than the sandbox allows. It shows what the scenario does on your computer: the scripts and programs it runs, the files and environment variables it reads, what its containers can reach, and how much of each area of your computer it uses. Urumi asks again when an update asks for more than you agreed to, including new access for its containers or its grading, and asks twice before a scenario that turns the sandbox off. In scripts, `urumi pack test --trust` and `--allow-unsandboxed` answer the same questions.
 
 When you update a pack, Urumi lists the files that changed which run commands, so you can look at them first. A failed update keeps the version you have.
 
@@ -53,6 +53,18 @@ If your computer can't run the sandbox, Urumi says why, and scenarios that run c
 
 On Windows, MXC sends Microsoft the [required diagnostic data](https://github.com/microsoft/mxc/blob/main/docs/telemetry.md) it describes. By Microsoft's account, that data doesn't include command lines, environment values or complete file paths.
 
+### Checks that Urumi makes itself
+
+To grade a scenario, Urumi reads some files and environment variables itself, and makes `http`, `port` and `dns` checks. These follow the scenario's limits too, also in labs that run only in containers:
+
+- They read only the lab's own folders, the pack, what the scenario asks to read, and the files and environment variables listed before it starts. A link that leads somewhere else isn't followed.
+- They connect only to this computer and the lab's own machines, unless the scenario asks for the internet and you agree. This holds after a redirect too.
+- They never connect to a link-local address, such as the one where a cloud computer keeps its credentials.
+
+A check that would go further fails, and says why. These limits don't apply to a scenario whose commands run without the sandbox, because its commands could do the same.
+
+Commands and checks can't read Urumi's own database, other sessions or other packs, wherever you keep them.
+
 ## What the sandbox doesn't stop
 
 **Contained** means a scenario's commands are kept away from your files and the internet. It doesn't mean nothing can go wrong:
@@ -62,8 +74,9 @@ On Windows, MXC sends Microsoft the [required diagnostic data](https://github.co
 - Commands see your environment variables unless the scenario lists the ones it needs.
 - On macOS, a program can listen on every address, and other computers on the same network can then connect to it. The macOS sandbox has no rule that limits this; the macOS firewall can block it. Linux and Windows don't let other computers in.
 - Commands can use as much processor time, memory and disk space as they like.
-- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders from your computer, is listed before the scenario starts. Docker Compose itself, and the `solve-all.sh` scripts that `urumi pack test` runs for container labs, run outside the sandbox: they work through Docker, which the sandbox can't hold back.
-- Urumi's own checks read the files and environment variables they name, outside the sandbox. They are listed before the scenario starts.
+- Containers run in Docker, not in the sandbox. What a Compose file gives them, such as folders, environment variables or extra rights, is listed before the scenario starts, along with every setting Urumi doesn't recognise. Docker Compose gets only the environment variables on that list, besides Docker's own settings. Docker Compose itself, and the `solve-all.sh` scripts that `urumi pack test` runs for container labs, run outside the sandbox: they work through Docker, which the sandbox can't hold back.
+- A container's port that isn't published on `127.0.0.1` can be reached by other computers on your network. The list says which ones.
+- Urumi makes some checks itself, outside the sandbox: it reads files and environment variables, and connects to addresses. It holds these checks to the same limits as commands. See [Checks that Urumi makes itself](#checks-that-urumi-makes-itself).
 - A flaw in the system's sandbox could let a command out, so the trust question still matters.
 
 <Aside type="caution">

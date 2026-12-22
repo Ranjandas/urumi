@@ -47,6 +47,7 @@ func newUICmd() *cobra.Command {
 			}
 			defer st.Close()
 
+			sandbox.HideData(dbPath)
 			baseDir := filepath.Dir(dbPath)
 			stateDir := filepath.Join(baseDir, "sessions")
 			_ = engine.RepairStateTreePermissions(stateDir)

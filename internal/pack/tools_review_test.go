@@ -49,25 +49,27 @@ func TestToolsInTheTrustQuestion(t *testing.T) {
 		t.Errorf("state %q, asks %v; want the downloads asked for", rv.State, rv.Asks)
 	}
 
-	asked := GrantFor(p.Infrastructure.Profiles["local"])
+	asked := grantOf(p)
 	if !asked.Extra() || len(asked.Tools) != 1 {
-		t.Fatalf("GrantFor = %+v; want one tool to agree to", asked)
+		t.Fatalf("grant = %+v; want one tool to agree to", asked)
 	}
 	agreed := Grant{}.Merge(asked)
 	if !agreed.Covers(asked) {
 		t.Error("what was agreed doesn't cover the same tools")
 	}
-	changed := GrantFor(toolsScenario(tofuTool(strings.Repeat("b", 64))).Infrastructure.Profiles["local"])
+	changed := grantOf(toolsScenario(tofuTool(strings.Repeat("b", 64))))
 	if agreed.Covers(changed) {
 		t.Error("a tool whose file changed was not asked about again")
 	}
-	more := GrantFor(toolsScenario(tofuTool(sha), schema.ToolSpec{Name: "jq", Version: "1.7", Files: map[string]schema.ToolFile{
+	more := grantOf(toolsScenario(tofuTool(sha), schema.ToolSpec{Name: "jq", Version: "1.7", Files: map[string]schema.ToolFile{
 		toolcache.Platform(): {URL: "https://example.com/jq", SHA256: sha, Size: 10},
-	}}).Infrastructure.Profiles["local"])
+	}}))
 	if agreed.Covers(more) {
 		t.Error("a new tool was not asked about")
 	}
-	if fewer := GrantFor(toolsScenario().Infrastructure.Profiles["local"]); !agreed.Covers(fewer) {
+	if fewer := grantOf(toolsScenario()); !agreed.Covers(fewer) {
 		t.Error("a profile without tools needs asking again")
 	}
 }
+
+func grantOf(p *schema.Scenario) Grant { return Review("", p, "local", true).Grant }

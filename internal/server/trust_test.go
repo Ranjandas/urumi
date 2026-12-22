@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	intdriver "github.com/Ranjandas/urumi/internal/driver"
 	"github.com/Ranjandas/urumi/internal/sandbox"
 )
 
@@ -228,5 +229,39 @@ func TestAnScenarioDoesNotStartWhereTheSandboxCannotRun(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("a script ran although the sandbox can't run here")
+	}
+}
+
+func TestAnUpdateOfAContainerLabIsAskedAboutAgain(t *testing.T) {
+	t.Setenv(sandbox.EnvVar, "on")
+	root := t.TempDir()
+	dir := filepath.Join(root, "trust-pack")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	i, j := strings.Index(trustPack, "      driver: exec"), strings.Index(trustPack, "questions:")
+	put("urumi.yaml", trustPack[:i]+"      driver: docker-compose\n      config: {file: ./compose.yaml}\n"+trustPack[j:])
+	put("q1.md", "Q")
+	put("compose.yaml", "services:\n  a:\n    image: x\n    volumes: ['~/lab:/lab']\n")
+	// The source is trusted already, as after an earlier version of the pack.
+	srv, baseURL, _ := newTestServerWith(t, []string{root}, func(cfg *Config) {
+		if err := cfg.Drivers.Register(intdriver.NewComposeDriver(t.TempDir())); err != nil {
+			t.Fatal(err)
+		}
+	})
+	status, raw := apiCall(t, srv.Token(), http.MethodPost, baseURL+"/api/sessions", `{"packId":"trust-pack","mode":"practice"}`)
+	var body struct {
+		Code    string `json:"code"`
+		Trusted bool   `json:"trusted"`
+	}
+	_ = json.Unmarshal([]byte(raw), &body)
+	if status != http.StatusConflict || body.Code != "trust_required" || !body.Trusted || !strings.Contains(string(raw), "mounts ~/lab") {
+		t.Errorf("a container that mounts a folder started without a question: %d %s", status, raw)
 	}
 }

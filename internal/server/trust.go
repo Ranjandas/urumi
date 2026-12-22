@@ -8,7 +8,6 @@ import (
 
 	"github.com/Ranjandas/urumi/internal/pack"
 	"github.com/Ranjandas/urumi/internal/packmgr"
-	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
@@ -16,13 +15,8 @@ import (
 // profile asks for beyond the sandbox's defaults. If not, it answers with the source and the review of
 // what the scenario does on the computer, so that the page can ask. A scenario that turns the sandbox off also
 // needs allowUnsandboxed, which the page sends after asking a second time.
-func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req createSessionRequest, packDir, packID, profile string, review pack.HostReview, asked pack.Grant) bool {
-	if !sandbox.Enabled() || review.Why == pack.WhyContainers {
-		// Nothing to grant to the sandbox: it isn't running commands, or nothing runs on the computer.
-		// Tools are still downloaded, so a new or changed one is still asked about.
-		asked = pack.Grant{Tools: asked.Tools}
-	}
-	c, err := s.packMgr.CheckConsent(r.Context(), packDir, packID, profile, asked)
+func (s *Server) requireTrust(w http.ResponseWriter, r *http.Request, req createSessionRequest, packDir, packID, profile string, review pack.HostReview) bool {
+	c, err := s.packMgr.CheckConsent(r.Context(), packDir, packID, profile, review.Grant)
 	if err == nil && c.Needed() && req.TrustSource && (!c.NeedsUnsandboxed() || req.AllowUnsandboxed) {
 		if err = s.packMgr.Agree(r.Context(), c, packID, profile); err == nil {
 			return true

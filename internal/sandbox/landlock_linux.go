@@ -120,16 +120,6 @@ func readRoots(dir string, hidden []string) []string {
 	return out
 }
 
-// holdsHidden reports whether a hidden folder is inside dir.
-func holdsHidden(dir string, hidden []string) bool {
-	for _, h := range hidden {
-		if h != "" && h != dir && within(h, []string{dir}) {
-			return true
-		}
-	}
-	return false
-}
-
 // landlockRestrict locks the calling thread, and the program it becomes, into rules.
 func landlockRestrict(rules []llRule, abi int) error {
 	handled := llHandled(abi)

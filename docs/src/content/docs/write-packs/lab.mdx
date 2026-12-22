@@ -198,7 +198,14 @@ To make a pack work in the sandbox:
 - Have servers listen on `127.0.0.1`, and run them as [supervised processes](#supervised-local-processes).
 - Run hooks and checks that need Docker or `kubectl` on a target with `where: target` where you can. A host hook can't reach Docker in the sandbox unless the profile [asks for it](#ask-for-more), because Docker can reach every file on the computer.
 
-Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the scenario starts.
+Terraform and OpenTofu run in the sandbox too, so a `terraform` profile usually [asks for more](#ask-for-more): see [Terraform in the sandbox](#terraform-in-the-sandbox). Docker Compose runs outside the sandbox, as do the `solve-all.sh` scripts that `urumi pack test` runs for other kinds of labs. Both work through Docker, which can reach every file on the computer, so the sandbox couldn't hold them back. What protects people is the list of what the Compose file reaches, which they see before the scenario starts. It includes:
+
+- folders, devices, extra rights, and existing volumes and networks;
+- environment variables the file takes from their computer, as `${NAME}` or a name without a value. Compose gets no others. Variables you set under `env.set` aren't listed;
+- ports that aren't published on `127.0.0.1`, because other computers may reach them;
+- any setting Urumi doesn't recognise.
+
+`urumi pack validate` shows the same list as warnings.
 
 #### Ask for more
 
@@ -216,8 +223,8 @@ profiles:
 
 | Setting | What it allows |
 | --- | --- |
-| `network: internet` | Connections to any address, and looking up names. Without it, `local`: this computer only. |
-| `read` | Reading these files and folders. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
+| `network: internet` | Connections to any address, and looking up names, for commands and for `http`, `port` and `dns` checks. Without it, `local`: this computer only, and for checks the lab's own machines too. |
+| `read` | Reading these files and folders, by commands and by checks. Start each with `~/` for the person's home folder, or give a full path. No wildcards, `..`, the whole home folder or `/`. A path that doesn't exist when the lab starts stays hidden. |
 | `docker: true` | Docker's socket, as `DOCKER_HOST`, and the person's Docker plugins, such as `compose`. Not on Windows yet: there the scenario page blocks the profile before Start. |
 
 The person sees what you ask for before the scenario starts: the start panel says **Asks for more** in amber, and the trust question says, for example, "This scenario can use the internet and read `~/.kube/config`." Reading files and the internet together, or Docker, is marked high risk, because that is how what a command reads could leave the computer. If an update asks for more than the person agreed to, Urumi asks again. A running session keeps what was agreed when it started.

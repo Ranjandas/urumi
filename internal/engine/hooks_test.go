@@ -91,3 +91,20 @@ printf 'HOOK_VAR=ok\n' >> "$URUMI_ENV_FILE"
 		t.Fatal("expected slow hook to fail due to timeout")
 	}
 }
+
+func TestHookFilesDoNotLeadOutOfTheirFolder(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("TOKEN=canary\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "out")
+	if err := os.Symlink(secret, path); err != nil {
+		t.Skipf("can't make links here: %v", err)
+	}
+	if got, err := parseKeyValueFile(path); err == nil {
+		t.Errorf("read %v through a link", got)
+	}
+	if got, err := parseOutputsFile(path); err == nil {
+		t.Errorf("read %v through a link", got)
+	}
+}

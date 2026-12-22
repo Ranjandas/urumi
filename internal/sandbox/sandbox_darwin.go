@@ -39,9 +39,18 @@ const (
 `
 )
 
+// hiddenMark is where the rules for Urumi's own data go in the profile.
+const hiddenMark = ";HIDDEN"
+
 func wrapArgv(r resolved, argv []string) ([]string, error) {
-	text := profile
 	var params []string
+	var hidden strings.Builder
+	for i, path := range r.Hidden {
+		name := "HIDDEN_" + strconv.Itoa(i)
+		fmt.Fprintf(&hidden, "(require-not (subpath (param %q)))\n", name)
+		params = append(params, "-D", name+"="+path)
+	}
+	text := strings.Replace(profile, hiddenMark, hidden.String(), 1)
 	if r.Allow.Internet {
 		text += internetRules
 	}
@@ -76,5 +85,5 @@ func wrapArgv(r resolved, argv []string) ([]string, error) {
 
 // hiddenRoots are the folders the profile doesn't let commands read. Keep it in step with urumi.sb.
 func hiddenRoots(r resolved) []string {
-	return []string{r.RealHome, "/Users", "/Volumes", "/private/var/folders", "/private/tmp", "/private/var/tmp"}
+	return append([]string{r.RealHome, "/Users", "/Volumes", "/private/var/folders", "/private/tmp", "/private/var/tmp"}, r.Hidden...)
 }

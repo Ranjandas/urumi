@@ -44,6 +44,14 @@ A question's points are shared between its checks by `weight`. With checks weigh
 
 The `http`, `port` and `dns` probes always run from the computer running Urumi. In a Docker Compose lab, give the service a `transport.port` so that Urumi publishes it, and use the address in the outputs. See [Build the lab](/write-packs/lab/#containers-docker-compose).
 
+Urumi makes those checks itself, and reads files on its computer itself. They follow the profile's [sandbox settings](/write-packs/lab/#ask-for-more), also in a lab that runs only in containers:
+
+- Without `network: internet`, `http` and `port` checks reach only `127.0.0.1`, `localhost` names and the lab's own machines, and `dns` checks can't look anything up. To check a name inside a container, use a `command` check there.
+- A file path with a template, such as `${{ .outputs.workdir }}/f`, must stay in the lab's folders or the pack when it is filled in. To read another file, name it in the profile's `sandbox.read`.
+- A full path without a template can be anywhere. People see it before the scenario starts, marked **High risk**.
+
+A check that goes further fails with an error that says so. `urumi pack validate` warns about the ones it can see.
+
 ## How long a check may run
 
 Each check stops after 2 minutes, so a command that hangs, such as a plan waiting on an address that never answers, can't hold up grading. A check that runs out of time counts as an error: the person sees the limit in the result, and the report is marked incomplete. If a question's checks need longer, set `grading.timeout` on the question:

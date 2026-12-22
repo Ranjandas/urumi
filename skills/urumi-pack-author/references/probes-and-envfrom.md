@@ -129,4 +129,5 @@ grading:
 ```
 
 - Always set `optional: true` when a candidate creates the credential file during the scenario; otherwise set `optional: false` to surface a clean missing-credential message.
+- A `path` on the person's computer that uses a template must stay in the session's folders, the pack or the profile's `sandbox.read`; Urumi refuses it otherwise, also when a link leads out. With `optional: true`, a refused file counts as missing. `host_env` names and full paths outside the lab are shown to the person as high risk before the scenario starts.
 - Every `secret: true` binding is automatically scrubbed from stdout/stderr/diagnostics in `urumi pack test`, live Practice Checks, SQLite logs, and PDF/JSON/Markdown Score Reports.

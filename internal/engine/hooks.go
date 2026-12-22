@@ -315,8 +315,19 @@ func buildHostHookCmd(ctx context.Context, packDir, rawRun string) (*exec.Cmd, e
 	return exec.CommandContext(ctx, "sh", "-c", trimmed), nil
 }
 
+// readHookFile reads a file that a hook wrote for Urumi. The hook can replace it with a link, which must
+// not lead to a file that the hook can't read itself.
+func readHookFile(path string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(filepath.Base(path))
+}
+
 func parseKeyValueFile(path string) (map[string]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readHookFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +354,7 @@ func parseKeyValue(raw []byte) (map[string]string, error) {
 }
 
 func parseOutputsFile(path string) (map[string]any, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := readHookFile(path)
 	if err != nil {
 		return nil, err
 	}

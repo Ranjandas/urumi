@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/toolcache"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -60,6 +61,11 @@ type HostReview struct {
 	Areas []AreaGrant `json:"areas"`
 	// Items lists what the scenario does on the computer.
 	Items []HostItem `json:"items"`
+	// Grant is what the person agrees to by starting the scenario, beyond trusting its source.
+	Grant Grant `json:"-"`
+	// Checks is what the review said about the checks that Urumi makes itself. The session keeps it with
+	// its permissions, so that those checks do no more.
+	Checks sandbox.CheckAccess `json:"-"`
 }
 
 // Review describes what the scenario does on the computer with the given profile, and what the sandbox lets
@@ -77,7 +83,9 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 	if !ok {
 		return rv
 	}
-	items, runsCommands := hostItems(packDir, p, prof)
+	use := hostItems(packDir, p, prof)
+	items, runsCommands := use.items, use.runsCommands
+	rv.Checks = use.checks
 	spec := prof.Sandbox
 	if spec == nil {
 		spec = &schema.SandboxSpec{}
@@ -90,7 +98,19 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 
 	switch {
 	case !runsCommands:
-		// Nothing runs on the computer, so there is nothing to sandbox.
+		// Nothing runs on the computer, so there is nothing to sandbox. Urumi's own checks follow the same
+		// settings, so what those checks can use is still asked about.
+		if spec.Internet() && len(use.dests) > 0 {
+			rv.Asks = append(rv.Asks, "use the internet")
+			rv.Grant.Internet = true
+		}
+		if len(spec.Read) > 0 && use.labFiles {
+			add(AreaFiles, LevelHigh, "Checks can read these files and folders from your computer.", spec.Read...)
+			for _, r := range spec.Read {
+				rv.Asks = append(rv.Asks, "read "+r)
+			}
+			rv.Grant.Read = uniq(slices.Clone(spec.Read))
+		}
 	case spec.Off || !sandboxOn:
 		rv.State, rv.Why = StateUnsandboxed, WhyComputer
 		why := "Urumi's sandbox is off on this computer."
@@ -98,6 +118,7 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 			rv.Why = WhyPack
 			why = "This scenario turns Urumi's sandbox off."
 			add(AreaPrograms, LevelHigh, "Turns Urumi's sandbox off, so its commands can do anything you can.")
+			rv.Grant.Off = sandboxOn
 		}
 		add(AreaFiles, LevelHigh, "Commands can read and change any file you can, including your home folder. "+why)
 		add(AreaNetwork, LevelHigh, "Commands can connect to the internet and to other programs on your computer, so they could send out what they read. "+why)
@@ -108,6 +129,7 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 		}
 	default:
 		rv.Why = WhySandbox
+		rv.Grant = GrantOf(spec)
 		grants[AreaPrograms], grants[AreaFiles], grants[AreaNetwork], grants[AreaSystem] = GrantLimited, GrantLimited, GrantLimited, GrantBlocked
 		add(AreaPrograms, LevelInfo, "Commands run in Urumi's sandbox. They can't see or stop your other programs.")
 		add(AreaFiles, LevelInfo, "Commands can change only the lab's own folders. They can't read your home folder, other disks or temporary folders.")
@@ -115,7 +137,7 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 		// through Docker, which can do anything.
 		leaks := spec.Internet() || spec.Docker
 		readLevel := LevelCaution
-		if leaks {
+		if leaks || use.remote {
 			readLevel = LevelHigh
 		}
 		if len(spec.Read) > 0 {
@@ -127,13 +149,16 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 		if spec.Internet() {
 			level := LevelCaution
 			text := "Commands can connect to the internet and look up names. They can still read only the lab's files."
-			if len(spec.Read) > 0 || spec.Docker {
+			if len(spec.Read) > 0 || spec.Docker || use.reads() {
 				level = LevelHigh
 				text = "Commands can connect to the internet, so they could send out what they read."
 			}
 			add(AreaNetwork, level, text)
 			grants[AreaNetwork] = GrantAllowed
 			rv.Asks = append([]string{"use the internet"}, rv.Asks...)
+		} else if use.remote {
+			// Grading can pass what a command prints to a container or machine, which may use the internet.
+			add(AreaNetwork, LevelInfo, "Commands can connect only to this computer, and can't look up names. The lab's containers and machines may use the internet, and can be given what commands print.")
 		} else {
 			add(AreaNetwork, LevelInfo, "Commands can connect only to this computer, and can't look up names, so what they read can't leave it.")
 		}
@@ -152,7 +177,33 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 			add(AreaEnv, level, "Commands see all your environment variables, which can include passwords and tokens.")
 		}
 	}
+	if len(use.dests) > 0 {
+		switch {
+		case !spec.Internet() && rv.State != StateUnsandboxed:
+			add(AreaNetwork, LevelInfo, "Checks connect from Urumi. They can connect only to this computer and the lab's own machines.", use.dests...)
+		case use.reads() || len(spec.Read) > 0:
+			add(AreaNetwork, LevelHigh, "Checks connect from Urumi to these addresses, and could send out what the scenario reads.", use.dests...)
+		default:
+			add(AreaNetwork, LevelCaution, "Checks connect from Urumi to these addresses.", use.dests...)
+		}
+	}
+	for _, it := range items {
+		if rv.State == StateUnsandboxed || it.ask == "" || it.Level != LevelHigh {
+			continue // without the sandbox, commands can do all of it anyway
+		}
+		keys := it.keys
+		if keys == nil {
+			keys = it.Details
+		}
+		for _, k := range keys {
+			rv.Grant.Access = append(rv.Grant.Access, it.Area+": "+k)
+		}
+	}
+	rv.Grant.Access = uniq(rv.Grant.Access)
 	if tools := toolDownloads(prof); len(tools) > 0 {
+		for _, t := range tools {
+			rv.Grant.Tools = append(rv.Grant.Tools, t.key)
+		}
 		var names, details []string
 		for _, t := range tools {
 			names = append(names, t.Name)
@@ -219,6 +270,12 @@ func Review(packDir string, p *schema.Scenario, profileName string, sandboxOn bo
 	return rv
 }
 
+// reads reports whether grading reads something of the person's: files, environment variables or
+// credentials.
+func (u hostUse) reads() bool {
+	return len(u.checks.Files) > 0 || len(u.checks.Env) > 0 || u.credentials
+}
+
 // levelRank orders levels, riskiest first.
 var levelRank = map[string]int{LevelHigh: 0, LevelCaution: 1, LevelInfo: 2}
 
@@ -232,9 +289,12 @@ type Grant struct {
 	// Tools are the downloads agreed to, one per tool as "name version sha256", so that a new tool, or a
 	// tool whose file changes, is asked about again.
 	Tools []string `json:"tools,omitempty"`
+	// Access are the other high-risk things agreed to, one per detail that the person saw, such as a folder
+	// that a container mounts or a file that grading reads.
+	Access []string `json:"access,omitempty"`
 }
 
-// GrantOf is what the profile asks for.
+// GrantOf is what the profile asks of the sandbox.
 func GrantOf(spec *schema.SandboxSpec) Grant {
 	if spec == nil {
 		return Grant{}
@@ -245,19 +305,9 @@ func GrantOf(spec *schema.SandboxSpec) Grant {
 	return Grant{Internet: spec.Internet(), Read: uniq(append([]string(nil), spec.Read...)), Docker: spec.Docker}
 }
 
-// GrantFor is what the profile asks for: its sandbox settings, and the tools it may download on this
-// computer.
-func GrantFor(prof schema.ProfileSpec) Grant {
-	g := GrantOf(prof.Sandbox)
-	for _, t := range toolDownloads(prof) {
-		g.Tools = append(g.Tools, t.key)
-	}
-	return g
-}
-
-// Extra reports whether g is more than the sandbox's defaults.
+// Extra reports whether g is more than the defaults.
 func (g Grant) Extra() bool {
-	return g.Off || g.Internet || len(g.Read) > 0 || g.Docker || len(g.Tools) > 0
+	return g.Off || g.Internet || len(g.Read) > 0 || g.Docker || len(g.Tools) > 0 || len(g.Access) > 0
 }
 
 // Covers reports whether a person who agreed to g has agreed to everything in asked.
@@ -278,6 +328,11 @@ func (g Grant) Covers(asked Grant) bool {
 			return false
 		}
 	}
+	for _, a := range asked.Access {
+		if !slices.Contains(g.Access, a) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -289,6 +344,7 @@ func (g Grant) Merge(more Grant) Grant {
 		Read:     uniq(append(append([]string(nil), g.Read...), more.Read...)),
 		Docker:   g.Docker || more.Docker,
 		Tools:    uniq(append(append([]string(nil), g.Tools...), more.Tools...)),
+		Access:   uniq(append(append([]string(nil), g.Access...), more.Access...)),
 	}
 }
 

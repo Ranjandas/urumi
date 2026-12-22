@@ -151,9 +151,9 @@ func wrapArgv(r resolved, argv []string) ([]string, error) {
 
 // hiddenRoots are the folders commands can't read: the person's files, other people's, other disks, the
 // shared temporary folders, the person's runtime folder with its agents and keyrings, shared memory, mail
-// and logs.
+// and logs, and Urumi's own data.
 func hiddenRoots(r resolved) []string {
-	roots := []string{r.RealHome}
+	roots := append([]string{r.RealHome}, r.Hidden...)
 	for _, dir := range []string{"/home", "/root", "/tmp", "/var/tmp", "/mnt", "/media", "/run/user", "/run/media", "/dev/shm", "/var/mail", "/var/spool", "/var/log", "/lost+found"} {
 		roots = append(roots, realPath(dir))
 	}
