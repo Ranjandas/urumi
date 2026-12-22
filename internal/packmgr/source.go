@@ -1,6 +1,7 @@
 package packmgr
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -37,7 +38,7 @@ func checkGitSource(src, ref string) error {
 	}
 	u, err := url.Parse(src)
 	if err != nil {
-		return fmt.Errorf("pack source is not a valid address: %w", err)
+		return errors.New("the pack source is not a valid address")
 	}
 	switch strings.ToLower(u.Scheme) {
 	case "https", "ssh", "file":
@@ -49,6 +50,30 @@ func checkGitSource(src, ref string) error {
 		return fmt.Errorf("refusing to get a pack over %s://, because others on the network could change it. Use https:// or SSH", u.Scheme)
 	}
 	return fmt.Errorf("%s:// is not supported for packs. Use https:// or SSH", u.Scheme)
+}
+
+// signIn returns the part of a Git address before the @ that holds sign-in details, or "". A user name in an
+// SSH address isn't a secret. One in an https address can be, because some services take a token there.
+func signIn(src string) string {
+	scheme, rest, ok := strings.Cut(src, "://")
+	if !ok {
+		return ""
+	}
+	authority, _, _ := strings.Cut(rest, "/")
+	i := strings.LastIndex(authority, "@")
+	if i < 0 || strings.EqualFold(scheme, "ssh") && !strings.Contains(authority[:i], ":") {
+		return ""
+	}
+	return authority[:i+1]
+}
+
+// checkNoSignIn refuses an address with sign-in details, because Urumi and Git would keep them on disk and
+// pass them where others can see them. The error doesn't repeat them.
+func checkNoSignIn(src string) error {
+	if signIn(src) == "" {
+		return nil
+	}
+	return errors.New("the pack source has sign-in details in it, and Urumi doesn't keep those. Remove the part before the @, and let git sign in with SSH or a credential helper")
 }
 
 // checkCatalogURL refuses catalogs that would be fetched without encryption.

@@ -59,6 +59,9 @@ func BuildCatalog(ctx context.Context, opts BuildOptions) (*schema.Catalog, erro
 			return nil, fmt.Errorf("this repository has no origin remote. Give the address people install from with --source")
 		}
 	}
+	if err := checkNoSignIn(source); err != nil {
+		return nil, err
+	}
 	if !opts.AllowLocal && (!IsGitSource(source) || strings.HasPrefix(source, "file://")) {
 		return nil, fmt.Errorf("the source %q is on this computer, so nobody else can install from it. Give a Git address with --source", source)
 	}
