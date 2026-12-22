@@ -25,20 +25,20 @@ func TestRunStopsBackgroundChildrenOnTimeout(t *testing.T) {
 	for name, prefix := range map[string]string{"polite": "", "ignores the request to stop": "trap '' TERM; "} {
 		t.Run(name, func(t *testing.T) {
 			mark := filepath.ToSlash(filepath.Join(t.TempDir(), "alive"))
-			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second) // sh can start slowly on Windows
 			defer cancel()
 			start := time.Now()
-			res, err := Run(ctx, sh(t, ctx, prefix+"(sleep 4; touch '"+mark+"') & echo started; sleep 12"), Options{Grace: time.Second})
+			res, err := Run(ctx, sh(t, ctx, prefix+"(sleep 6; touch '"+mark+"') & echo started; sleep 12"), Options{Grace: time.Second})
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("err = %v, want the deadline", err)
 			}
-			if took := time.Since(start); took > 4*time.Second {
+			if took := time.Since(start); took > 5*time.Second {
 				t.Errorf("took %s", took)
 			}
 			if strings.TrimSpace(res.Stdout) != "started" {
 				t.Errorf("stdout = %q", res.Stdout)
 			}
-			time.Sleep(time.Until(start.Add(6 * time.Second)))
+			time.Sleep(time.Until(start.Add(8 * time.Second)))
 			if _, err := os.Stat(mark); err == nil {
 				t.Error("a background child outlived the timeout")
 			}

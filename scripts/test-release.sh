@@ -15,8 +15,9 @@ WANT=${2:-}
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
 UI=
+STOP=-TERM
 cleanup() {
-  [ -z "$UI" ] || kill "$UI" 2>/dev/null || true
+  [ -z "$UI" ] || kill "$STOP" "$UI" 2>/dev/null || true
   [ -z "$UI" ] || wait "$UI" 2>/dev/null || true
   rm -rf "$T" || true # Windows may still hold a file
 }
@@ -32,7 +33,8 @@ EXT=tar.gz
 case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
-  *) OS=windows EXE=.exe EXT=zip ;;
+  # Git Bash can't ask a Windows program to stop, only end it. Waiting after a request would hang.
+  *) OS=windows EXE=.exe EXT=zip STOP=-KILL ;;
 esac
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
@@ -110,8 +112,8 @@ else
   echo "ok: the Library works in a browser, without errors"
 fi
 
-kill -INT "$UI"
 if [ "$OS" != windows ]; then
+  kill -INT "$UI"
   wait "$UI" || die "urumi ui didn't stop cleanly"
   UI=
 fi
