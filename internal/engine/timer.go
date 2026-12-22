@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/applog"
 	"github.com/Ranjandas/urumi/internal/store"
 )
 
@@ -43,6 +44,7 @@ type SessionTimer struct {
 	breakRemSec  int
 	state        SessionState
 	focusedQID   string
+	saveFailed   bool // guarded by changeMu
 	onTick       func(TimerSnapshot)
 	onExpire     func(context.Context, string)
 
@@ -113,6 +115,7 @@ func (t *SessionTimer) Start(ctx context.Context) {
 
 	go func() {
 		defer close(done)
+		defer applog.Recover("run the clock", "session", t.sessionID)
 		ticker := time.NewTicker(t.tickInterval)
 		defer ticker.Stop()
 		last := time.Now()
@@ -300,13 +303,20 @@ func (t *SessionTimer) advance(ctx context.Context, seconds int) bool {
 	}
 
 	if t.store != nil {
+		var err error
 		if creditQID != "" {
-			_ = t.store.AddQuestionTime(ctx, t.sessionID, creditQID, credit)
+			err = t.store.AddQuestionTime(ctx, t.sessionID, creditQID, credit)
 		}
 		if expired {
-			_, _ = TransitionSession(ctx, t.store, t.sessionID, StateGrading, "")
+			_, tErr := TransitionSession(ctx, t.store, t.sessionID, StateGrading, "")
+			err = errors.Join(err, tErr)
 		}
-		_ = t.store.UpdateTimerCheckpoint(ctx, t.sessionID, snap.RemainingSeconds, snap.BreaksUsed, snap.BreakRemainingSeconds)
+		err = errors.Join(err, t.store.UpdateTimerCheckpoint(ctx, t.sessionID, snap.RemainingSeconds, snap.BreaksUsed, snap.BreakRemainingSeconds))
+		// The clock ticks every second, so only the first of a run of errors goes in the log. Stop ends ctx.
+		if err != nil && !t.saveFailed && ctx.Err() == nil {
+			applog.Failed("save the clock", err, "session", t.sessionID)
+		}
+		t.saveFailed = err != nil
 	}
 
 	if t.onTick != nil {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -64,7 +64,7 @@ func resolveEnvFrom(
 	defer func() {
 		if crash := recover(); crash != nil {
 			err = fmt.Errorf("Urumi crashed while it loaded the values for this check: %v", crash)
-			log.Printf("envFrom: %s\n%s", scrubber.ScrubString(err.Error()), debug.Stack())
+			slog.Error("crash", "doing", "read a check's values", "error", scrubber.ScrubString(err.Error()), "stack", string(debug.Stack()))
 		}
 	}()
 	merged := make(map[string]string, len(rc.Vars)+len(baseEnv))

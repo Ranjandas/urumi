@@ -1,0 +1,41 @@
+name: Report a bug
+description: Urumi crashed, a lab got stuck, or something doesn't work as the docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Please look at [Troubleshooting](https://urumi.dev/help/troubleshooting/) and [Known issues](https://urumi.dev/help/known-issues/) first.
+
+        **This report is public.** Don't include passwords, keys or anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. Name the pack and the scenario, if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: What `urumi version` prints.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer
+      description: Your operating system and browser, and your Docker version if the lab uses Docker.
+      placeholder: macOS 26, Chrome, Docker Desktop 4.50
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach the newest file in `~/.urumi/logs`, or paste its last lines. If you can make the problem happen again, start Urumi with `urumi ui --debug` first, because that logs more.
+
+        Read it before you share it. Your answers and known secrets are left out, but an error message can name files on your computer or repeat what a lab's command printed.

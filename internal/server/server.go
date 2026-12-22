@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -17,7 +17,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -25,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/applog"
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/grader"
 	"github.com/Ranjandas/urumi/internal/pack"
@@ -225,6 +225,15 @@ func sanitizeTopologyForBrowser(topo sessionTopology) browserTopology {
 	}
 }
 
+// hideOutputs keeps a lab's secret outputs out of the log.
+func hideOutputs(outputs map[string]any, sensitive []string) {
+	for k, v := range outputs {
+		if slices.Contains(sensitive, k) || isSensitiveCredentialKey(k) || containsPrivateKeyPEM(v) {
+			applog.HideAny(v)
+		}
+	}
+}
+
 func (t sessionTopology) TargetMap() map[string]driver.TargetEndpoint {
 	out := make(map[string]driver.TargetEndpoint, len(t.Targets))
 	for _, ep := range t.Targets {
@@ -392,7 +401,7 @@ func New(cfg Config) (*Server, error) {
 			stateDir = filepath.Join(os.TempDir(), "urumi-sessions")
 		}
 	}
-	_ = engine.RepairStateTreePermissions(stateDir)
+	applog.Failed("repair the session folders' permissions", engine.RepairStateTreePermissions(stateDir))
 
 	mgr := packmgr.New(packmgr.Config{
 		Store:          cfg.Store,
@@ -400,6 +409,7 @@ func New(cfg Config) (*Server, error) {
 		CurrentVersion: cfg.AppVersion,
 	})
 
+	applog.Hide(tok)
 	s := &Server{
 		addr:              validAddr,
 		token:             tok,
@@ -1536,10 +1546,13 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.OwnerPID, rec.OwnerStartTime = engine.CurrentOwner()
 	if err := s.store.CreateSession(r.Context(), rec); err != nil {
-		_ = engine.RemoveSessionDirs(sessionStateDir)
+		applog.Failed("remove the session's folders", engine.RemoveSessionDirs(sessionStateDir), "session", sessionID)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
+	slog.Info("session created", "session", sessionID, "pack", packID, "version", rec.PackVersion, "scenario", rec.ScenarioID,
+		"profile", profileName, "driver", rec.Driver, "mode", rec.Mode)
 
 	sessCtx := driver.SessionContext{
 		SessionID:  sessionID,
@@ -1580,6 +1593,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 		go func() {
 			defer close(provDone)
 			defer provCancel()
+			defer applog.Recover("build a lab", "session", sessionID)
 			_ = s.provisionSession(provCtx, sessionID, profileName, drvCfg, ls, breakDurSec)
 		}()
 		detail, err := s.buildSessionDetail(r.Context(), sessionID)
@@ -1614,6 +1628,7 @@ func (s *Server) emitBuildStep(sessionID string, ls *liveSession, step, status, 
 		"step":      step,
 		"status":    status,
 	}
+	slog.Debug("build step", "session", sessionID, "step", step, "status", status)
 	if msg != "" {
 		payload["message"] = msg
 	}
@@ -1661,7 +1676,7 @@ func (s *Server) teardownFailedLab(ctx context.Context, rec *store.SessionRecord
 		return err
 	}
 	if opts.SessionCtx.StateDir != "" {
-		_ = engine.RemoveSessionDirs(opts.SessionCtx.StateDir)
+		applog.Failed("remove the session's folders", engine.RemoveSessionDirs(opts.SessionCtx.StateDir), "session", opts.SessionCtx.SessionID)
 	}
 	return nil
 }
@@ -1717,7 +1732,7 @@ func (s *Server) provisionSession(
 	drvCfg driver.DriverConfig,
 	ls *liveSession,
 	breakDurSec int,
-) error {
+) (failed error) {
 	ctx = s.withSandbox(ctx, sessionID)
 	logSink := func(line string) {
 		s.recordBuildEvent(ls, sessionID, "log", "", map[string]any{
@@ -1745,13 +1760,14 @@ func (s *Server) provisionSession(
 				next = engine.StateOrphaned
 				err = fmt.Errorf("%w (the lab could not be removed: %w)", err, tdErr)
 			} else {
-				_ = s.store.SaveTopology(bg, sessionID, "{}")
+				applog.Failed("forget the removed lab", s.store.SaveTopology(bg, sessionID, "{}"), "session", sessionID)
 			}
 		} else if ls.supervisor != nil {
-			_ = ls.supervisor.Stop(bg)
+			applog.Failed("stop the lab's processes", ls.supervisor.Stop(bg), "session", sessionID)
 		}
 		if curErr == nil && engine.CanTransition(engine.SessionState(rec.State), next) {
-			_, _ = engine.TransitionSession(bg, s.store, sessionID, next, err.Error())
+			_, tErr := engine.TransitionSession(bg, s.store, sessionID, next, err.Error())
+			applog.Failed("save why the build failed", tErr, "session", sessionID)
 		}
 		s.broadcast(sessionID, "state", map[string]any{
 			"sessionId":    sessionID,
@@ -1760,6 +1776,11 @@ func (s *Server) provisionSession(
 		})
 		return err
 	}
+	defer func() {
+		if crash := recover(); crash != nil {
+			failed = failSession("", applog.Panic("build a lab", crash, "session", sessionID))
+		}
+	}()
 
 	s.emitBuildStep(sessionID, ls, "preflight", "active", "Running pre-flight checks")
 	preflightResults, err := engine.RunPreflight(ctx, ls.driver, drvCfg, ls.sessionCtx.PackDir, s.stateDir, ls.profileSpec, s.tools)
@@ -1865,6 +1886,11 @@ func (s *Server) provisionSession(
 			SupervisorBinary: s.supervisorBinary,
 			LogSink:          logSink,
 			OnProcessExit: func(info supervisor.ProcessExitInfo) {
+				args := []any{"session", sessionID, "process", info.Name, "error", info.Error}
+				if info.ExitCode != nil {
+					args = append(args, "exit", *info.ExitCode)
+				}
+				slog.Warn("a lab process ended", args...)
 				s.broadcast(sessionID, "process_exit", info)
 			},
 		})
@@ -1891,6 +1917,7 @@ func (s *Server) provisionSession(
 	}
 	s.emitBuildStep(sessionID, ls, "provision", "done", "Infrastructure provisioned")
 
+	hideOutputs(prov.Outputs, prov.SensitiveOutputs)
 	mergedOutputs = make(map[string]any, len(prov.Outputs)+len(hookOutputs))
 	for k, v := range prov.Outputs {
 		mergedOutputs[k] = v
@@ -1998,7 +2025,8 @@ func (s *Server) provisionSession(
 			s.broadcast(sessionID, "timer", snap)
 		},
 		OnExpire: func(expireCtx context.Context, sid string) {
-			_, _ = s.finalizeSession(expireCtx, sid, false)
+			_, err := s.finalizeSession(expireCtx, sid, false)
+			applog.Failed("submit when the time ran out", err, "session", sid)
 		},
 	})
 
@@ -2215,7 +2243,8 @@ func (s *Server) handleSubmitSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, errGradingFailed) {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			// Not writeError, because gradingStopped has logged it.
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		writeError(w, http.StatusConflict, err.Error())
@@ -2264,9 +2293,21 @@ func (s *Server) resolveSessionRuntime(rec *store.SessionRecord, ls *liveSession
 	}
 	if len(topo.Targets) == 0 && rec.TopologyJSON != "" && rec.TopologyJSON != "{}" {
 		_ = json.Unmarshal([]byte(rec.TopologyJSON), &topo)
+		hideOutputs(topo.Outputs, topo.SensitiveOutputs)
 	}
 	rc := toRuntimeContext(rec.ID, rec.Profile, p.Settings.Duration, topo)
 	return p, drv, topo, rc, true
+}
+
+// logCheckErrors logs the checks that couldn't run. A check that fails is a result, not an error.
+func logCheckErrors(sessionID string, questions ...grader.QuestionResult) {
+	for _, q := range questions {
+		for _, c := range q.Checks {
+			if c.EffectiveStatus() == grader.CheckStatusError {
+				slog.Error("a check could not run", "session", sessionID, "question", q.QuestionID, "check", c.CheckID, "error", c.Error)
+			}
+		}
+	}
 }
 
 // gradeAndPersistReport grades a session and saves its report. The caller must not tear the lab down
@@ -2310,6 +2351,7 @@ func (s *Server) gradeAndPersistReport(ctx context.Context, rec *store.SessionRe
 		BaseEnv:      topo.SessionEnv,
 		CleanEnv:     topo.CleanEnv,
 	})
+	logCheckErrors(rec.ID, report.Questions...)
 	// Checks cut short by the deadline look like wrong answers, so never save them as a result.
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("grading did not finish: %w", err)
@@ -2411,6 +2453,7 @@ func (s *Server) handleCheckQuestion(w http.ResponseWriter, r *http.Request) {
 		CleanEnv:    topo.CleanEnv,
 		Scrubber:    scrubber,
 	})
+	logCheckErrors(sessionID, qRes)
 	writeJSON(w, http.StatusOK, qRes)
 }
 
@@ -2663,9 +2706,9 @@ func (s *Server) AbandonActiveSessions(ctx context.Context, log driver.LogSink) 
 
 		if tdErr == nil && ctx.Err() == nil {
 			if tdOpts.SessionCtx.StateDir != "" {
-				_ = engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir)
+				applog.Failed("remove the session's folders", engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir), "session", tdOpts.SessionCtx.SessionID)
 			}
-			_ = s.store.SaveTopology(context.Background(), e.id, "{}")
+			applog.Failed("forget the removed lab", s.store.SaveTopology(context.Background(), e.id, "{}"), "session", e.id)
 			if _, err := engine.TransitionSession(context.Background(), s.store, e.id, engine.StateAbandoned, "abandoned on shutdown"); err == nil {
 				s.mu.Lock()
 				delete(s.sessions, e.id)
@@ -2688,7 +2731,8 @@ func (s *Server) AbandonActiveSessions(ctx context.Context, log driver.LogSink) 
 		markCtx, markCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if cur, gErr := s.store.GetSession(markCtx, e.id); gErr == nil {
 			if engine.CanTransition(engine.SessionState(cur.State), engine.StateOrphaned) {
-				_, _ = engine.TransitionSession(markCtx, s.store, e.id, engine.StateOrphaned, errText)
+				_, tErr := engine.TransitionSession(markCtx, s.store, e.id, engine.StateOrphaned, errText)
+				applog.Failed("mark the lab that is left", tErr, "session", e.id)
 			}
 		}
 		markCancel()
@@ -2744,7 +2788,8 @@ func (s *Server) MarkActiveSessionsOrphaned(ctx context.Context, reason string) 
 			next = engine.StateAbandoned
 		}
 		if engine.CanTransition(curState, next) {
-			_, _ = engine.TransitionSession(ctx, s.store, id, next, reason)
+			_, tErr := engine.TransitionSession(ctx, s.store, id, next, reason)
+			applog.Failed("mark the lab that is left", tErr, "session", id)
 		}
 		s.mu.Lock()
 		delete(s.sessions, id)
@@ -2873,7 +2918,7 @@ func (s *Server) runCancel(ctx context.Context, id string) (*store.SessionRecord
 			pfErr = ls.driver.Teardown(ctx, ls.sessionCtx, nil)
 		}
 		if pfErr == nil {
-			_ = s.store.SaveTopology(ctx, id, "{}")
+			applog.Failed("forget the removed lab", s.store.SaveTopology(ctx, id, "{}"), "session", id)
 		}
 		rec, err = engine.TransitionSession(ctx, s.store, id, engine.StateFailed, "cancelled by user")
 		if err != nil {
@@ -2921,9 +2966,9 @@ func (s *Server) runCancel(ctx context.Context, id string) (*store.SessionRecord
 			errMsg = runErr.Error()
 		} else {
 			if tdOpts.SessionCtx.StateDir != "" {
-				_ = engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir)
+				applog.Failed("remove the session's folders", engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir), "session", tdOpts.SessionCtx.SessionID)
 			}
-			_ = s.store.SaveTopology(ctx, id, "{}")
+			applog.Failed("forget the removed lab", s.store.SaveTopology(ctx, id, "{}"), "session", id)
 		}
 		rec, err = engine.TransitionSession(ctx, s.store, id, targetState, errMsg)
 		if err != nil {
@@ -2994,7 +3039,7 @@ func (s *Server) finalizeSession(ctx context.Context, id string, keepAlive bool)
 	defer func() {
 		// The clock starts this on its own goroutine, where a crash would stop Urumi and every other lab.
 		if crash := recover(); crash != nil {
-			log.Printf("finish session %s: %v\n%s", id, crash, debug.Stack())
+			_ = applog.Panic("finish a session", crash, "session", id)
 			run.rec, run.err = nil, s.finalizeCrashed(ctx, id, crash)
 		}
 		rec, err = run.rec, run.err
@@ -3034,7 +3079,9 @@ func (s *Server) finalizeCrashed(ctx context.Context, id string, crash any) erro
 // gradingStopped tells the page why a session could not be graded, if it is still waiting for its grade.
 func (s *Server) gradingStopped(ctx context.Context, id string, reason error) {
 	grading := string(engine.StateGrading)
+	slog.Error("grading stopped", "session", id, "error", reason)
 	if err := s.store.CompareAndSetSessionState(ctx, id, grading, grading, reason.Error(), nil, nil); err != nil {
+		applog.Failed("save why grading stopped", err, "session", id)
 		return
 	}
 	s.broadcast(id, "state", map[string]any{
@@ -3102,7 +3149,7 @@ func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive
 
 	if keepAlive && rec.Mode == "practice" {
 		if ls != nil && ls.supervisor != nil {
-			_ = ls.supervisor.Detach(ctx)
+			applog.Failed("keep the lab's processes", ls.supervisor.Detach(ctx), "session", id)
 		}
 		s.mu.Lock()
 		if ls != nil {
@@ -3167,9 +3214,9 @@ func (s *Server) runFinalize(ctx, gradeCtx context.Context, id string, keepAlive
 	}
 
 	if tdOpts.SessionCtx.StateDir != "" {
-		_ = engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir)
+		applog.Failed("remove the session's folders", engine.RemoveSessionDirs(tdOpts.SessionCtx.StateDir), "session", tdOpts.SessionCtx.SessionID)
 	}
-	_ = s.store.SaveTopology(ctx, id, "{}")
+	applog.Failed("forget the removed lab", s.store.SaveTopology(ctx, id, "{}"), "session", id)
 	rec, err = engine.TransitionSession(ctx, s.store, id, engine.StateCompleted, "")
 	if err != nil {
 		return nil, err
@@ -3532,5 +3579,8 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {
+	if status >= http.StatusInternalServerError {
+		slog.Error("a request failed", "status", status, "error", msg)
+	}
 	writeJSON(w, status, map[string]string{"error": msg})
 }

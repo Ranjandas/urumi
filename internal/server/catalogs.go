@@ -2,9 +2,10 @@ package server
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/applog"
 	"github.com/Ranjandas/urumi/internal/packmgr"
 )
 
@@ -35,7 +36,7 @@ func (s *Server) ensureDefaultCatalog(ctx context.Context) {
 		return
 	}
 	if err := s.packMgr.AddPendingCatalog(ctx, s.defaultCatalogURL, defaultCatalogName); err != nil {
-		log.Printf("add the official catalog: %v", err)
+		slog.Error("the official catalog was not added", "error", err)
 		return
 	}
 	syncCtx, cancel := context.WithTimeout(ctx, firstSyncTimeout)
@@ -50,6 +51,7 @@ func (s *Server) syncOne(ctx context.Context, url string) {
 	defer s.catalogMu.Unlock()
 	if err != nil {
 		s.catalogErrs[url] = err.Error()
+		slog.Warn("a catalog was not downloaded", "catalog", url, "error", err)
 	} else {
 		delete(s.catalogErrs, url)
 	}
@@ -79,6 +81,7 @@ func (s *Server) syncStaleCatalogs(catalogs []packmgr.CatalogSummary) {
 	s.catalogMu.Unlock()
 
 	go func() {
+		defer applog.Recover("download catalogs")
 		defer func() {
 			s.catalogMu.Lock()
 			s.catalogSyncing = false

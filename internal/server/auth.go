@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -254,6 +255,8 @@ func (s *Server) withSecurity(requireAuth bool, next http.HandlerFunc) http.Hand
 			writeError(w, http.StatusForbidden, "origin not allowed")
 			return
 		}
+		// Not the query, which can hold a sign-in ticket.
+		slog.Debug("request", "method", r.Method, "path", r.URL.Path)
 		next(w, r)
 	}
 }

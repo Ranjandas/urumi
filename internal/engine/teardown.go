@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+
 	"github.com/Ranjandas/urumi/internal/sandbox"
 
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -94,6 +96,7 @@ func TeardownLab(ctx context.Context, opts TeardownOptions) error {
 			LogSink:          hookLog,
 		}); err != nil {
 			if opts.WarnOnlyOnPreStop {
+				slog.Warn("a stop hook failed", "session", opts.SessionID, "phase", "pre_stop", "error", err)
 				if opts.Log != nil {
 					opts.Log(fmt.Sprintf("[cleanup] pre_stop warning: %v", err))
 				}
@@ -130,6 +133,7 @@ func TeardownLab(ctx context.Context, opts TeardownOptions) error {
 			LogSink:          hookLog,
 		}); err != nil {
 			if opts.WarnOnlyOnPostStop {
+				slog.Warn("a stop hook failed", "session", opts.SessionID, "phase", "post_stop", "error", err)
 				if opts.Log != nil {
 					opts.Log(fmt.Sprintf("[cleanup] post_stop warning: %v", err))
 				}

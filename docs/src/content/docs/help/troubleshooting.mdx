@@ -3,7 +3,7 @@ title: Troubleshooting
 description: Fix the common problems with starting scenarios, building labs, labs left running, packs and plugins.
 ---
 
-This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/help/known-issues/), then [open an issue](https://github.com/Ranjandas/urumi/issues).
+This page is for anyone stuck with Urumi. Find the heading that matches what you see. If your problem isn't here, check [Known issues](/help/known-issues/), then [report it](#report-a-problem).
 
 ## Start is greyed out
 
@@ -82,3 +82,13 @@ Urumi opens your browser with a one-time link when it starts. If you closed the 
 - It must be executable: `chmod +x ~/.urumi/plugins/urumi-driver-<name>`.
 - It can't use the name of a built-in driver.
 - On macOS, a downloaded program may be blocked until you allow it in **System Settings**, under **Privacy & Security**.
+
+## Report a problem
+
+Urumi keeps a log on your computer, in `~/.urumi/logs`. Each run of `urumi ui` or `urumi cleanup` has its own file, and the newest is the last one in the folder. It says when a session changed state, which checks couldn't run and what went wrong. Urumi never sends it anywhere.
+
+1. If you can make the problem happen again, stop Urumi and start it with `urumi ui --debug`. That logs more, such as each step of a build, and shows the log in the terminal too.
+2. Read the log before you share it. Urumi leaves out your answers, your notes and the values it knows are secret. An error message can still name files on your computer, or repeat what a lab's command printed.
+3. [Open a bug report](https://github.com/Ranjandas/urumi/issues/new?template=bug.yml), and attach the log.
+
+Urumi keeps the last 10 log files, of up to 2 MB each. A longer run also keeps the part before, in a file that ends in `.old.log`. You can delete them at any time.

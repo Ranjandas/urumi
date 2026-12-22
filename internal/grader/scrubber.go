@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/Ranjandas/urumi/internal/applog"
 )
 
 // RedactedPlaceholder replaces any sensitive credential string detected in diagnostics or reports.
@@ -35,6 +37,7 @@ func (s *Scrubber) Add(secret string) {
 	if s == nil || secret == "" {
 		return
 	}
+	applog.Hide(secret)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.secrets[secret] = struct{}{}

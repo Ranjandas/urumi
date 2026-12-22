@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -326,5 +327,22 @@ func TestCleanupSaysWhatItCouldNotCheck(t *testing.T) {
 	}
 	if jsonErr := json.Unmarshal([]byte(out), &report); jsonErr != nil || err == nil || len(report.Unchecked) != 1 || report.Unchecked[0].Driver != "docker-compose" {
 		t.Errorf("--json gave %v, %v:\n%s", jsonErr, err, out)
+	}
+}
+
+func TestCleanupWritesALogNextToTheDatabase(t *testing.T) {
+	dir := t.TempDir()
+	cmd := NewRootCmd()
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"cleanup", "--dry-run", "--db", filepath.Join(dir, "urumi.db")})
+	_ = cmd.Execute() // fails without Docker
+	files, err := filepath.Glob(filepath.Join(dir, "logs", "urumi-*.log"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("log files = %v, %v, want one", files, err)
+	}
+	got, err := os.ReadFile(files[0])
+	if err != nil || !strings.Contains(string(got), "msg=started command=cleanup") || !strings.Contains(string(got), "msg=stopped") {
+		t.Errorf("log = %s, %v", got, err)
 	}
 }
