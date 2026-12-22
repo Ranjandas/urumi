@@ -8,7 +8,12 @@ import { Workbench } from './Workbench';
 vi.mock('../components/terminal/TerminalPane', () => ({ TerminalPane: () => null }));
 vi.mock('../components/workbench/WorkbenchHeader', async (original) => ({
   ...(await original<typeof import('../components/workbench/WorkbenchHeader')>()),
-  WorkbenchHeader: () => null,
+  WorkbenchHeader: (props: { onOpenSubmit: () => void; onTakeBreak: () => void }) => (
+    <>
+      <button onClick={props.onOpenSubmit}>Submit</button>
+      <button onClick={props.onTakeBreak}>Break</button>
+    </>
+  ),
 }));
 vi.mock('../components/editor/EditorWorkspace', () => ({ EditorWorkspace: () => null }));
 
@@ -183,6 +188,70 @@ describe('Workbench answer saving', () => {
     expect(screen.getByText('Not saved')).toBeInTheDocument();
   });
 
+  const submit = () => {
+    fireEvent.click(screen.getByText('Submit'));
+    fireEvent.click(screen.getByText('Confirm submit'));
+  };
+  const watchSubmits = () =>
+    vi.spyOn(apiClient, 'submitSession').mockResolvedValue({ ...detail.session, state: 'grading' });
+
+  it('submits only after the last edit is saved', async () => {
+    const { saves } = await open();
+    const submits = watchSubmits();
+    type('last words');
+    submit();
+    await wait(0);
+    expect(saves.map((s) => s.notes)).toEqual(['last words']);
+    expect(submits).not.toHaveBeenCalled();
+    await saves[0].ok();
+    expect(submits).toHaveBeenCalledExactlyOnceWith('s1', false);
+    expect(screen.getByRole('heading', { name: 'Grading your work' })).toBeInTheDocument();
+  });
+
+  it('does not submit answers that could not be saved, and says so', async () => {
+    const { saves } = await open();
+    const submits = watchSubmits();
+    type('last words');
+    submit();
+    await saves[0].fail(offline);
+    expect(submits).not.toHaveBeenCalled();
+    expect(screen.getByText(/^Not submitted/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Confirm submit'));
+    await saves[1].ok();
+    expect(submits).toHaveBeenCalledTimes(1);
+  });
+
+  it('still waits for the result when the session is already being graded', async () => {
+    const { saves } = await open();
+    const submits = watchSubmits();
+    type('too late');
+    submit();
+    await saves[0].fail(new APIError(409, 'it is "grading"'));
+    expect(submits).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why submitting failed, and stays on the workbench', async () => {
+    await open();
+    vi.spyOn(apiClient, 'submitSession').mockRejectedValue(new APIError(500, 'the disk is full'));
+    submit();
+    await wait(0);
+    expect(screen.getByText('the disk is full')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Private notes/)).toBeInTheDocument();
+  });
+
+  it('takes a break only after the last edit is saved', async () => {
+    const { saves } = await open();
+    const pause = vi.spyOn(apiClient, 'pauseSession').mockResolvedValue(detail.session);
+    type('a');
+    fireEvent.click(screen.getByText('Break'));
+    await saves[0].fail(offline);
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Break'));
+    await saves[1].ok();
+    expect(pause).toHaveBeenCalledExactlyOnceWith('s1');
+  });
+
   it('saves the last edit when the workbench is left', async () => {
     const { saves, unmount } = await open();
     type('a');
@@ -340,6 +409,19 @@ describe('Workbench when the session is not running', () => {
     expect(save).toHaveBeenCalledTimes(1);
     type(2, 'last words');
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes from the workbench to grading and the report when a strict clock runs out', async () => {
+    const { server, onCompleted } = await open({ state: 'active' });
+    const submit = vi.spyOn(apiClient, 'submitSession');
+    await send('timer', { sessionId: 's1', state: 'active', remainingSeconds: 0 });
+    expect(screen.getByRole('region', { name: 'Question' })).toBeInTheDocument();
+    await send('state', { state: 'grading' });
+    expect(screen.getByRole('heading', { name: 'Grading your work' })).toBeInTheDocument();
+    Object.assign(server, { state: 'completed', report });
+    await send('state', { state: 'completed' });
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled(); // the server submits
   });
 
   it('can look for the report again when Urumi did not answer', async () => {

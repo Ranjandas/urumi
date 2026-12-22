@@ -158,7 +158,7 @@ try {
   Write-Host 'ok: URUMI_INSTALL_DIR'
 
   # Before 1.0 there is no latest release, so the script installs the newest preview. The other
-  # versions are older than any real one, even the 0.0.0-SNAPSHOT-<commit> of a trial release.
+  # versions are older than any real one, and than a trial release.
   Set-Served $Release '' @('0.0.0-0', $V, '0.0.0-0.1')
   if (-not (Install "-Prefix '$T\preview' -NoModifyPath")) { Die 'install the newest preview' }
   if ((& "$T\preview\urumi.exe" version | Out-String) -notlike "*$V*") { Die 'did not install the newest preview' }

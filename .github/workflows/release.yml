@@ -94,9 +94,20 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: runner.os != 'Windows'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.os != 'Windows'
+        with:
+          node-version: "24.24.0"
+          cache: pnpm
+      - name: Install the browser test
+        if: runner.os != 'Windows'
+        run: pnpm install --frozen-lockfile --filter web
       - name: Test the program and its UI
         shell: bash
         env:
+          E2E_OUTPUT: ${{ runner.temp }}/browser-test
           URUMI_BROWSER_REQUIRED: ${{ matrix.os != 'ubuntu-24.04-arm' && '1' || '' }}
           FAIL: ${{ inputs.fail }}
         run: |
@@ -104,6 +115,14 @@ jobs:
           if [ "$REHEARSAL" = false ]; then want=${GITHUB_REF_NAME#v}; fi
           if [ "$FAIL" = true ]; then want=fails-on-purpose; fi
           scripts/test-release.sh "$RUNNER_TEMP/release" "$want"
+      - name: Keep a picture of the page
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-${{ matrix.os }}
+          path: ${{ runner.temp }}/browser-test
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Test the install script
         if: runner.os != 'Windows'
         run: scripts/test-install.sh "$RUNNER_TEMP/release"

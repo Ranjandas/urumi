@@ -60,7 +60,7 @@ Then rehearse it: under **Actions**, start the **Release** workflow by hand. It 
 Push a tag such as `v1.2.3` on a commit in `main`. The workflow:
 
 1. Runs CI, and builds the release files.
-2. Tests those files on Linux, macOS and Windows: the program, a scenario, the page in a browser, the install scripts and the Homebrew formula.
+2. Tests those files on Linux, macOS and Windows: the program, a scenario from start to report in a browser, the install scripts and the Homebrew formula.
 3. Uploads them to a draft release, makes it public, and updates Homebrew.
 
 Nobody can download anything before step 3. If a test fails, delete the tag with `git push origin :v1.2.3`, fix the problem, and push the tag again. If something fails in step 3, run only the failed jobs again.
