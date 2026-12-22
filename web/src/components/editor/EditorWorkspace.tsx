@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -29,7 +29,12 @@ import {
   selectDefaultEditorTarget,
 } from '../workbench/targetSelection';
 import { detectMonacoLanguage } from './languageDetect';
-import { MonacoCodeEditor, type CursorPosition } from './MonacoCodeEditor';
+import type { CursorPosition } from './MonacoCodeEditor';
+
+// Load Monaco only when a file tab is opened.
+const MonacoCodeEditor = lazy(() =>
+  import('./MonacoCodeEditor').then((m) => ({ default: m.MonacoCodeEditor })),
+);
 
 /** What a lab page in a web tab may do. Everything a console needs, but not navigating the Urumi page. */
 export const WEB_TAB_SANDBOX =
@@ -1563,21 +1568,29 @@ export function EditorWorkspace({
                 </div>
               )}
               <div className="flex-1 min-h-0">
-                <MonacoCodeEditor
-                  path={activeTab.key}
-                  value={activeTab.content}
-                  language={activeTab.language}
-                  readOnly={activeTab.readOnly}
-                  onChange={(nextVal) =>
-                    setOpenTabs((prev) =>
-                      prev.map((t) =>
-                        t.key === activeTab.key ? { ...t, content: nextVal } : t,
-                      ),
-                    )
+                <Suspense
+                  fallback={
+                    <div className="h-full w-full flex items-center justify-center text-xs text-[var(--ink3)]">
+                      Loading editor...
+                    </div>
                   }
-                  onSave={() => void saveTab(activeTab.key)}
-                  onCursorChange={setCursor}
-                />
+                >
+                  <MonacoCodeEditor
+                    path={activeTab.key}
+                    value={activeTab.content}
+                    language={activeTab.language}
+                    readOnly={activeTab.readOnly}
+                    onChange={(nextVal) =>
+                      setOpenTabs((prev) =>
+                        prev.map((t) =>
+                          t.key === activeTab.key ? { ...t, content: nextVal } : t,
+                        ),
+                      )
+                    }
+                    onSave={() => void saveTab(activeTab.key)}
+                    onCursorChange={setCursor}
+                  />
+                </Suspense>
               </div>
               <footer className="h-7 shrink-0 flex items-center justify-between px-3 border-t border-[var(--line)] bg-[var(--ground)] text-[11px] font-mono-tabular text-[var(--ink2)]">
                 <div className="flex items-center gap-3 min-w-0">
