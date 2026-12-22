@@ -338,7 +338,7 @@ func (d *mockFSDriver) DiscoverOrphans(_ context.Context) ([]driver.OrphanResour
 	return nil, nil
 }
 
-func TestHandleFSWriteCreateOnlyFallbackWithoutExclusiveWriter(t *testing.T) {
+func TestHandleFSWriteConditions(t *testing.T) {
 	srv, baseURL, _ := newTestServer(t, nil)
 	mockFS := &nonExclusiveTargetFS{
 		files: map[string][]byte{
@@ -365,6 +365,36 @@ func TestHandleFSWriteCreateOnlyFallbackWithoutExclusiveWriter(t *testing.T) {
 		TopologyJSON:     string(topoBytes),
 	}); err != nil {
 		t.Fatalf("create session: %v", err)
+	}
+
+	version := func(content string) string { return fileVersion([]byte(content)) }
+	saveIf := func(path, content, version string) (int, string) {
+		b, _ := json.Marshal(map[string]any{"path": path, "content": content, "ifVersion": version})
+		req, _ := http.NewRequest(http.MethodPut, baseURL+"/api/sessions/sess-mock-fs/targets/t1/fs/write", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+srv.Token())
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var body struct{ Code, Version string }
+		_ = json.NewDecoder(resp.Body).Decode(&body)
+		return resp.StatusCode, body.Code + body.Version
+	}
+	mockFS.files["open.txt"] = []byte("one\n")
+	if code, got := saveIf("open.txt", "two\n", version("one\n")); code != http.StatusOK || got != version("two\n") {
+		t.Errorf("saving an unchanged file gave %d %q", code, got)
+	}
+	mockFS.files["open.txt"] = []byte("changed by a command\n")
+	if code, got := saveIf("open.txt", "three\n", version("two\n")); code != http.StatusConflict || got != "file_changed" {
+		t.Errorf("saving over a change gave %d %q", code, got)
+	}
+	if got := string(mockFS.files["open.txt"]); got != "changed by a command\n" {
+		t.Errorf("the change was overwritten with %q", got)
+	}
+	delete(mockFS.files, "open.txt")
+	if code, got := saveIf("open.txt", "three\n", version("two\n")); code != http.StatusConflict || got != "file_changed" {
+		t.Errorf("saving a deleted file gave %d %q", code, got)
 	}
 
 	putWrite := func(path, content string, createOnly bool) int {

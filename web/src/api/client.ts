@@ -21,7 +21,7 @@ import type {
 
 /** What the page needs to ask the user before it sends a refused request again. */
 export interface APIErrorDetails {
-  code?: 'host_key_changed' | 'trust_required' | 'pack_exists' | 'several_packs' | 'update_changes' | 'locked';
+  code?: 'host_key_changed' | 'trust_required' | 'pack_exists' | 'several_packs' | 'update_changes' | 'locked' | 'file_changed';
   fingerprint?: string;
   source?: string;
   commit?: string;
@@ -247,9 +247,10 @@ export const apiClient = {
       `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/list?path=${encodeURIComponent(path)}`,
     ),
 
-  fsRead: (sessionId: string, targetId: string, path: string) =>
+  /** With `known`, a file that still has that version comes back as `unchanged`, without its content. */
+  fsRead: (sessionId: string, targetId: string, path: string, known?: string) =>
     requestJSON<FileReadResponse>(
-      `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/read?path=${encodeURIComponent(path)}`,
+      `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/read?path=${encodeURIComponent(path)}${known ? `&known=${known}` : ''}`,
     ),
 
   fsWrite: (
@@ -257,15 +258,13 @@ export const apiClient = {
     targetId: string,
     path: string,
     content: string,
-    options?: { createOnly?: boolean },
+    options?: { createOnly?: boolean; /** Fail with file_changed if the file no longer has this version. */ ifVersion?: string },
   ) =>
-    requestJSON<{ path: string; size: number }>(
+    requestJSON<{ path: string; size: number; version?: string }>(
       `/api/sessions/${encodeURIComponent(sessionId)}/targets/${encodeURIComponent(targetId)}/fs/write`,
       {
         method: 'PUT',
-        body: JSON.stringify(
-          options?.createOnly ? { path, content, createOnly: true } : { path, content },
-        ),
+        body: JSON.stringify({ path, content, ...options }),
       },
     ),
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { APIError, apiClient } from '../../api/client';
 import type { FileEntry, TargetEndpoint } from '../../api/types';
+import { Button } from '../ui/Button';
+import { useChoose } from '../ui/useConfirm';
 import { MarkdownView } from '../workbench/MarkdownView';
 import {
   getEditorTargets,
@@ -43,6 +45,21 @@ interface OpenFileTab {
   language: string;
   saving?: boolean;
   readOnly?: boolean;
+  /** The version of the file that savedContent came from. */
+  version?: string;
+  /** Set when the file changed outside the editor while the tab has edits, or was deleted. */
+  conflict?: 'changed' | 'deleted';
+}
+
+/** What the workbench can ask of the editor. */
+export interface EditorHandle {
+  /** Saves every file with edits. Returns false if one of them couldn't be saved. */
+  saveAll: () => Promise<boolean>;
+}
+
+/** A tab whose text isn't what is in the lab. */
+function isUnsaved(tab: OpenFileTab): boolean {
+  return tab.content !== tab.savedContent;
 }
 
 interface OpenWebTab {
@@ -67,6 +84,9 @@ export interface EditorWorkspaceProps {
   openFileRequest?: { targetId: string; path: string; seq: number } | null;
   openWebRequest?: { targetId: string; urlKey?: string; label?: string; seq: number } | null;
   layoutControls?: ReactNode;
+  handle?: Ref<EditorHandle>;
+  /** Called with the paths of the files that have unsaved edits, when they change. */
+  onUnsavedChange?: (paths: string[]) => void;
 }
 
 // How long a dragged item hovers over a closed folder before the folder opens.
@@ -120,6 +140,8 @@ export function EditorWorkspace({
   openFileRequest,
   openWebRequest,
   layoutControls,
+  handle,
+  onUnsavedChange,
 }: EditorWorkspaceProps) {
   const editorTargets = useMemo(() => getEditorTargets(targets), [targets]);
   const defaultEditorTarget = useMemo(
@@ -153,7 +175,14 @@ export function EditorWorkspace({
   const [dropDir, setDropDir] = useState<string | null>(null);
   const dragExpandTimer = useRef<{ dir: string; timer: number } | null>(null);
 
-  const [openTabs, setOpenTabs] = useState<OpenFileTab[]>([]);
+  const [openTabs, setTabsState] = useState<OpenFileTab[]>([]);
+  // The tabs as they are now, for code that waited for the lab and can't use the ones it started with.
+  const tabsRef = useRef<OpenFileTab[]>([]);
+  const setOpenTabs = useCallback((next: OpenFileTab[] | ((prev: OpenFileTab[]) => OpenFileTab[])) => {
+    tabsRef.current = typeof next === 'function' ? next(tabsRef.current) : next;
+    setTabsState(tabsRef.current);
+  }, []);
+  const [chooseClose, closeDialog] = useChoose<'save' | 'discard'>();
   const [webTabs, setWebTabs] = useState<OpenWebTab[]>([]);
   const [activeTabKey, setActiveTabKey] = useState<string>('brief');
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
@@ -312,7 +341,7 @@ export function EditorWorkspace({
       const key = tabKey(targetId, cleanPath);
       const existing = openTabs.find((t) => t.key === key);
       if (existing) {
-        setActiveTabKey(key);
+        setActiveTabKey(key); // which also checks whether the file changed
         setEditorError(null);
         return;
       }
@@ -330,6 +359,7 @@ export function EditorWorkspace({
           savedContent: res.content,
           language: detectMonacoLanguage(cleanPath),
           readOnly: res.binary,
+          version: res.version,
         };
         setOpenTabs((prev) => {
           if (prev.some((t) => t.key === key)) return prev;
@@ -437,33 +467,119 @@ export function EditorWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openWebRequest?.seq]);
 
-  const saveActiveTab = useCallback(
-    async (keyToSave?: string) => {
-      const targetKey = keyToSave ?? activeTabKey;
-      const tab = openTabs.find((t) => t.key === targetKey);
-      if (!tab || tab.readOnly) return;
-
-      setOpenTabs((prev) =>
-        prev.map((t) => (t.key === tab.key ? { ...t, saving: true } : t)),
-      );
-      setEditorError(null);
+  // checkOpenFile looks whether something else, such as a command in the terminal, changed an open file. A tab without
+  // edits then shows the new text. With edits, or if the file is gone, the person decides.
+  const checkOpenFile = useCallback(
+    async (key: string) => {
+      const tab = tabsRef.current.find((t) => t.key === key);
+      if (!tab?.version || tab.saving) return;
+      let conflict: OpenFileTab['conflict'];
+      let fresh: { content: string; version?: string; readOnly?: boolean } | null = null;
       try {
-        await apiClient.fsWrite(sessionId, tab.targetId, tab.path, tab.content);
-        setOpenTabs((prev) =>
-          prev.map((t) =>
-            t.key === tab.key ? { ...t, savedContent: tab.content, saving: false } : t,
-          ),
-        );
-        setRefreshSeq((n) => n + 1);
+        const res = await apiClient.fsRead(sessionId, tab.targetId, tab.path, tab.version);
+        if (!res.unchanged && res.version !== tab.version) {
+          fresh = { content: res.content, version: res.version, readOnly: res.binary };
+        }
       } catch (err) {
-        setOpenTabs((prev) =>
-          prev.map((t) => (t.key === tab.key ? { ...t, saving: false } : t)),
-        );
-        setEditorError(err instanceof Error ? err.message : 'Failed to save file');
+        if (!(err instanceof APIError && err.status === 404)) return;
+        conflict = 'deleted';
       }
+      setOpenTabs((prev) =>
+        prev.map((t) => {
+          // A save in the meantime makes this answer out of date.
+          if (t.key !== key || t.saving || t.version !== tab.version) return t;
+          if (fresh && (!isUnsaved(t) || t.content === fresh.content)) {
+            return { ...t, ...fresh, savedContent: fresh.content, conflict: undefined };
+          }
+          const next = fresh ? 'changed' : conflict;
+          return t.conflict === next ? t : { ...t, conflict: next };
+        }),
+      );
     },
-    [activeTabKey, openTabs, sessionId],
+    [sessionId, setOpenTabs],
   );
+
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') void checkOpenFile(activeTabKey);
+    };
+    tick();
+    const timer = window.setInterval(tick, TREE_POLL_MS);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, [activeTabKey, checkOpenFile]);
+
+  const savesInProgress = useRef(new Map<string, Promise<boolean>>());
+
+  // saveTab writes a tab to the lab, and returns whether that worked. It doesn't replace a change made outside the
+  // editor, unless overwrite is set.
+  const saveTab = useCallback(
+    (key: string, overwrite = false): Promise<boolean> => {
+      const write = async (): Promise<boolean> => {
+        const tab = tabsRef.current.find((t) => t.key === key);
+        if (!tab || tab.readOnly) return false;
+        const update = (change: Partial<OpenFileTab>) =>
+          setOpenTabs((prev) => prev.map((t) => (t.key === key ? { ...t, ...change } : t)));
+        update({ saving: true });
+        setEditorError(null);
+        try {
+          const res = await apiClient.fsWrite(
+            sessionId,
+            tab.targetId,
+            tab.path,
+            tab.content,
+            overwrite ? undefined : { ifVersion: tab.version },
+          );
+          update({ savedContent: tab.content, version: res.version, saving: false, conflict: undefined });
+          setRefreshSeq((n) => n + 1);
+          return true;
+        } catch (err) {
+          update({ saving: false });
+          if (err instanceof APIError && err.details.code === 'file_changed') {
+            update({ conflict: 'changed' });
+            await checkOpenFile(key); // it may be deleted, or have the same text
+            const now = tabsRef.current.find((t) => t.key === key);
+            return now !== undefined && !now.conflict && !isUnsaved(now);
+          }
+          setEditorError(`Save ${tab.path}: ${errorText(err, 'failed')}`);
+          return false;
+        }
+      };
+      // One save at a time for each file, so that a second one knows the version that the first one wrote.
+      const previous = savesInProgress.current.get(key) ?? Promise.resolve(true);
+      const save = previous.then(write);
+      savesInProgress.current.set(key, save);
+      return save;
+    },
+    [checkOpenFile, sessionId, setOpenTabs],
+  );
+
+  // reloadTab drops the edits and shows what is in the lab.
+  const reloadTab = async (key: string) => {
+    setOpenTabs((prev) => prev.map((t) => (t.key === key ? { ...t, content: t.savedContent } : t)));
+    await checkOpenFile(key);
+  };
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      saveAll: async () => {
+        const saved = await Promise.all(tabsRef.current.filter(isUnsaved).map((t) => saveTab(t.key)));
+        const failed = tabsRef.current.find(isUnsaved);
+        if (failed) setActiveTabKey(failed.key);
+        return saved.every(Boolean);
+      },
+    }),
+    [saveTab],
+  );
+
+  const unsavedPaths = openTabs.filter(isUnsaved).map((t) => t.path).join('\0');
+  useEffect(() => {
+    onUnsavedChange?.(unsavedPaths ? unsavedPaths.split('\0') : []);
+  }, [unsavedPaths, onUnsavedChange]);
 
   const handleToggleDir = (dirPath: string) => {
     const key = tabKey(selectedTargetId, dirPath);
@@ -748,11 +864,27 @@ export function EditorWorkspace({
     void openFile(target, existingPath);
   };
 
-  const closeTab = (key: string) => {
+  const closeTab = async (key: string) => {
+    const tab = tabsRef.current.find((t) => t.key === key);
+    if (tab && isUnsaved(tab)) {
+      const answer = await chooseClose({
+        title: `Save ${tab.name} before closing it?`,
+        body: <p>It has changes that aren't saved to the lab. If you don't save them, they are lost.</p>,
+        choices: [
+          { value: 'discard', label: "Don't save", variant: 'danger' },
+          { value: 'save', label: 'Save and close', variant: 'primary' },
+        ],
+      });
+      if (answer === null) return;
+      if (answer === 'save' && !(await saveTab(key))) {
+        setActiveTabKey(key); // where it says what is wrong
+        return;
+      }
+    }
     setOpenTabs((prev) => prev.filter((t) => t.key !== key));
     setWebTabs((prev) => prev.filter((w) => w.key !== key));
     if (activeTabKey === key) {
-      const remainingFile = openTabs.filter((t) => t.key !== key);
+      const remainingFile = tabsRef.current;
       const remainingWeb = webTabs.filter((w) => w.key !== key);
       setActiveTabKey(
         remainingFile[remainingFile.length - 1]?.key ??
@@ -986,6 +1118,7 @@ export function EditorWorkspace({
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-[var(--surface)] text-[var(--ink)]">
+      {closeDialog}
       {/* Top Tab Strip + Tree Toggle + Workspace Layout Controls */}
       <div className="h-10 shrink-0 flex items-center justify-between gap-2 px-2 border-b border-[var(--line)] bg-[var(--ground)]">
         <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
@@ -1047,7 +1180,7 @@ export function EditorWorkspace({
                 <button
                   type="button"
                   aria-label={`Close ${tab.name}`}
-                  onClick={() => closeTab(tab.key)}
+                  onClick={() => void closeTab(tab.key)}
                   className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -1079,7 +1212,7 @@ export function EditorWorkspace({
                 <button
                   type="button"
                   aria-label={`Close ${wtab.label}`}
-                  onClick={() => closeTab(wtab.key)}
+                  onClick={() => void closeTab(wtab.key)}
                   className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
                 >
                   <X className="w-3 h-3" />
@@ -1265,6 +1398,28 @@ export function EditorWorkspace({
                   Read-only: this file is not UTF-8 text, so saving it here would damage it.
                 </div>
               )}
+              {activeTab.conflict && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs bg-[var(--flagt)] text-[var(--flag)] border-b border-[var(--line)]"
+                >
+                  <span>
+                    {activeTab.conflict === 'deleted'
+                      ? 'This file was deleted or moved outside the editor.'
+                      : 'This file changed outside the editor, and your edits here are not saved.'}
+                  </span>
+                  <span className="flex shrink-0 gap-2">
+                    {activeTab.conflict === 'changed' && (
+                      <Button variant="secondary" size="sm" onClick={() => void reloadTab(activeTab.key)}>
+                        Discard my edits
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={() => void saveTab(activeTab.key, true)}>
+                      {activeTab.conflict === 'deleted' ? 'Save it again' : 'Overwrite with mine'}
+                    </Button>
+                  </span>
+                </div>
+              )}
               <div className="flex-1 min-h-0">
                 <MonacoCodeEditor
                   path={activeTab.key}
@@ -1278,7 +1433,7 @@ export function EditorWorkspace({
                       ),
                     )
                   }
-                  onSave={() => void saveActiveTab(activeTab.key)}
+                  onSave={() => void saveTab(activeTab.key)}
                   onCursorChange={setCursor}
                 />
               </div>
@@ -1294,12 +1449,12 @@ export function EditorWorkspace({
                   <span>Spaces: 2</span>
                   <button
                     type="button"
-                    onClick={() => void saveActiveTab(activeTab.key)}
+                    onClick={() => void saveTab(activeTab.key)}
                     disabled={activeTab.saving || activeTab.readOnly}
                     className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 cursor-pointer ${
                       activeTab.saving
                         ? 'text-[var(--accent)]'
-                        : activeTab.content !== activeTab.savedContent
+                        : isUnsaved(activeTab) || activeTab.conflict
                           ? 'bg-[var(--flagt)] text-[var(--flag)] font-semibold'
                           : 'text-[var(--pass)]'
                     }`}
@@ -1311,7 +1466,9 @@ export function EditorWorkspace({
                       ? 'Saving...'
                       : activeTab.content !== activeTab.savedContent
                         ? 'Unsaved (Ctrl+S)'
-                        : 'Saved'}
+                        : activeTab.conflict === 'deleted'
+                          ? 'Not in the lab'
+                          : 'Saved'}
                   </button>
                 </div>
               </footer>

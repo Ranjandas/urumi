@@ -11,7 +11,7 @@ import type {
   TimerSnapshot,
 } from '../api/types';
 import { TerminalPane } from '../components/terminal/TerminalPane';
-import { EditorWorkspace } from '../components/editor/EditorWorkspace';
+import { EditorWorkspace, type EditorHandle } from '../components/editor/EditorWorkspace';
 import { Button } from '../components/ui/Button';
 import { useLeaveWarning } from '../components/ui/leaveWarning';
 import { AnswerSaver, type SaveState } from '../components/workbench/answerSaver';
@@ -57,6 +57,8 @@ export function Workbench({
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
 
   const [submitOpen, setSubmitOpen] = useState(false);
+  const editorRef = useRef<EditorHandle>(null);
+  const [unsavedFiles, setUnsavedFiles] = useState<string[]>([]);
   const [envOpen, setEnvOpen] = useState(false);
   const [checkResults, setCheckResults] = useState<Record<string, QuestionCheckResult>>({});
   const [checkingMap, setCheckingMap] = useState<Record<string, boolean>>({});
@@ -764,6 +766,8 @@ export function Workbench({
                     openFileRequest={openFileReq}
                     openWebRequest={openWebReq}
                     layoutControls={layoutControls}
+                    handle={editorRef}
+                    onUnsavedChange={setUnsavedFiles}
                   />
                 </div>
               </>
@@ -829,6 +833,8 @@ export function Workbench({
         allowKeepAlive={allowKeepAlive}
         onSelectQuestion={setActiveIndex}
         onConfirmSubmit={handleConfirmSubmit}
+        unsavedFiles={unsavedFiles}
+        onSaveFiles={async () => (await editorRef.current?.saveAll()) ?? false}
       />
 
       {state === 'paused' && (

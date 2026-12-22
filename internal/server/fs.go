@@ -2,6 +2,9 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -92,6 +95,11 @@ func (s *Server) handleFSRead(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(data)
 		return
 	}
+	version := fileVersion(data)
+	if r.URL.Query().Get("known") == version {
+		writeJSON(w, http.StatusOK, map[string]any{"path": reqPath, "size": len(data), "version": version, "unchanged": true})
+		return
+	}
 	// JSON text cannot carry other encodings without damage, so the editor must not save such files.
 	binary := !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -99,7 +107,33 @@ func (s *Server) handleFSRead(w http.ResponseWriter, r *http.Request) {
 		"content": strings.ToValidUTF8(string(data), "\uFFFD"),
 		"size":    len(data),
 		"binary":  binary,
+		"version": version,
 	})
+}
+
+// fileVersion identifies a file's content. Times are not precise enough: a command can change a file twice in a second.
+func fileVersion(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// changedSince reports whether the file no longer has the content that version stands for, also when it is gone.
+func changedSince(ctx context.Context, tfs driver.TargetFS, path, version string) (bool, error) {
+	info, err := tfs.Stat(ctx, path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if info.Size > maxEditorFile {
+		return true, nil
+	}
+	data, err := tfs.ReadFile(ctx, path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	return err == nil && fileVersion(data) != version, err
 }
 
 type fsWriteRequest struct {
@@ -107,6 +141,8 @@ type fsWriteRequest struct {
 	Content    string `json:"content"`
 	Perm       uint32 `json:"perm,omitempty"`
 	CreateOnly bool   `json:"createOnly,omitempty"`
+	// IfVersion is the version the editor read. The file is only written if it still has that content.
+	IfVersion string `json:"ifVersion,omitempty"`
 }
 
 func (s *Server) handleFSWrite(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +163,19 @@ func (s *Server) handleFSWrite(w http.ResponseWriter, r *http.Request) {
 	if len(req.Content) > maxEditorFile {
 		writeFileTooLarge(w)
 		return
+	}
+	if req.IfVersion != "" {
+		changed, err := changedSince(r.Context(), tfs, req.Path, req.IfVersion)
+		if err != nil {
+			writeFSError(w, err)
+			return
+		}
+		if changed {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "The file changed since it was opened, so it was not saved.", "code": "file_changed",
+			})
+			return
+		}
 	}
 	perm := req.Perm
 	if perm == 0 {
@@ -153,8 +202,9 @@ func (s *Server) handleFSWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"path": req.Path,
-		"size": len(req.Content),
+		"path":    req.Path,
+		"size":    len(req.Content),
+		"version": fileVersion([]byte(req.Content)),
 	})
 }
 
