@@ -27,7 +27,8 @@ die() {
   exit 1
 }
 
-EXE= EXT=tar.gz
+EXE=''
+EXT=tar.gz
 case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
@@ -46,7 +47,12 @@ got=$( (sha256sum "$RELEASE/$FILE" 2>/dev/null || shasum -a 256 "$RELEASE/$FILE"
 echo "ok: checksum"
 
 mkdir "$T/app" "$T/home"
-if [ "$EXT" = zip ]; then unzip -q "$RELEASE/$FILE" -d "$T/app"; else tar -xzf "$RELEASE/$FILE" -C "$T/app"; fi
+if [ "$EXT" = zip ]; then
+  # Git Bash has no unzip, and its tar can't read a zip. The one that comes with Windows can.
+  "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$RELEASE/$FILE")" -C "$(cygpath -w "$T/app")"
+else
+  tar -xzf "$RELEASE/$FILE" -C "$T/app"
+fi
 URUMI="$T/app/urumi$EXE"
 [ -s "$T/app/THIRD_PARTY_NOTICES.txt" ] || die "THIRD_PARTY_NOTICES.txt is missing"
 [ -n "$WANT" ] || WANT=$(echo "$FILE" | sed "s/^urumi_\(.*\)_${OS}_$ARCH\..*/\1/")

@@ -236,6 +236,7 @@ jobs:
     name: Install Script (${{ matrix.os }})
     needs: trial-release
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -263,6 +264,7 @@ jobs:
     name: Install Script (Windows, ${{ matrix.shell }})
     needs: trial-release
     strategy:
+      fail-fast: false
       matrix:
         # Windows PowerShell 5.1 is what most people have; pwsh is PowerShell 7.
         shell: [powershell, pwsh]
