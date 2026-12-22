@@ -69,9 +69,9 @@ Nobody can download anything before step 3. If a test fails, delete the tag with
 
 A release that turns out to be broken needs a fixed version soon, because people who have it only get out with an upgrade. Until then, stop others from getting it:
 
-1. Make it a draft again, which takes its files offline: `gh release edit v1.2.3 --draft`. The install scripts then pick the version before it.
-2. In `Ranjandas/homebrew-tap`, revert the commit `Update Urumi to 1.2.3`, and push.
+1. Make it a draft again, which takes its files offline: `gh release edit v1.2.3 --draft`. The files stay available for about two minutes. After that, the install scripts pick the version before it.
+2. In `Ranjandas/homebrew-tap`, revert the commit `Update Urumi to 1.2.3` with `git revert`, and push. In a fresh clone, first set `user.name` and `user.email` to what you use in this repository, because the tap is public too.
 3. Say what is wrong at the top of the known issues page, and what to do: how to go back, or to wait for the fix. If the version added database migrations, link to [Go back after an upgrade](https://urumi.dev/get-started/install/#go-back-after-an-upgrade).
 4. Fix it, and release it as the next version. Never use the number again: the files people have would no longer match its checksums.
 
-Keep the tag, so that the code of what people installed can still be found. For a security problem, also publish an advisory.
+Keep the tag, so that the code of what people installed can still be found. It stays in GitHub's list of releases without files, and the install scripts skip it. The next release's changelog starts after the last public release, so it repeats the withdrawn changes. For a security problem, also publish an advisory.
