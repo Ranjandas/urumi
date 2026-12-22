@@ -77,7 +77,7 @@ func (fs *containerFS) List(ctx context.Context, path string) ([]driver.FileEntr
   echo "not a directory" >&2
   exit 20
 fi
-ls -1A -- "$1" >/dev/null || exit $?
+LC_ALL=C ls -1A -- "$1" >/dev/null || exit $?
 cd -- "$1" || { echo "permission denied" >&2; exit 13; }
 has_any() { [ -e "$1" ] || [ -L "$1" ]; }
 fmt=""
@@ -106,13 +106,14 @@ exit 0`
 	if res.ExitCode != 0 {
 		stderr := strings.TrimSpace(res.Stderr)
 		lower := strings.ToLower(stderr)
-		if res.ExitCode == 2 || strings.Contains(lower, "no such file") {
-			return nil, fmt.Errorf("list %q: %w (%s)", p, os.ErrNotExist, stderr)
-		}
-		if res.ExitCode == 13 || strings.Contains(lower, "permission denied") {
+		switch {
+		case res.ExitCode == 13 || strings.Contains(lower, "permission denied"):
 			return nil, fmt.Errorf("list %q: %w (%s)", p, os.ErrPermission, stderr)
+		case strings.Contains(lower, "no such file"):
+			return nil, fmt.Errorf("list %q: %w (%s)", p, os.ErrNotExist, stderr)
+		default:
+			return nil, fmt.Errorf("list %q failed: %s", p, stderr)
 		}
-		return nil, fmt.Errorf("list %q failed: %s", p, stderr)
 	}
 	return parseListOutput(p, res.Stdout)
 }

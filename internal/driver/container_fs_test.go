@@ -264,3 +264,49 @@ func TestParseContainerListStatOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerFSListErrorMapping(t *testing.T) {
+	tests := []struct {
+		name     string
+		exitCode int
+		stderr   string
+		wantErr  error
+	}{
+		{
+			name:     "gnu ls permission denied exit 2",
+			exitCode: 2,
+			stderr:   "ls: cannot open directory '/x': Permission denied\n",
+			wantErr:  os.ErrPermission,
+		},
+		{
+			name:     "gnu ls missing exit 2",
+			exitCode: 2,
+			stderr:   "ls: cannot access '/x': No such file or directory\n",
+			wantErr:  os.ErrNotExist,
+		},
+		{
+			name:     "cd permission exit 13",
+			exitCode: 13,
+			stderr:   "permission denied\n",
+			wantErr:  os.ErrPermission,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := &containerFS{
+				root: "/",
+				run: func(context.Context, string, io.Reader, ...string) (*driver.ExecResult, error) {
+					return &driver.ExecResult{
+						ExitCode: tc.exitCode,
+						Stderr:   tc.stderr,
+					}, nil
+				},
+			}
+			_, err := fs.List(context.Background(), "/x")
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("List err = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
