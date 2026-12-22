@@ -396,7 +396,7 @@ Rather than hard-coding tool-specific logic (`vault_*`, `terraform_*`, `k8s_*`) 
 | :--- | :--- |
 | **`command`** | Runs command on target/host (supports `workdir`, `sourceFiles`, `loginShell`); exposes `exit_code`, `stdout`, `stderr`, `duration_ms`, optional `parse: json \| yaml \| toml \| lines`. |
 | **`file`** | `exists`, `type` (`file`/`dir`/`symlink`), `linked_to`, `mode`, `owner`, `group`, `size`, `sha256`, `content` (raw or `parse: json \| yaml \| hcl \| ini \| toml`). |
-| **`http`** | Sends HTTP(S) requests against host or target; exposes `status`, `headers`, `body` (raw or `parse: json \| yaml`), `duration_ms`. |
+| **`http`** | Sends HTTP(S) requests against host or target; exposes `reachable`, `status`, `headers`, `body` (raw or `parse: json \| yaml`), `duration_ms`. |
 | **`port`** / **`tcp`** / **`dns`** | Listening ports (`listening`, `ip`), TCP reachability, DNS records (`A`, `AAAA`, `CNAME`, `TXT`, `SRV`). |
 | **`service`** / **`process`** | Service state (`enabled`, `running`), process checks (`running`, `count`, `user`, `args`). |
 | **`package`** / **`user`** / **`group`** / **`env`** | Installed packages/versions, OS users/UID/shell/groups, environment variables. |

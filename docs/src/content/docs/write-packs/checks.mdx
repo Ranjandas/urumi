@@ -150,6 +150,8 @@ With `parse: lines`, the value is a list of lines. Use `some` or `every` to test
       contains: "Hello"
 ```
 
+If the server isn't running, the check fails. To test that a server is down on purpose, use `reachable: false`. See [Failed or incomplete](/reference/checks/#failed-or-incomplete).
+
 ### A port
 
 ```yaml

@@ -8,7 +8,7 @@ Do **not** invent top-level keys inside `assert` (for instance, do not write `co
 | --- | --- | --- |
 | `command` | `cmd`, optional `where` (`host`/`target`), `target`, `workdir`, `parse`, `sourceFiles`, `loginShell` | `exit_code`, `stdout`, `raw_stdout`, `parsed`, `stderr`, `duration_ms` |
 | `file` | `path`, optional `where`, `target`, `parse` | `exists`, `path`, `type` (`file`/`dir`/`symlink`), `linked_to`, `mode`, `owner`, `group`, `size`, `sha256`, `content`, `raw_content`, `parsed` |
-| `http` | `url`, optional `method`, `headers`, `body`, `parse` | `status`, `headers` (lowercase keys), `body`, `raw_body`, `parsed`, `duration_ms` |
+| `http` | `url`, optional `method`, `headers`, `body`, `parse` | `reachable`, `error`, `status`, `headers` (lowercase keys), `body`, `raw_body`, `parsed`, `duration_ms` |
 | `port` / `tcp` | `port`, optional `host` / `target`, `protocol` (`tcp` only) | `listening`, `reachable`, `host`, `port`, `protocol` |
 | `dns` | `name`, optional `recordType` (`A`/`AAAA`/`CNAME`/`TXT`/`SRV`) | `resolved`, `count`, `records` |
 | `service` | `name`, optional `where`, `target` | `name`, `running`, `enabled` |
@@ -67,6 +67,8 @@ assert:
   "parsed.initialized": true
   "parsed.sealed": false
 ```
+
+An `http` check fails when no server answers (refused, timed out, unknown name, untrusted certificate), whatever its `assert` says. It is not an error, so the report stays complete. Only an `assert` that names `reachable` is evaluated without an answer: use `reachable: false` to test that a server is down. Before Urumi 0.6.0, no answer was an error and `reachable` did not exist.
 
 ## Time Limits
 
