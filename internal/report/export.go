@@ -14,6 +14,9 @@ import (
 // UnverifiedPracticeNotice clarifies in exports that local grading is unverified self-study.
 const UnverifiedPracticeNotice = "Self-study practice result. Not verified."
 
+// PDFScriptLimitationNotice warns when a PDF report contains characters outside the built-in Latin-1 font.
+const PDFScriptLimitationNotice = "Some characters in this report are outside the PDF's Western European font and appear as '?'. Export Markdown or JSON for the full text."
+
 // ExportJSON formats the canonical report.v1 Report as indented JSON.
 func ExportJSON(rep *grader.Report) ([]byte, error) {
 	if rep == nil {
@@ -107,20 +110,22 @@ func ExportMarkdown(rep *grader.Report) ([]byte, error) {
 				label = chk.CheckID
 			}
 			fmt.Fprintf(&b, "#### [%s] %s (%.1f / %.1f pts · %dms)\n\n", cStatus, label, chk.Score, chk.MaxScore, chk.DurationMs)
-			b.WriteString("```text\n")
+			var block strings.Builder
 			if chk.Ran != "" {
-				fmt.Fprintf(&b, "Ran:      %s\n", chk.Ran)
+				fmt.Fprintf(&block, "Ran:      %s\n", chk.Ran)
 			}
 			if chk.Expected != "" {
-				fmt.Fprintf(&b, "Expected: %s\n", chk.Expected)
+				fmt.Fprintf(&block, "Expected: %s\n", chk.Expected)
 			}
 			if chk.Got != "" {
-				fmt.Fprintf(&b, "Got:      %s\n", chk.Got)
+				fmt.Fprintf(&block, "Got:      %s\n", chk.Got)
 			}
 			if chk.Error != "" {
-				fmt.Fprintf(&b, "Error:    %s\n", chk.Error)
+				fmt.Fprintf(&block, "Error:    %s\n", chk.Error)
 			}
-			b.WriteString("```\n\n")
+			blockText := block.String()
+			fence := markdownFence(blockText)
+			fmt.Fprintf(&b, "%stext\n%s%s\n\n", fence, blockText, fence)
 		}
 	}
 
@@ -252,6 +257,14 @@ func ExportPDF(rep *grader.Report) ([]byte, error) {
 		pdf.SetFont("Helvetica", "B", 9)
 		notice := fmt.Sprintf("Incomplete grading: %d check(s) errored and could not run. Score is marked incomplete.", errCount)
 		pdf.CellFormat(180, 7, sanitizePDFText(notice), "1", 1, "L", true, 0, "")
+		pdf.Ln(4)
+	}
+	if ReportHasUnsupportedPDFText(rep) {
+		pdfFlagTint.fill(pdf)
+		pdfFlag.draw(pdf)
+		pdfFlag.text(pdf)
+		pdf.SetFont("Helvetica", "", 8.5)
+		pdf.MultiCell(180, 5, sanitizePDFText(PDFScriptLimitationNotice), "1", "L", true)
 		pdf.Ln(4)
 	}
 
@@ -430,26 +443,101 @@ func nonEmpty(val, fallback string) string {
 	return val
 }
 
+var pdfPunctReplacer = strings.NewReplacer(
+	"—", "-",
+	"–", "-",
+	"•", "*",
+	"·", "|",
+	"→", "->",
+	"←", "<-",
+	"‘", "'",
+	"’", "'",
+	"“", `"`,
+	"”", `"`,
+	"…", "...",
+)
+
+// markdownFence returns a backtick fence longer than any consecutive run of backticks in content.
+func markdownFence(content string) string {
+	maxRun, cur := 0, 0
+	for i := 0; i < len(content); i++ {
+		if content[i] == '`' {
+			cur++
+			if cur > maxRun {
+				maxRun = cur
+			}
+		} else {
+			cur = 0
+		}
+	}
+	if maxRun < 3 {
+		return "```"
+	}
+	return strings.Repeat("`", maxRun+1)
+}
+
+func isPDFSupportedRune(r rune) bool {
+	return r == '\n' || r == '\t' || (r >= 0x20 && r <= 0xFF)
+}
+
+func hasUnsupportedPDFChars(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range pdfPunctReplacer.Replace(s) {
+		if !isPDFSupportedRune(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// ReportHasUnsupportedPDFText reports whether any rendered text in rep contains characters outside
+// the PDF's built-in Western European font.
+func ReportHasUnsupportedPDFText(rep *grader.Report) bool {
+	if rep == nil {
+		return false
+	}
+	for _, s := range []string{rep.PackID, rep.ScenarioID, rep.ScenarioTitle, rep.SessionID, rep.Mode} {
+		if hasUnsupportedPDFChars(s) {
+			return true
+		}
+	}
+	for _, d := range rep.Domains {
+		title := d.Title
+		if title == "" {
+			title = d.DomainID
+		}
+		if hasUnsupportedPDFChars(title) {
+			return true
+		}
+	}
+	for _, q := range rep.Questions {
+		if hasUnsupportedPDFChars(q.Title) || hasUnsupportedPDFChars(q.Explanation) {
+			return true
+		}
+		for _, chk := range q.Checks {
+			label := chk.Description
+			if label == "" {
+				label = chk.CheckID
+			}
+			for _, s := range []string{label, chk.Ran, chk.Expected, chk.Got, chk.Error} {
+				if hasUnsupportedPDFChars(s) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // sanitizePDFText maps common Unicode punctuation into Latin-1/ASCII equivalents compatible with built-in PDF fonts.
 func sanitizePDFText(s string) string {
-	replacer := strings.NewReplacer(
-		"—", "-",
-		"–", "-",
-		"•", "*",
-		"·", "|",
-		"→", "->",
-		"←", "<-",
-		"‘", "'",
-		"’", "'",
-		"“", `"`,
-		"”", `"`,
-		"…", "...",
-	)
-	s = replacer.Replace(s)
+	s = pdfPunctReplacer.Replace(s)
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
-		if r == '\n' || r == '\t' || (r >= 0x20 && r <= 0xFF) {
+		if isPDFSupportedRune(r) {
 			b.WriteRune(r)
 		} else {
 			b.WriteByte('?')

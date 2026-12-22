@@ -235,3 +235,45 @@ func TestExportMarkdownShowsTimeOver(t *testing.T) {
 		t.Fatal("time taken shown for a report without it")
 	}
 }
+
+func TestExportMarkdownEscapesBackticksInChecks(t *testing.T) {
+	rep := sampleReport(1)
+	rep.Questions[0].Checks[0].Got = "output:\n```yaml\nkey: value\n```\nand ````nested````"
+
+	mdBytes, err := ExportMarkdown(rep)
+	if err != nil {
+		t.Fatalf("ExportMarkdown failed: %v", err)
+	}
+	md := string(mdBytes)
+	if !strings.Contains(md, "`````text\n") || !strings.Contains(md, "\n`````\n") {
+		t.Fatalf("expected 5-backtick fence around 4-backtick check output, got:\n%s", md)
+	}
+}
+
+func TestExportPDFNoticeForNonLatinScripts(t *testing.T) {
+	latin := sampleReport(1)
+	latin.ScenarioTitle = "Café & Prüfung — résumé…"
+	if ReportHasUnsupportedPDFText(latin) {
+		t.Fatal("expected Latin-1 + smart punctuation report to be supported")
+	}
+	latinPDF, err := ExportPDF(latin)
+	if err != nil {
+		t.Fatalf("ExportPDF latin: %v", err)
+	}
+	if strings.Contains(extractPDFText(t, latinPDF), "outside the PDF") {
+		t.Fatal("unexpected non-Latin notice in Western European PDF")
+	}
+
+	nonLatin := sampleReport(1)
+	nonLatin.ScenarioTitle = "नमस्ते / வணக்கம் / Привет / こんにちは"
+	if !ReportHasUnsupportedPDFText(nonLatin) {
+		t.Fatal("expected non-Latin report to be flagged as having unsupported PDF chars")
+	}
+	nonLatinPDF, err := ExportPDF(nonLatin)
+	if err != nil {
+		t.Fatalf("ExportPDF non-Latin: %v", err)
+	}
+	if !strings.Contains(extractPDFText(t, nonLatinPDF), "outside the PDF") {
+		t.Fatal("expected PDF with non-Latin text to include script limitation notice")
+	}
+}

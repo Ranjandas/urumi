@@ -29,6 +29,51 @@ import { formatClock } from '../components/workbench/WorkbenchHeader';
 
 const DOMAIN_LAYER_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--topic${n})`);
 
+const PDF_MAPPED_PUNCT = /[—–•·→←‘’“”…]/g;
+
+function hasUnsupportedPDFChars(text?: string): boolean {
+  if (!text) return false;
+  const normalized = text.replace(PDF_MAPPED_PUNCT, '');
+  for (const ch of normalized) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code !== 0x0a && code !== 0x09 && (code < 0x20 || code > 0xff)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Reports whether the score report contains characters outside the PDF's Western European font. */
+export function reportHasUnsupportedPDFText(report: Report): boolean {
+  if (
+    hasUnsupportedPDFChars(report.packId) ||
+    hasUnsupportedPDFChars(report.scenarioId) ||
+    hasUnsupportedPDFChars(report.scenarioTitle) ||
+    hasUnsupportedPDFChars(report.sessionId) ||
+    hasUnsupportedPDFChars(report.mode)
+  ) {
+    return true;
+  }
+  for (const dom of report.domains ?? []) {
+    if (hasUnsupportedPDFChars(dom.title || dom.domainId)) return true;
+  }
+  for (const q of report.questions ?? []) {
+    if (hasUnsupportedPDFChars(q.title) || hasUnsupportedPDFChars(q.explanation)) return true;
+    for (const chk of q.checks ?? []) {
+      if (
+        hasUnsupportedPDFChars(chk.description || chk.checkId) ||
+        hasUnsupportedPDFChars(chk.ran) ||
+        hasUnsupportedPDFChars(chk.expected) ||
+        hasUnsupportedPDFChars(chk.got) ||
+        hasUnsupportedPDFChars(chk.error)
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export interface ScoreReportProps {
   sessionId: string;
   versionInfo: VersionInfo | null;
@@ -159,6 +204,7 @@ export function ScoreReport({
   const pctRounded = Math.round(report.percentage);
   const incomplete = isReportIncomplete(report);
   const errorCount = countReportErrors(report);
+  const pdfHasUnsupportedChars = reportHasUnsupportedPDFText(report);
   const domainLayers: BladeLayer[] = (report.domains ?? []).map((dom, idx) => ({
     id: dom.domainId,
     label: dom.title || dom.domainId,
@@ -285,6 +331,15 @@ export function ScoreReport({
                 {exportingFmt === 'md' ? 'Downloading...' : 'Export Markdown'}
               </Button>
             </div>
+            {pdfHasUnsupportedChars && (
+              <p className="flex items-start gap-1.5 text-xs text-on-hero/80 max-w-2xl">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--herobrass)]" aria-hidden="true" />
+                <span>
+                  Some characters in this report are outside the PDF&apos;s Western European font and will appear as{' '}
+                  <code className="font-mono">?</code>. Export Markdown or JSON for the full text.
+                </span>
+              </p>
+            )}
             {exportError && (
               <p className="text-xs text-[var(--herofail)]" role="alert">
                 {exportError}
