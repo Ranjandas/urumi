@@ -18,16 +18,7 @@ build-plugins:
 	for p in $(PLUGINS); do go build -ldflags "$(LDFLAGS)" -o ./bin/urumi-driver-$$p ./cmd/urumi-driver-$$p || exit 1; done
 
 proto:
-	@mkdir -p pkg/driver/plugin/driverv1
-	docker run --rm -v "$(CURDIR)":/workspace -w /workspace golang:1.26-alpine sh -eu -c '\
-		apk add --no-cache protoc protobuf-dev >/dev/null && \
-		go install google.golang.org/protobuf/cmd/protoc-gen-go@latest >/dev/null 2>&1 && \
-		go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest >/dev/null 2>&1 && \
-		export PATH="$$PATH:$$(go env GOPATH)/bin" && \
-		protoc -I proto \
-			--go_out=. --go_opt=module=github.com/Ranjandas/urumi \
-			--go-grpc_out=. --go-grpc_opt=module=github.com/Ranjandas/urumi \
-			proto/driver/v1/driver.proto'
+	./scripts/gen-proto.sh
 
 build-full:
 	pnpm --filter web build

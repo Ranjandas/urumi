@@ -28,6 +28,10 @@ jobs:
       # every pull. The tests only need public images, so pull without a login.
       - name: Use Docker Hub without a login
         run: docker logout
+      - name: Check that the generated plugin protocol code is up to date
+        run: |
+          make proto
+          git diff --exit-code
       - name: Vet
         run: go vet ./...
       - name: Vet for Windows and macOS
@@ -208,7 +212,7 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: v2.20.6 # keep the same in ci.yml and release.yml
           args: release --snapshot --clean --skip=publish,sbom
         env:
           HOMEBREW_TAP_SSH_KEY: ""
@@ -270,7 +274,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24"
+          node-version: "24.24.0"
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

@@ -39,12 +39,14 @@ Some driver tests use Docker. If you change a pack, also run:
 - Add a test that fails without your change.
 - Update the guide in `docs/` when something people see changes.
 - When you add, remove or update a dependency, including in a Dependabot pull request, run `go run ./scripts/notices` and commit the file. CI also fails on a licence nobody has checked yet.
+- If you change `proto/`, run `make proto` and commit the generated code.
 - Don't commit secrets.
 
 ## Release
 
 Before you push a tag:
 
+- See if GoReleaser and Node.js have updates. Dependabot doesn't follow them, so their versions in `.github/workflows/` change only by hand. CI tests both.
 - Write the version's section in `docs/src/content/docs/help/release-notes.mdx`, with a note for each breaking change.
 - Go through `docs/src/content/docs/help/known-issues.mdx`: remove what this version fixes, and add open issues that people will notice.
 - If the version adds database migrations, add a line to `released` in `internal/store/upgrade_test.go`.
