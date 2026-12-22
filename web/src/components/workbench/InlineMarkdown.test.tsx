@@ -44,7 +44,7 @@ describe('QuestionPane', () => {
         answer={undefined}
         outputs={{}}
         targets={{}}
-        saving={false}
+        saveStatus="saved"
         onUpdateAnswer={onUpdateAnswer}
         onPrevious={() => {}}
         onNext={() => {}}

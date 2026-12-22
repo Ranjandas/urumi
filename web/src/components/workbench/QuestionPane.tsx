@@ -25,6 +25,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { CopyChip } from '../ui/CopyChip';
 import { Input, Textarea } from '../ui/Input';
+import type { SaveState } from './answerSaver';
 import { InlineMarkdown } from './InlineMarkdown';
 import { MarkdownView } from './MarkdownView';
 import { effectiveCheckStatus, isQuestionIncomplete } from './questionStatus';
@@ -47,7 +48,7 @@ export interface QuestionPaneProps {
   outputs: Record<string, unknown>;
   targets: Record<string, TargetEndpoint>;
   targetList?: TargetEndpoint[];
-  saving: boolean;
+  saveStatus: SaveState['status'];
   checkResult?: QuestionCheckResult | null;
   checking?: boolean;
   checkError?: string | null;
@@ -90,7 +91,7 @@ export function QuestionPane({
   outputs,
   targets,
   targetList,
-  saving,
+  saveStatus,
   checkResult,
   checking = false,
   checkError,
@@ -165,8 +166,12 @@ export function QuestionPane({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-mono-tabular text-[var(--ink3)]">
-            {saving ? 'Saving...' : 'Saved'}
+          <span
+            className={`text-[11px] font-mono-tabular ${
+              saveStatus === 'failed' ? 'font-semibold text-[var(--fail)]' : 'text-[var(--ink3)]'
+            }`}
+          >
+            {{ saving: 'Saving...', saved: 'Saved', failed: 'Not saved' }[saveStatus]}
           </span>
           <Button
             variant={flagged ? 'secondary' : 'ghost'}
