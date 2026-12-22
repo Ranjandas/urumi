@@ -252,10 +252,26 @@ jobs:
         run: shellcheck --severity=warning docs/public/install.sh scripts/*.sh
       - name: Test
         run: scripts/test-install.sh "$RUNNER_TEMP/release"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          cache: pnpm
+      - name: Install the browser test
+        run: pnpm install --frozen-lockfile --filter web
       - name: Test the program and its UI
         env:
           URUMI_BROWSER_REQUIRED: "1"
+          E2E_OUTPUT: ${{ runner.temp }}/browser-test
         run: scripts/test-release.sh "$RUNNER_TEMP/release"
+      - name: Keep a picture of the page
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-${{ matrix.os }}
+          path: ${{ runner.temp }}/browser-test
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Test the Homebrew formula
         if: runner.os == 'macOS'
         run: scripts/test-formula.sh "$RUNNER_TEMP/release"

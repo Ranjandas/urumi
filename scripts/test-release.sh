@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Tests the files of a release on this computer, before anyone can download them: the checksum, the version,
-# a scenario from start to end, and the page in a real browser. See scripts/test-install.sh for how to get files.
+# a scenario from start to end, and the UI in a real browser. See scripts/test-install.sh for how to get files.
 #
 #   scripts/test-release.sh <folder with release files> [expected version]
 #
-# Set URUMI_BROWSER_REQUIRED=1 to fail, rather than skip the browser, on a computer without Chrome.
+# The browser tests need Chrome, and `pnpm install` for the one that takes a scenario. Set URUMI_BROWSER_REQUIRED=1
+# to fail, rather than skip them, if either is missing.
 set -euo pipefail
 [ $# -ge 1 ] || {
   echo "usage: $0 <folder with release files> [expected version]" >&2
@@ -110,6 +111,15 @@ else
   grep -q "Urumi CI Smoke Trial" "$T/page.html" || die "the Library doesn't list the scenario. Chrome said: $(grep CONSOLE "$T/chrome.log" | head -5)"
   if grep -E 'ERROR:CONSOLE|Uncaught|Content Security Policy' "$T/chrome.log"; then die "the page has errors"; fi
   echo "ok: the Library works in a browser, without errors"
+
+  if [ "$OS" = windows ]; then
+    echo "skipped: a scenario in the browser, because GitHub's Windows Server can't run the lab"
+  elif [ -d web/node_modules/playwright-core ]; then
+    node web/e2e/scenario.mjs "$URUMI" || die "a scenario in the browser"
+  else
+    [ -z "${URUMI_BROWSER_REQUIRED:-}" ] || die "run pnpm install first"
+    echo "skipped: a scenario in the browser, because pnpm install was not run"
+  fi
 fi
 
 if [ "$OS" != windows ]; then

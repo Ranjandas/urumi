@@ -70,3 +70,33 @@ describe('QuestionPane practice check', () => {
     expect(onSaveFiles).not.toHaveBeenCalled();
   });
 });
+
+it('says which answers are chosen', () => {
+  render(
+    <QuestionPane
+      question={{
+        ...question,
+        type: 'multi_choice',
+        options: [
+          { id: 'a', text: 'Apples' },
+          { id: 'b', text: 'Pears' },
+        ],
+      }}
+      index={0}
+      totalQuestions={1}
+      domains={[]}
+      mode="practice"
+      allowHints
+      answer={{ sessionId: 's', questionId: 'q1', selected: ['b'], textAnswer: '', notes: '', steps: [], flagged: false, timeSpentSeconds: 0, updatedAt: '' }}
+      outputs={{}}
+      targets={{}}
+      saveStatus="saved"
+      onUpdateAnswer={() => {}}
+      onRunCheck={() => {}}
+      onPrevious={() => {}}
+      onNext={() => {}}
+    />,
+  );
+  expect(screen.getByRole('button', { name: /Apples/ })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: /Pears/ })).toHaveAttribute('aria-pressed', 'true');
+});

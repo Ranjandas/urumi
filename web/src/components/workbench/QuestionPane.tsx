@@ -304,6 +304,7 @@ export function QuestionPane({
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={isPicked}
                       onClick={() =>
                         question.type === 'single_choice'
                           ? toggleSingleChoice(opt.id)
