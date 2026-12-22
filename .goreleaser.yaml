@@ -133,14 +133,13 @@ checksum:
 sboms:
   - artifacts: archive
 
+# The release workflow builds everything with --skip=publish, tests the files, and then publishes them itself.
+# This only makes sure that running goreleaser by hand can't publish untested files.
 release:
-  # Every release before 1.0 is a quiet preview: a GitHub pre-release, never marked latest. Set this back to
-  # auto for the 1.0 tag.
-  prerelease: "true"
+  draft: true
 
-# The tap is Ranjandas/homebrew-tap. Releases push to it with a deploy key, kept in the
-# HOMEBREW_TAP_SSH_KEY secret. Every 0.x preview goes to the tap; after 1.0, a pre-release such as 1.1.0-rc.1
-# doesn't. Without the key (trial releases, forks), the formulae are built but not pushed. The driver formulae don't depend on urumi: Homebrew doesn't trust a
+# The tap is Ranjandas/homebrew-tap. GoReleaser only writes the formulae to dist/homebrew; the release workflow
+# pushes them once the release is public. The driver formulae don't depend on urumi: Homebrew doesn't trust a
 # dependency from the same tap on its own, so `brew install Ranjandas/tap/urumi-driver-kind` would fail.
 brews:
   - name: urumi
@@ -149,18 +148,11 @@ brews:
     repository: &tap
       owner: Ranjandas
       name: homebrew-tap
-      branch: main
-      git:
-        url: "git@github.com:Ranjandas/homebrew-tap.git"
-        private_key: "{{ .Env.HOMEBREW_TAP_SSH_KEY }}"
     directory: Formula
-    commit_author: &author
-      name: urumi-release
-      email: noreply@urumi.dev
     homepage: "https://urumi.dev/"
     description: "Real labs and real problems on your own computer, checked automatically"
     license: "Apache-2.0"
-    skip_upload: &skip '{{ if or (eq .Env.HOMEBREW_TAP_SSH_KEY "") (and (ne .Major 0) (ne .Prerelease "")) }}true{{ else }}false{{ end }}'
+    skip_upload: "true"
     test: |
       system "#{bin}/urumi", "version"
 
@@ -169,13 +161,12 @@ brews:
       - urumi-driver-kind
     repository: *tap
     directory: Formula
-    commit_author: *author
     homepage: "https://urumi.dev/get-started/install/#add-the-kind-plugin"
     description: "Urumi driver for scenarios that run Kubernetes in Docker with kind"
     license: "Apache-2.0"
     dependencies:
       - name: kind
-    skip_upload: *skip
+    skip_upload: "true"
     test: |
       assert_predicate bin/"urumi-driver-kind", :executable?
 
@@ -184,13 +175,12 @@ brews:
       - urumi-driver-minikube
     repository: *tap
     directory: Formula
-    commit_author: *author
     homepage: "https://urumi.dev/get-started/install/#add-the-minikube-plugin"
     description: "Urumi driver for scenarios that run Kubernetes in a minikube virtual machine"
     license: "Apache-2.0"
     dependencies:
       - name: minikube
-    skip_upload: *skip
+    skip_upload: "true"
     test: |
       assert_predicate bin/"urumi-driver-minikube", :executable?
 

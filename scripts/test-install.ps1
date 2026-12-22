@@ -163,6 +163,11 @@ try {
   if (-not (Install "-Prefix '$T\preview' -NoModifyPath")) { Die 'install the newest preview' }
   if ((& "$T\preview\urumi.exe" version | Out-String) -notlike "*$V*") { Die 'did not install the newest preview' }
   Write-Host 'ok: no stable release installs the newest preview'
+  # A tag is in the feed before its files are up, and stays there if the release is withdrawn.
+  Set-Served $Release '' @('999.0.0', $V, '998.0.0')
+  if (-not (Install "-Prefix '$T\unpublished' -NoModifyPath")) { Die 'skip a version without files' }
+  if ((& "$T\unpublished\urumi.exe" version | Out-String) -notlike "*$V*") { Die 'did not skip the versions without files' }
+  Write-Host 'ok: skips versions without files'
   Set-Served $Release '' @()
   Refused 'Could not find the newest version' ''
 

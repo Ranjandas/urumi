@@ -1,33 +1,42 @@
 name: Release
 
+# A tag builds the release, tests its files, and only then makes it public and updates Homebrew. Nobody can
+# download anything before the tests pass. Started by hand, it's a rehearsal: it does the same with a trial
+# build and publishes nothing.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      fail:
+        description: Make the release tests fail on purpose, to see that nothing is published
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  REHEARSAL: ${{ github.event_name != 'push' }}
 
 jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
 
-  release:
-    name: Build & Publish Release
+  build:
+    name: Build
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Check that the tag is on main
+        if: env.REHEARSAL == 'false'
         run: git merge-base --is-ancestor HEAD origin/main
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -42,59 +51,146 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build & embed React Web UI
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter web build
-          rm -rf internal/webui/dist/*
-          cp -R web/dist/* internal/webui/dist/
+      - name: Build the web UI
+        run: scripts/embed-ui.sh
 
       - name: Install Syft for SBOM generation
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
-      - name: Run GoReleaser
+      - name: Build the release files without publishing them
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.6 # keep the same in ci.yml and release.yml
-          args: release --clean
+          args: release --clean --skip=publish ${{ env.REHEARSAL == 'true' && '--snapshot' || '' }}
+
+      # The tests and the publish job use these files, so what people download is exactly what was tested.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/urumi*.tar.gz
+            dist/urumi*_windows_*.zip
+            dist/*.sbom.json
+            dist/checksums.txt
+            dist/CHANGELOG.md
+            dist/homebrew/Formula
+          retention-days: 7
+          if-no-files-found: error
+
+  test:
+    name: Test (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest is ARM64. GitHub's ARM64 Linux runners have no Chrome.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Test the program and its UI
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          URUMI_BROWSER_REQUIRED: ${{ matrix.os != 'ubuntu-24.04-arm' && '1' || '' }}
+          FAIL: ${{ inputs.fail }}
+        run: |
+          want=
+          if [ "$REHEARSAL" = false ]; then want=${GITHUB_REF_NAME#v}; fi
+          if [ "$FAIL" = true ]; then want=fails-on-purpose; fi
+          scripts/test-release.sh "$RUNNER_TEMP/release" "$want"
+      - name: Test the install script
+        if: runner.os != 'Windows'
+        run: scripts/test-install.sh "$RUNNER_TEMP/release"
+      - name: Test the install script
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/test-install.ps1 "$env:RUNNER_TEMP/release" powershell
+      - name: Test the Homebrew formula
+        if: runner.os == 'macOS'
+        run: scripts/test-formula.sh "$RUNNER_TEMP/release"
+
+  publish:
+    name: Publish
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Check the files
+        run: |
+          cd release
+          sha256sum -c checksums.txt
+          ls homebrew/Formula
+
+      # Before 1.0, every release is a preview, which GitHub never marks as the latest.
+      - name: Upload the files to a draft release
+        if: env.REHEARSAL == 'false'
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$TAG" --yes # an earlier try stopped halfway
+          fi
+          case "$TAG" in v0.* | *-*) preview=--prerelease ;; *) preview= ;; esac
+          cd release
+          gh release create "$TAG" --verify-tag --draft $preview --title "$TAG" --notes-file CHANGELOG.md \
+            checksums.txt urumi*
+          mkdir ../uploaded
+          gh release download "$TAG" --dir ../uploaded
+          cd ../uploaded
+          sha256sum -c checksums.txt
+          cmp checksums.txt ../release/checksums.txt
 
       # GitHub only offers attestations for public repositories on this plan.
-      - name: Attest the released files
-        if: ${{ !github.event.repository.private }}
+      - name: Attest the files
+        if: env.REHEARSAL == 'false' && !github.event.repository.private
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-checksums: dist/checksums.txt
+          subject-checksums: release/checksums.txt
 
-  verify-release:
-    name: Verify Released Binary
-    needs: release
+      - name: Make the release public
+        if: env.REHEARSAL == 'false'
+        run: gh release edit "$TAG" --draft=false
+
+  homebrew:
+    name: Update Homebrew
+    needs: publish
+    # Every 0.x preview goes to the tap. After 1.0, a pre-release such as v1.1.0-rc.1 doesn't.
+    if: github.event_name == 'push' && (startsWith(github.ref_name, 'v0.') || !contains(github.ref_name, '-'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download release binary & checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with:
+          repository: Ranjandas/homebrew-tap
+          ref: main
+          ssh-key: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          path: tap
+      - name: Push the formulae
+        working-directory: tap
         run: |
-          mkdir -p /tmp/release-verify
-          cd /tmp/release-verify
-          gh release download "${GITHUB_REF_NAME}" -R "${GITHUB_REPOSITORY}" \
-            -p "checksums.txt" \
-            -p "urumi*.tar.gz"
-          sha256sum --ignore-missing -c checksums.txt
-          tar -xzf urumi_*_linux_amd64.tar.gz urumi
-          chmod +x ./urumi
-
-      - name: Verify embedded version & run smoke-local pack test
-        run: |
-          EXPECTED_VER="${GITHUB_REF_NAME#v}"
-          /tmp/release-verify/urumi version --json | jq -e --arg v "${EXPECTED_VER}" '.version == $v'
-          /tmp/release-verify/urumi pack test ./packs/smoke-local --trust
-
-      - name: Test the install script with the published files
-        run: scripts/test-install.sh /tmp/release-verify
+          cp ../release/homebrew/Formula/*.rb Formula/
+          git add Formula
+          git diff --cached --quiet && exit 0 # this is a second try
+          git -c user.name=urumi-release -c user.email=noreply@urumi.dev commit -m "Update Urumi to ${GITHUB_REF_NAME#v}"
+          git push

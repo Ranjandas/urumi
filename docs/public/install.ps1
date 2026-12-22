@@ -186,8 +186,9 @@ function Get-UrumiLatestVersion([string]$Releases, [string]$Api, [string]$Tmp) {
   }
 }
 
-# Prints the highest version of all releases, previews included. GitHub's latest release skips
-# previews, so this reads the releases feed, which is not rate limited, and then the API.
+# Prints the highest version that has files, previews included. GitHub's latest release skips
+# previews, so this reads the releases feed, which is not rate limited, and then the API. The feed
+# also lists tags without a release: one that is still being tested, or that was withdrawn.
 function Get-UrumiNewestVersion([string]$Releases, [string]$Api, [string]$Tmp) {
   $tags = @()
   try {
@@ -200,11 +201,17 @@ function Get-UrumiNewestVersion([string]$Releases, [string]$Api, [string]$Tmp) {
       $tags = @(Invoke-RestMethod -Uri "$Api`?per_page=50" -UseBasicParsing | ForEach-Object { $_.tag_name -replace '^v', '' })
     } catch { }
   }
-  return Select-UrumiNewest $tags
+  foreach ($version in @(Get-UrumiSorted $tags | Select-Object -First 10)) {
+    try {
+      Save-UrumiFile "$Releases/download/v$version/checksums.txt" (Join-Path $Tmp 'found.txt')
+      return $version
+    } catch { }
+  }
+  return $null
 }
 
-# Sorts by major, minor and patch, and puts 1.0.0-rc.1 before 1.0.0.
-function Select-UrumiNewest([string[]]$Tags) {
+# Sorts by major, minor and patch, the highest first, and puts 1.0.0-rc.1 after 1.0.0.
+function Get-UrumiSorted([string[]]$Tags) {
   $parsed = foreach ($tag in $Tags) {
     if ($tag -match '^(\d+)\.(\d+)\.(\d+)(-[^+]*)?(\+.*)?$') {
       $pre = if ($Matches[4]) { $Matches[4] } else { '' }
@@ -216,9 +223,7 @@ function Select-UrumiNewest([string[]]$Tags) {
       }
     }
   }
-  $top = $parsed | Sort-Object -Property Core, Stable, Pre -Descending | Select-Object -First 1
-  if ($top) { return $top.Tag }
-  return $null
+  $parsed | Sort-Object -Property Core, Stable, Pre -Descending | ForEach-Object { $_.Tag }
 }
 
 # Prints the version of the urumi.exe at $Path, or nothing.

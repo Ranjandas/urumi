@@ -61,9 +61,21 @@ latest_version() {
   esac
 }
 
-# Prints the highest version of all releases, previews included. GitHub's latest release skips
-# previews, so this reads the releases feed, which is not rate limited, and then the API.
+# Prints the highest version that has files, previews included, and leaves its checksums in $TMP. The feed
+# also lists tags without a release: one that is still being tested, or that was withdrawn.
 newest_version() {
+  for v in $(all_versions | head -n 10); do
+    if download "$REPO/releases/download/v$v/checksums.txt" "$TMP/checksums.txt" 2>/dev/null; then
+      printf '%s\n' "$v"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Prints every version, the highest first. GitHub's latest release skips previews, so this reads the
+# releases feed, which is not rate limited, and then the API.
+all_versions() {
   { download "$REPO/releases.atom" "$TMP/releases.atom" 2>/dev/null &&
     tags=$(sed -n 's/.*\/releases\/tag\/v\([^"<]*\).*/\1/p' "$TMP/releases.atom") &&
     [ -n "$tags" ]; } ||
@@ -75,7 +87,7 @@ newest_version() {
     core = $0; sub(/[-+].*/, "", core); split(core, n, ".")
     pre = substr($0, length(core) + 1); sub(/\+.*/, "", pre)
     printf "%09d.%09d.%09d.%d%s %s\n", n[1], n[2], n[3], (pre == ""), pre, $0
-  }' | sort -r | head -n 1 | cut -d ' ' -f 2
+  }' | sort -r | cut -d ' ' -f 2
 }
 
 sha256_of() {
