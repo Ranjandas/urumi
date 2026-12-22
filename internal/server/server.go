@@ -340,6 +340,7 @@ type Server struct {
 
 	finalizeMu   sync.Mutex
 	finalizing   map[string]*finalizeRun
+	cancelling   map[string]*finalizeRun
 	gradeTimeout time.Duration
 
 	defaultCatalogURL string
@@ -1966,7 +1967,7 @@ func (s *Server) provisionSession(
 	}
 	s.emitBuildStep(sessionID, ls, "render", "done", "Scenario ready")
 
-	rec, err := engine.TransitionSession(ctx, s.store, sessionID, engine.StateActive, "")
+	rec, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
 		return failSession("render", err)
 	}
@@ -2001,6 +2002,10 @@ func (s *Server) provisionSession(
 	ls.timer = timer
 	s.mu.Unlock()
 
+	// Only now, because a page may use everything above as soon as the session is active.
+	if _, err := engine.TransitionSession(ctx, s.store, sessionID, engine.StateActive, ""); err != nil {
+		return failSession("render", err)
+	}
 	timer.Start(context.Background())
 
 	s.broadcast(sessionID, "state", map[string]any{
@@ -2600,6 +2605,7 @@ func (s *Server) AbandonActiveSessions(ctx context.Context, log driver.LogSink) 
 			case <-e.provDone:
 			case <-ctx.Done():
 			}
+			s.stopTimer(e.ls)
 		}
 
 		rec, err := s.store.GetSession(context.Background(), e.id)
@@ -2743,7 +2749,46 @@ func (s *Server) claimSession(ctx context.Context, rec *store.SessionRecord) err
 	return s.store.ClaimSession(ctx, rec, pid, start)
 }
 
+// stopTimer stops the clock of a session whose build ended, because the build may have started it just
+// before it was cancelled.
+func (s *Server) stopTimer(ls *liveSession) {
+	s.mu.RLock()
+	timer := ls.timer
+	s.mu.RUnlock()
+	if timer != nil {
+		timer.Stop()
+	}
+}
+
+// cancelSession stops a session and removes its lab without a score. Concurrent calls for the same session
+// share one run and its result, so the lab is removed once.
 func (s *Server) cancelSession(ctx context.Context, id string) (*store.SessionRecord, error) {
+	s.finalizeMu.Lock()
+	if run := s.cancelling[id]; run != nil {
+		s.finalizeMu.Unlock()
+		if err := run.wait(ctx); err != nil {
+			return nil, err
+		}
+		return run.rec, run.err
+	}
+	run := &finalizeRun{done: make(chan struct{}), err: errors.New("the lab could not be stopped")}
+	if s.cancelling == nil {
+		s.cancelling = make(map[string]*finalizeRun)
+	}
+	s.cancelling[id] = run
+	s.finalizeMu.Unlock()
+
+	defer func() {
+		s.finalizeMu.Lock()
+		delete(s.cancelling, id)
+		s.finalizeMu.Unlock()
+		close(run.done)
+	}()
+	run.rec, run.err = s.runCancel(ctx, id)
+	return run.rec, run.err
+}
+
+func (s *Server) runCancel(ctx context.Context, id string) (*store.SessionRecord, error) {
 	if run := s.finalizeInProgress(id); run != nil {
 		run.cancelGrading()
 		if err := run.wait(ctx); err != nil {
@@ -2793,6 +2838,7 @@ func (s *Server) cancelSession(ctx context.Context, id string) (*store.SessionRe
 		if fresh, fErr := s.store.GetSession(ctx, id); fErr == nil {
 			rec = fresh
 		}
+		s.stopTimer(ls)
 	}
 
 	state := engine.SessionState(rec.State)
@@ -2828,7 +2874,11 @@ func (s *Server) cancelSession(ctx context.Context, id string) (*store.SessionRe
 		return rec, nil
 	default:
 		if engine.CanTransition(state, engine.StateCleaningUp) {
-			rec, _ = engine.TransitionSession(ctx, s.store, id, engine.StateCleaningUp, "")
+			// This fails if something else, such as a submit, changed the session first. The lab is theirs then.
+			rec, err = engine.TransitionSession(ctx, s.store, id, engine.StateCleaningUp, "")
+			if err != nil {
+				return nil, err
+			}
 		}
 		logSink := func(line string) {
 			if ls != nil {
@@ -2877,7 +2927,7 @@ const defaultGradeTimeout = 15 * time.Minute
 
 var errGradingFailed = errors.New("the session could not be graded, and its lab was kept so that you can submit again")
 
-// finalizeRun is one attempt to grade and tear down a session.
+// finalizeRun is one attempt to grade and tear down a session, or to cancel it.
 type finalizeRun struct {
 	done          chan struct{}
 	cancelGrading context.CancelFunc
@@ -3328,8 +3378,9 @@ func (s *Server) getLiveSession(ctx context.Context, id string) (*liveSession, e
 	}
 	s.mu.RLock()
 	ls := s.sessions[id]
+	ready := ls != nil && ls.timer != nil
 	s.mu.RUnlock()
-	if ls == nil || ls.timer == nil {
+	if !ready {
 		return nil, errors.New("session is not active on this server")
 	}
 	return ls, nil

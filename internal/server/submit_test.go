@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -319,6 +320,32 @@ func TestFailedTeardownAfterGradingKeepsTheReport(t *testing.T) {
 	}
 	if rec := sessionInDetail(t, srv, baseURL, sid); rec.State != "completed" || rec.Report == nil {
 		t.Errorf("session after its lab was removed = %+v", rec)
+	}
+}
+
+func TestCancelTwiceTearsDownOnce(t *testing.T) {
+	packs, log := slowPackDir(t, "0")
+	srv, baseURL, _ := newTestServer(t, []string{packs})
+	sid := startSlowSession(t, srv, baseURL)
+
+	const n = 5
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			rec, err := srv.cancelSession(context.Background(), sid)
+			if err == nil && rec.State != string(engine.StateCompleted) {
+				err = fmt.Errorf("state %q", rec.State)
+			}
+			errs <- err
+		}()
+	}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Errorf("cancel: %v", err)
+		}
+	}
+	if downs := countEvents(t, log, "down"); downs != 1 {
+		t.Errorf("ran %d teardowns, want 1", downs)
 	}
 }
 

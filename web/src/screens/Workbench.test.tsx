@@ -323,6 +323,25 @@ describe('Workbench when the session is not running', () => {
     expect(screen.getByRole('heading', { name: 'Grading your work' })).toBeInTheDocument();
   });
 
+  it('saves edits at once when a strict clock is about to run out', async () => {
+    await open({ state: 'active' });
+    const save = vi.spyOn(apiClient, 'upsertAnswer').mockReturnValue(new Promise(() => {}));
+    const type = (id: number, value: string) => {
+      fireEvent.click(screen.getByTitle(new RegExp(`^Q${id}:`)));
+      fireEvent.change(screen.getByLabelText(/Private notes/), { target: { value } });
+    };
+    const tick = (remainingSeconds: number, runsOver = false) =>
+      send('timer', { sessionId: 's1', state: 'active', remainingSeconds, runsOver });
+
+    await tick(-3, true); // over time in practice mode
+    type(1, 'waiting');
+    expect(save).not.toHaveBeenCalled();
+    await tick(5);
+    expect(save).toHaveBeenCalledTimes(1);
+    type(2, 'last words');
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it('can look for the report again when Urumi did not answer', async () => {
     const { onCompleted } = await open({ state: 'active' });
     vi.mocked(apiClient.getSession).mockRejectedValueOnce(new TypeError('Failed to fetch'));
