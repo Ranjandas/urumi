@@ -5,6 +5,20 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.8.0
+
+A preview focused on keeping the Library tidy, faster initial page loads, and cleaner internals. Your attempts and reports from 0.7 are kept, though the first start upgrades the database to store per-pack visibility so Urumi 0.7 can't open it afterward (Urumi writes a backup to `~/.urumi/urumi.db.before-upgrade` first; see [Go back after an upgrade](/get-started/install/#go-back-after-an-upgrade)). To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Taking scenarios**
+
+- **Hide or show packs and scenarios in the Library:** Hide a whole pack or single scenarios inside it without removing the pack. Collection progress is preserved while items are hidden, and hidden items stay reachable from the **In this pack** panel and the collapsible **Hidden** section at the bottom of the Installed list so you can show them again at any time.
+- **Faster first page load:** The Workbench and Monaco editor now load lazily on demand, reducing the initial JavaScript bundle from ~5.8 MB to ~700 kB (~215 kB gzipped).
+
+**Maintainers and internals**
+
+- Consolidated duplicated POSIX shell-quoting and private directory/file permission helpers into dedicated internal packages (`internal/shellquote` and `internal/fsperm`) with unit tests.
+- Added [Current Architecture](https://github.com/Ranjandas/urumi/blob/main/docs/design/current-architecture.md) matching the current codebase and marked the original pre-implementation architecture document as historical.
+
 ## 0.7.0
 
 A preview focused on reliability, lighter lab polling, local logging, and tighter network and credential rules. Sessions and reports from 0.6 work as before; two security changes may affect packs with external web tabs or private catalogs that put credentials in the URL. To install it, see [Install a preview](/get-started/install/#install-a-preview).
