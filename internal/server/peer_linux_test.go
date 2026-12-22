@@ -13,6 +13,10 @@ import (
 
 // TestFromAnotherUser connects as this user, and as another one where the test may switch users.
 func TestFromAnotherUser(t *testing.T) {
+	skip := t.Skip
+	if os.Getenv("CI") != "" {
+		skip = t.Fatal // CI can do this, so a skip there would hide that nothing was tested
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, fromAnotherUser(r))
 	}))
@@ -20,7 +24,7 @@ func TestFromAnotherUser(t *testing.T) {
 
 	curl, err := exec.LookPath("curl")
 	if err != nil {
-		t.Skip("needs curl")
+		skip("needs curl")
 	}
 	out, err := exec.Command(curl, "-s", srv.URL).CombinedOutput()
 	if err != nil || string(out) != "false" {
@@ -33,7 +37,7 @@ func TestFromAnotherUser(t *testing.T) {
 	} else if exec.Command("sudo", "-n", "-u", "nobody", "true").Run() == nil {
 		cmd = exec.Command("sudo", "-n", "-u", "nobody", curl, "-s", srv.URL)
 	} else {
-		t.Skip("can't run a program as another user here")
+		skip("can't run a program as another user here")
 	}
 	if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "true" {
 		t.Errorf("another user's connection: %q, %v; want true", out, err)
