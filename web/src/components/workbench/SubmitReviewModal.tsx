@@ -22,6 +22,10 @@ export interface SubmitReviewModalProps {
   allowKeepAlive: boolean;
   onSelectQuestion: (index: number) => void;
   onConfirmSubmit: (keepAlive: boolean) => Promise<void>;
+  /** Paths of files in the editor with edits that aren't saved to the lab. */
+  unsavedFiles?: string[];
+  /** Saves them, and returns false if one couldn't be saved. */
+  onSaveFiles?: () => Promise<boolean>;
 }
 
 export function SubmitReviewModal({
@@ -35,7 +39,11 @@ export function SubmitReviewModal({
   allowKeepAlive,
   onSelectQuestion,
   onConfirmSubmit,
+  unsavedFiles = [],
+  onSaveFiles,
 }: SubmitReviewModalProps) {
+  const [savingFiles, setSavingFiles] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [keepAlive, setKeepAlive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +52,13 @@ export function SubmitReviewModal({
   const isTouched = (q: RenderedQuestion) =>
     isQuestionTouched(q, answers[q.id], visited.has(q.id));
   const touchedCount = questions.filter(isTouched).length;
+
+  const saveFiles = async () => {
+    setSavingFiles(true);
+    setSaveFailed(false);
+    setSaveFailed(!(await onSaveFiles?.()));
+    setSavingFiles(false);
+  };
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -99,6 +114,41 @@ export function SubmitReviewModal({
           })}
         </div>
 
+        {unsavedFiles.length > 0 && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-md border border-[var(--flagf)]/50 bg-[var(--flagt)] px-3.5 py-2.5 text-xs"
+          >
+            <div className="min-w-0">
+              <span className="font-semibold text-[var(--flag)]">
+                {unsavedFiles.length === 1 ? 'A file has unsaved edits.' : `${unsavedFiles.length} files have unsaved edits.`}
+              </span>{' '}
+              Your score only counts what is saved in the lab.
+              <ul className="mt-1 max-h-24 overflow-y-auto font-mono-tabular text-[var(--ink2)]">
+                {unsavedFiles.map((path, i) => (
+                  <li key={i} className="truncate" title={path}>
+                    {path}
+                  </li>
+                ))}
+              </ul>
+              {saveFailed && (
+                <p className="mt-1 text-[var(--fail)]">
+                  Not every file was saved. Select <strong>Keep working</strong>, and the editor shows why.
+                </p>
+              )}
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              disabled={savingFiles || submitting}
+              onClick={() => void saveFiles()}
+            >
+              {savingFiles ? 'Saving...' : unsavedFiles.length === 1 ? 'Save it' : 'Save all'}
+            </Button>
+          </div>
+        )}
+
         {mode === 'practice' && allowKeepAlive && (
           <label className="flex items-center gap-2.5 rounded-md border border-[var(--line)] bg-[var(--ground)] px-3.5 py-2.5 text-xs cursor-pointer">
             <input
@@ -128,7 +178,7 @@ export function SubmitReviewModal({
           <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={submitting}>
             Keep working
           </Button>
-          <Button variant="primary" onClick={() => void handleSubmit()} disabled={submitting}>
+          <Button variant="primary" onClick={() => void handleSubmit()} disabled={submitting || savingFiles}>
             {submitting
               ? keepAlive
                 ? 'Submitting...'

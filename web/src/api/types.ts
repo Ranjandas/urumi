@@ -392,6 +392,10 @@ export interface FileReadResponse {
   size: number;
   /** The file is not UTF-8 text, so content is only an approximation and must not be saved. */
   binary?: boolean;
+  /** Identifies the content, to notice when something else changes the file. */
+  version?: string;
+  /** The file still has the version that was asked about, so the content is left out. */
+  unchanged?: boolean;
 }
 
 export type CheckStatus = 'passed' | 'failed' | 'error';

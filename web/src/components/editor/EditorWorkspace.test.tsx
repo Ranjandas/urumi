@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { APIError, apiClient } from '../../api/client';
 import type { TargetEndpoint } from '../../api/types';
-import { EditorWorkspace, TREE_POLL_MS } from './EditorWorkspace';
+import { EditorWorkspace, TREE_POLL_MS, type EditorHandle } from './EditorWorkspace';
 
 vi.mock('./MonacoCodeEditor', () => ({
   MonacoCodeEditor: ({
@@ -102,6 +103,7 @@ describe('EditorWorkspace create-only new file behavior', () => {
       path: 'sub/new.tf',
       content: '',
       size: 0,
+      version: 'v0',
     });
 
     render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
@@ -137,8 +139,137 @@ describe('EditorWorkspace create-only new file behavior', () => {
         'workstation',
         'sub/new.tf',
         'output "ok" { value = true }\n',
+        { ifVersion: 'v0' },
       );
     });
+  });
+});
+
+describe('EditorWorkspace protects unsaved edits', () => {
+  /** A lab with one file, main.tf, that a test can change as a command would. */
+  function openMain() {
+    const lab = { content: 'one' as string | null };
+    const version = () => `v:${lab.content}`;
+    const file = { name: 'main.tf', path: '/workspace/main.tf', isDir: false, size: 3, mode: '0644', modAt: '' };
+    vi.spyOn(apiClient, 'fsList').mockImplementation(async () => ({ path: '.', entries: [file] }));
+    vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path, known) => {
+      if (lab.content === null) throw new APIError(404, 'gone');
+      if (known === version()) return { path, content: undefined as unknown as string, size: 3, version: known, unchanged: true };
+      return { path, content: lab.content, size: 3, version: version() };
+    });
+    vi.spyOn(apiClient, 'fsWrite').mockImplementation(async (_s, _t, path, content, options) => {
+      if (options?.ifVersion && (lab.content === null || options.ifVersion !== version())) {
+        throw new APIError(409, 'changed', { code: 'file_changed' });
+      }
+      lab.content = content;
+      return { path, size: content.length, version: version() };
+    });
+    const handle = createRef<EditorHandle>();
+    const onUnsaved = vi.fn();
+    render(<EditorWorkspace sessionId="s" targets={[workstationTarget]} handle={handle} onUnsavedChange={onUnsaved} />);
+    return { lab, handle, onUnsaved };
+  }
+  const editor = () => screen.findByLabelText('Code editor');
+  const type = async (text: string) => fireEvent.change(await editor(), { target: { value: text } });
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'main.tf' }));
+    expect(await editor()).toHaveValue('one');
+  };
+  const lookAgain = () => fireEvent.focus(window);
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('asks before it closes a tab with edits', async () => {
+    const { lab } = openMain();
+    await open();
+    await type('mine');
+
+    press('Close main.tf');
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await editor()).toHaveValue('mine');
+
+    press('Close main.tf');
+    fireEvent.click(await screen.findByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(screen.queryByLabelText('Code editor')).not.toBeInTheDocument());
+    expect(lab.content).toBe('mine');
+
+    lab.content = 'one';
+    await open();
+    await type('dropped');
+    press('Close main.tf');
+    fireEvent.click(await screen.findByRole('button', { name: "Don't save" }));
+    await waitFor(() => expect(screen.queryByLabelText('Code editor')).not.toBeInTheDocument());
+    expect(lab.content).toBe('one');
+
+    await open();
+    press('Close main.tf');
+    await waitFor(() => expect(screen.queryByLabelText('Code editor')).not.toBeInTheDocument());
+  });
+
+  it('shows the new text of a changed file when there are no edits', async () => {
+    const { lab } = openMain();
+    await open();
+    lab.content = 'formatted';
+    lookAgain();
+    await waitFor(async () => expect(await editor()).toHaveValue('formatted'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('asks which version to keep when there are edits', async () => {
+    const { lab } = openMain();
+    await open();
+    await type('mine');
+    lab.content = 'theirs';
+    press(/Unsaved \(/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('changed outside the editor');
+    expect(lab.content).toBe('theirs');
+    expect(await editor()).toHaveValue('mine');
+
+    press('Discard my edits');
+    await waitFor(async () => expect(await editor()).toHaveValue('theirs'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await type('mine again');
+    lab.content = 'theirs again';
+    lookAgain();
+    await screen.findByRole('alert');
+    press('Overwrite with mine');
+    await waitFor(() => expect(lab.content).toBe('mine again'));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('says when an open file is deleted', async () => {
+    const { lab } = openMain();
+    await open();
+    lab.content = null;
+    lookAgain();
+    expect(await screen.findByRole('alert')).toHaveTextContent('deleted');
+    press('Save it again');
+    await waitFor(() => expect(lab.content).toBe('one'));
+  });
+
+  it('saves twice in a row without taking its own save for a change', async () => {
+    const { lab, handle } = openMain();
+    await open();
+    await type('first');
+    const first = act(() => handle.current!.saveAll());
+    await type('second');
+    expect(await act(() => handle.current!.saveAll())).toBe(true);
+    await first;
+    expect(lab.content).toBe('second');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('tells the workbench about unsaved files, and saves them all', async () => {
+    const { lab, handle, onUnsaved } = openMain();
+    await open();
+    await type('mine');
+    await waitFor(() => expect(onUnsaved).toHaveBeenLastCalledWith(['/workspace/main.tf']));
+    lab.content = 'theirs';
+    expect(await act(() => handle.current!.saveAll())).toBe(false);
+    lab.content = 'one';
+    expect(await act(() => handle.current!.saveAll())).toBe(true);
+    expect(lab.content).toBe('mine');
+    await waitFor(() => expect(onUnsaved).toHaveBeenLastCalledWith([]));
   });
 });
 

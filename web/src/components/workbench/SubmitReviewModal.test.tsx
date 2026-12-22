@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type {
   AnswerRecord,
   QuestionCheckResult,
@@ -70,5 +70,31 @@ describe('SubmitReviewModal', () => {
       'Answered',
       'Unanswered',
     ]);
+  });
+
+  it('lists files with unsaved edits, and says when they were not saved', async () => {
+    const onSaveFiles = vi.fn().mockResolvedValue(false);
+    render(
+      <SubmitReviewModal
+        open
+        onOpenChange={() => {}}
+        questions={questions}
+        answers={{}}
+        checkResults={{}}
+        visited={new Set()}
+        mode="strict"
+        allowKeepAlive={false}
+        onSelectQuestion={() => {}}
+        onConfirmSubmit={async () => {}}
+        unsavedFiles={['main.tf', 'vars.tf']}
+        onSaveFiles={onSaveFiles}
+      />,
+    );
+    const warning = screen.getByRole('alert');
+    expect(warning).toHaveTextContent('2 files have unsaved edits');
+    expect(warning).toHaveTextContent('vars.tf');
+    fireEvent.click(screen.getByRole('button', { name: 'Save all' }));
+    expect(await screen.findByText(/Not every file was saved/)).toBeInTheDocument();
+    expect(onSaveFiles).toHaveBeenCalledOnce();
   });
 });
