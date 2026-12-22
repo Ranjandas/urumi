@@ -28,6 +28,7 @@ import (
 	"github.com/Ranjandas/urumi/internal/runcmd"
 	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
+	"github.com/Ranjandas/urumi/internal/shellquote"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -402,7 +403,7 @@ func probeFile(
 			}
 		}
 		// Best-effort symlink target lookup when supported on target.
-		if linkOut, _, code, _, eErr := execCommandRaw(ctx, "target", chk.Target, fmt.Sprintf("readlink %s", shellQuote(chk.Path)), "", nil, false, env, drv, targets); eErr == nil && code == 0 {
+		if linkOut, _, code, _, eErr := execCommandRaw(ctx, "target", chk.Target, fmt.Sprintf("readlink %s", shellquote.Quote(chk.Path)), "", nil, false, env, drv, targets); eErr == nil && code == 0 {
 			out["type"] = "symlink"
 			out["linked_to"] = strings.TrimSpace(linkOut)
 		}
@@ -1132,7 +1133,7 @@ func probeService(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, d
 	ran := formatExecTargetLabel(chk.Where, chk.Target, "service "+chk.Name)
 	cmd := fmt.Sprintf(
 		"active=false; enabled=false; if command -v systemctl >/dev/null 2>&1; then systemctl is-active --quiet %s && active=true; systemctl is-enabled --quiet %s && enabled=true; elif command -v service >/dev/null 2>&1; then service %s status >/dev/null 2>&1 && active=true; fi; printf '%%s %%s' \"$active\" \"$enabled\"",
-		shellQuote(chk.Name), shellQuote(chk.Name), shellQuote(chk.Name),
+		shellquote.Quote(chk.Name), shellquote.Quote(chk.Name), shellquote.Quote(chk.Name),
 	)
 	stdout, _, _, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, "", nil, false, env, drv, targets)
 	if err != nil {
@@ -1190,7 +1191,7 @@ func probeProcess(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, d
 			"fi",
 		processProbeSentinel,
 		usePGrep,
-		shellQuote(escapeERE(procName)),
+		shellquote.Quote(escapeERE(procName)),
 	)
 
 	stdout, stderr, code, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, "", nil, false, env, drv, targets)
@@ -1489,7 +1490,7 @@ func probePackage(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, d
 	ran := formatExecTargetLabel(chk.Where, chk.Target, "package "+chk.Name)
 	cmd := fmt.Sprintf(
 		"if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f='${Status}\\t${Version}\\n' %s 2>/dev/null; elif command -v rpm >/dev/null 2>&1; then rpm -q --qf 'installed\\t%%{VERSION}-%%{RELEASE}\\n' %s 2>/dev/null; elif command -v apk >/dev/null 2>&1; then apk info -v %s 2>/dev/null; fi",
-		shellQuote(chk.Name), shellQuote(chk.Name), shellQuote(chk.Name),
+		shellquote.Quote(chk.Name), shellquote.Quote(chk.Name), shellquote.Quote(chk.Name),
 	)
 	stdout, _, _, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, "", nil, false, env, drv, targets)
 	if err != nil {
@@ -1513,7 +1514,7 @@ func probeUser(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, drv 
 	ran := formatExecTargetLabel(chk.Where, chk.Target, "user "+chk.Name)
 	cmd := fmt.Sprintf(
 		"if uid=$(id -u %s 2>/dev/null); then gid=$(id -g %s 2>/dev/null); groups=$(id -Gn %s 2>/dev/null); shell=$(awk -F: -v u=%s '$1==u{print $7}' /etc/passwd 2>/dev/null | head -n1); printf '1\\t%%s\\t%%s\\t%%s\\t%%s\\n' \"$uid\" \"$gid\" \"$shell\" \"$groups\"; fi",
-		shellQuote(chk.Name), shellQuote(chk.Name), shellQuote(chk.Name), shellQuote(chk.Name),
+		shellquote.Quote(chk.Name), shellquote.Quote(chk.Name), shellquote.Quote(chk.Name), shellquote.Quote(chk.Name),
 	)
 	stdout, _, _, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, "", nil, false, env, drv, targets)
 	if err != nil {
@@ -1542,7 +1543,7 @@ func probeGroup(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, drv
 	ran := formatExecTargetLabel(chk.Where, chk.Target, "group "+chk.Name)
 	cmd := fmt.Sprintf(
 		"if command -v getent >/dev/null 2>&1; then getent group %s || true; else grep -E '^'%s':' /etc/group || true; fi",
-		shellQuote(chk.Name), shellQuote(chk.Name),
+		shellquote.Quote(chk.Name), shellquote.Quote(chk.Name),
 	)
 	stdout, _, _, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, "", nil, false, env, drv, targets)
 	if err != nil {
@@ -1591,7 +1592,7 @@ func probeEnv(ctx context.Context, chk schema.CheckSpec, env gradeExecEnv, drv d
 	if v, ok := env.Vars[chk.Name]; ok {
 		return map[string]any{"name": chk.Name, "exists": true, "value": v}, ran, nil
 	}
-	cmd := fmt.Sprintf("printenv %s", shellQuote(chk.Name))
+	cmd := fmt.Sprintf("printenv %s", shellquote.Quote(chk.Name))
 	stdout, _, code, _, err := execCommandRaw(ctx, chk.Where, chk.Target, cmd, chk.Workdir, chk.SourceFiles, chk.LoginShell, env, drv, targets)
 	if err != nil {
 		return nil, ran, err
@@ -1802,12 +1803,12 @@ func workdirFailure(workdir string, code int, stderr string) error {
 func buildShellCommand(cmd, workdir string, sourceFiles []string) string {
 	var lines []string
 	if strings.TrimSpace(workdir) != "" {
-		lines = append(lines, fmt.Sprintf("cd %s || { echo %s >&2; exit %d; }", shellQuote(workdir), shellQuote(noWorkdirMark), noWorkdirCode))
+		lines = append(lines, fmt.Sprintf("cd %s || { echo %s >&2; exit %d; }", shellquote.Quote(workdir), shellquote.Quote(noWorkdirMark), noWorkdirCode))
 	}
 	for _, sf := range sourceFiles {
 		sf = strings.TrimSpace(sf)
 		if sf != "" {
-			lines = append(lines, fmt.Sprintf("if [ -f %s ]; then . %s; fi || exit", shellQuote(sf), shellQuote(sf)))
+			lines = append(lines, fmt.Sprintf("if [ -f %s ]; then . %s; fi || exit", shellquote.Quote(sf), shellquote.Quote(sf)))
 		}
 	}
 	return strings.Join(append(lines, cmd), "\n")
@@ -1925,10 +1926,6 @@ func formatExecTargetLabel(where, targetID, detail string) string {
 		return fmt.Sprintf("[host] %s", detail)
 	}
 	return fmt.Sprintf("[%s] %s", targetID, detail)
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
 func getSliceIdx(parts []string, idx int) string {

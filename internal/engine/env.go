@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template/parse"
 
+	"github.com/Ranjandas/urumi/internal/fsperm"
 	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/tmpl"
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -34,20 +35,6 @@ func SessionHomeDir(stateDir string) string {
 	return filepath.Join(stateDir, "home")
 }
 
-func isSharedBaseDir(dir string) bool {
-	cleaned := filepath.Clean(dir)
-	if cleaned == filepath.Clean(string(filepath.Separator)) || cleaned == "." {
-		return true
-	}
-	if cleaned == filepath.Clean(os.TempDir()) {
-		return true
-	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && cleaned == filepath.Clean(home) {
-		return true
-	}
-	return false
-}
-
 // EnsureSessionDirs creates the session state, workspace, and home directories with 0700 permissions.
 func EnsureSessionDirs(stateDir string) (workspace, home string, err error) {
 	if strings.TrimSpace(stateDir) == "" {
@@ -57,10 +44,8 @@ func EnsureSessionDirs(stateDir string) (workspace, home string, err error) {
 	if err := os.MkdirAll(parentDir, 0o700); err != nil {
 		return "", "", fmt.Errorf("create sessions root directory %s: %w", parentDir, err)
 	}
-	if !isSharedBaseDir(parentDir) {
-		if err := os.Chmod(parentDir, 0o700); err != nil {
-			return "", "", fmt.Errorf("chmod sessions root directory %s: %w", parentDir, err)
-		}
+	if err := fsperm.ChmodPrivateDir(parentDir); err != nil {
+		return "", "", fmt.Errorf("chmod sessions root directory %s: %w", parentDir, err)
 	}
 
 	workspace = SessionWorkspaceDir(stateDir)
@@ -106,7 +91,7 @@ func RepairStateTreePermissions(rootDir string) error {
 			if rel, err := filepath.Rel(rootClean, p); err == nil && isLabDir(rel) {
 				return filepath.SkipDir
 			}
-			if filepath.Clean(p) == rootClean && isSharedBaseDir(p) {
+			if filepath.Clean(p) == rootClean && fsperm.IsSharedBaseDir(p) {
 				return nil
 			}
 			_ = os.Chmod(p, 0o700)
@@ -119,8 +104,8 @@ func RepairStateTreePermissions(rootDir string) error {
 		mode := os.FileMode(0o600)
 		sensitive := base == "exec-session.json" || base == "kubeconfig" || strings.Contains(base, ".tfstate") || strings.HasSuffix(base, ".log")
 		if !sensitive {
-			if fi, err := d.Info(); err == nil && fi.Mode()&0o100 != 0 {
-				mode = 0o700
+			if fi, err := d.Info(); err == nil {
+				mode = fsperm.PrivateFileMode(fi.Mode())
 			}
 		}
 		_ = os.Chmod(p, mode)

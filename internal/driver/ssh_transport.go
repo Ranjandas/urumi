@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ranjandas/urumi/internal/shellquote"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
@@ -601,22 +602,22 @@ func sshExecOnSession(execCtx context.Context, sess *ssh.Session, target driver.
 	cmdLine := req.Cmd
 	if len(req.Args) > 0 {
 		quoted := make([]string, 0, len(req.Args)+1)
-		quoted = append(quoted, shellQuote(req.Cmd))
+		quoted = append(quoted, shellquote.Quote(req.Cmd))
 		for _, a := range req.Args {
-			quoted = append(quoted, shellQuote(a))
+			quoted = append(quoted, shellquote.Quote(a))
 		}
 		cmdLine = strings.Join(quoted, " ")
 	}
 	var prefix []string
 	for k, v := range req.Env {
-		prefix = append(prefix, fmt.Sprintf("export %s=%s;", k, shellQuote(v)))
+		prefix = append(prefix, fmt.Sprintf("export %s=%s;", k, shellquote.Quote(v)))
 	}
 	workdir := req.Workdir
 	if workdir == "" {
 		workdir = target.Transport.Workdir
 	}
 	if workdir != "" {
-		prefix = append(prefix, fmt.Sprintf("cd %s &&", shellQuote(workdir)))
+		prefix = append(prefix, fmt.Sprintf("cd %s &&", shellquote.Quote(workdir)))
 	}
 	if len(prefix) > 0 {
 		cmdLine = strings.Join(prefix, " ") + " " + cmdLine
@@ -1035,8 +1036,4 @@ func (fs *SFTPFS) Rename(ctx context.Context, from, to string) error {
 		}
 		return c.Rename(src, dst)
 	})
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }

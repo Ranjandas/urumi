@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Ranjandas/urumi/internal/fsperm"
 	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/internal/supervisor"
 	"github.com/Ranjandas/urumi/pkg/driver"
@@ -481,20 +482,6 @@ func countTFStateResources(statePath string) (int, error) {
 	return len(st.Resources), nil
 }
 
-func isSharedBaseDir(dir string) bool {
-	cleaned := filepath.Clean(dir)
-	if cleaned == filepath.Clean(string(filepath.Separator)) || cleaned == "." {
-		return true
-	}
-	if cleaned == filepath.Clean(os.TempDir()) {
-		return true
-	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && cleaned == filepath.Clean(home) {
-		return true
-	}
-	return false
-}
-
 // stageInfraDir copies srcDir into dstDir while skipping .terraform, graders, and solutions.
 func stageInfraDir(srcDir, dstDir string) error {
 	sessDir := filepath.Dir(dstDir)
@@ -502,15 +489,11 @@ func stageInfraDir(srcDir, dstDir string) error {
 	if err := os.MkdirAll(dstDir, 0o700); err != nil {
 		return err
 	}
-	if !isSharedBaseDir(baseDir) {
-		if err := os.Chmod(baseDir, 0o700); err != nil {
-			return err
-		}
+	if err := fsperm.ChmodPrivateDir(baseDir); err != nil {
+		return err
 	}
-	if !isSharedBaseDir(sessDir) {
-		if err := os.Chmod(sessDir, 0o700); err != nil {
-			return err
-		}
+	if err := fsperm.ChmodPrivateDir(sessDir); err != nil {
+		return err
 	}
 	if err := os.Chmod(dstDir, 0o700); err != nil {
 		return err
@@ -541,8 +524,8 @@ func stageInfraDir(srcDir, dstDir string) error {
 			return os.Chmod(target, 0o700)
 		}
 		fileMode := os.FileMode(0o600)
-		if info, infoErr := d.Info(); infoErr == nil && info.Mode()&0o100 != 0 {
-			fileMode = 0o700
+		if info, infoErr := d.Info(); infoErr == nil {
+			fileMode = fsperm.PrivateFileMode(info.Mode())
 		}
 		in, err := os.Open(path)
 		if err != nil {
