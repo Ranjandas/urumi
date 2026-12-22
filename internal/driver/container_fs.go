@@ -16,8 +16,8 @@ import (
 	"github.com/Ranjandas/urumi/pkg/driver"
 )
 
-// maxContainerRead limits ReadFile. The server applies its own, lower limit to the editor.
-const maxContainerRead = 64 << 20
+// maxFileRead limits ReadFile. The server applies its own, lower limit to the editor.
+const maxFileRead = 64 << 20
 
 // containerFS implements TargetFS inside a Docker container via docker exec.
 type containerFS struct {
@@ -42,7 +42,7 @@ func (fs *containerFS) sh(ctx context.Context, script string, stdin io.Reader, a
 	dockerArgs = append(dockerArgs, fs.container, "sh", "-c", script, "urumi-fs")
 	cmd := exec.CommandContext(ctx, "docker", append(dockerArgs, args...)...)
 	cmd.Stdin = stdin
-	return execResult(runcmd.Run(ctx, cmd, runcmd.Options{MaxOutput: maxContainerRead + 1}))
+	return execResult(runcmd.Run(ctx, cmd, runcmd.Options{MaxOutput: maxFileRead + 1}))
 }
 
 func (fs *containerFS) resolve(reqPath string) (string, error) {
@@ -187,15 +187,19 @@ func (fs *containerFS) ReadFile(ctx context.Context, path string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	res, err := fs.sh(ctx, `cat < "$1"`, nil, p)
+	res, err := fs.sh(ctx, `if [ -e "$1" ] && [ ! -f "$1" ]; then
+  echo "`+errNotRegular.Error()+`" >&2
+  exit 1
+fi
+cat < "$1"`, nil, p)
 	if err != nil {
 		return nil, err
 	}
 	if res.ExitCode != 0 {
 		return nil, fmt.Errorf("read %q failed: %s", p, res.Stderr)
 	}
-	if len(res.Stdout) > maxContainerRead {
-		return nil, fmt.Errorf("read %q: the file is larger than %d MB", p, maxContainerRead>>20)
+	if len(res.Stdout) > maxFileRead {
+		return nil, fmt.Errorf("read %q: the file is larger than %d MB", p, maxFileRead>>20)
 	}
 	return []byte(res.Stdout), nil
 }

@@ -5,7 +5,10 @@ package grader
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/Ranjandas/urumi/internal/sandbox"
 	"github.com/Ranjandas/urumi/pkg/driver"
 	"github.com/Ranjandas/urumi/pkg/schema"
 )
@@ -117,5 +121,43 @@ func TestFileChecksAreTheSameInEveryLab(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFileChecksOnAFileThatIsTooLarge(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "large")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(sandbox.MaxCheckedFile + 1); err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		t.Fatal(err)
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+
+	probe := func(lab string, assert map[string]any) (map[string]any, error) {
+		chk := schema.CheckSpec{ID: "c", Probe: "file", Path: path, Assert: assert}
+		if lab == "local" {
+			got, _, err := probeLocalFile(t.Context(), chk, path, "", map[string]any{})
+			return got, err
+		}
+		chk.Target = "app"
+		target := driver.TargetEndpoint{ID: "app", Transport: schema.TransportSpec{Type: lab}}
+		got, _, err := probeFile(t.Context(), chk, gradeExecEnv{}, runHere, map[string]driver.TargetEndpoint{"app": target})
+		return got, err
+	}
+	for _, lab := range []string{"local", "docker-exec"} {
+		got, err := probe(lab, map[string]any{"sha256": sum})
+		if err != nil || got["sha256"] != sum || got["content"] != nil {
+			t.Errorf("%s: checksum = %v, %v, want %s", lab, got["sha256"], err, sum)
+		}
+		if _, err := probe(lab, map[string]any{"content": map[string]any{"contains": "x"}}); !errors.Is(err, sandbox.ErrTooLarge) {
+			t.Errorf("%s: content check: %v, want ErrTooLarge", lab, err)
+		}
 	}
 }

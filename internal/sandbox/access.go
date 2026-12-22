@@ -2,8 +2,11 @@ package sandbox
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -75,12 +78,43 @@ type CheckedFile struct {
 	Info fs.FileInfo
 	// Link is where the file points, if it is a link.
 	Link string
-	// content reads the file, through a link.
-	content func() ([]byte, error)
+	// open opens the file, through a link. It returns ErrNotRegular for anything but a regular file.
+	open func() (*os.File, error)
 }
 
+// MaxCheckedFile is the size in bytes up to which checks look at a file's content.
+const MaxCheckedFile = 20_000_000
+
+// ErrTooLarge means a file is over MaxCheckedFile. SHA256 still works on it.
+var ErrTooLarge = fmt.Errorf("the file is larger than %d MB, which is the most that a check reads", MaxCheckedFile/1_000_000)
+
 // Read returns the file's content. It fails for a link that leaves the folders checks may read.
-func (f CheckedFile) Read() ([]byte, error) { return f.content() }
+func (f CheckedFile) Read() ([]byte, error) {
+	file, err := f.open()
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, MaxCheckedFile+1))
+	if err == nil && len(b) > MaxCheckedFile {
+		return nil, ErrTooLarge
+	}
+	return b, err
+}
+
+// SHA256 returns the checksum of the file's content, whatever its size.
+func (f CheckedFile) SHA256() (string, error) {
+	file, err := f.open()
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
 
 // CheckFile looks up path for a check. raw is the path as the pack wrote it, before its templates were
 // filled in. Checks may read the lab's own folders, what the profile's sandbox.read names, and the files
@@ -107,8 +141,8 @@ func (p Policy) CheckFile(raw, path string) (CheckedFile, error) {
 	if err != nil {
 		return CheckedFile{}, err
 	}
-	return CheckedFile{Info: info, Link: link, content: func() ([]byte, error) {
-		return p.readReal(realPath(spot))
+	return CheckedFile{Info: info, Link: link, open: func() (*os.File, error) {
+		return p.openReal(realPath(spot))
 	}}, nil
 }
 
@@ -129,13 +163,13 @@ func plainFile(path string) (CheckedFile, error) {
 	if err != nil {
 		return CheckedFile{}, err
 	}
-	f := CheckedFile{Info: info, content: func() ([]byte, error) {
+	f := CheckedFile{Info: info, open: func() (*os.File, error) {
 		if info, err := os.Stat(path); err != nil {
 			return nil, err
 		} else if !info.Mode().IsRegular() {
 			return nil, ErrNotRegular
 		}
-		return os.ReadFile(path)
+		return os.Open(path)
 	}}
 	if info.Mode()&fs.ModeSymlink != 0 {
 		f.Link, _ = os.Readlink(path)
@@ -176,7 +210,7 @@ func (p Policy) root(spot string) (string, string, error) {
 	return "", "", fileError(spot)
 }
 
-// lstat and readReal go through os.Root, so that a folder that a lab command swaps for a link after the
+// lstat and openReal go through os.Root, so that a folder that a lab command swaps for a link after the
 // path was resolved can't lead out of the lab.
 func (p Policy) lstat(spot string) (fs.FileInfo, string, error) {
 	dir, rel, err := p.root(spot)
@@ -199,7 +233,7 @@ func (p Policy) lstat(spot string) (fs.FileInfo, string, error) {
 	return info, link, nil
 }
 
-func (p Policy) readReal(real string) ([]byte, error) {
+func (p Policy) openReal(real string) (*os.File, error) {
 	dir, rel, err := p.root(real)
 	if err != nil {
 		return nil, err
@@ -214,7 +248,7 @@ func (p Policy) readReal(real string) ([]byte, error) {
 	} else if !info.Mode().IsRegular() {
 		return nil, ErrNotRegular
 	}
-	return root.ReadFile(rel)
+	return root.Open(rel)
 }
 
 // CheckNetwork is where Urumi's own checks may connect.

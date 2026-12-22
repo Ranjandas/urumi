@@ -74,6 +74,7 @@ type managedPTY struct {
 	scrollback *scrollbackBuffer
 	clients    map[*ptyClient]struct{}
 	closed     bool
+	released   sync.Once
 	done       chan struct{}
 	// seq orders terminals by when they opened.
 	seq uint64
@@ -105,6 +106,8 @@ func (m *managedPTY) readLoop() {
 		}
 		m.mu.Unlock()
 		close(m.done)
+		// The shell ended by itself. Its terminal device stays open until someone closes it.
+		_ = m.release()
 	}()
 
 	buf := make([]byte, 8192)
@@ -183,17 +186,21 @@ func (m *managedPTY) resize(rows, cols uint16) error {
 
 func (m *managedPTY) close() error {
 	m.mu.Lock()
-	already := m.closed
 	m.closed = true
-	cancel := m.cancel
 	m.mu.Unlock()
-	if already {
-		return nil
-	}
-	if cancel != nil {
-		cancel()
-	}
-	return m.pty.Close()
+	return m.release()
+}
+
+// release closes the terminal device, once, whether the shell ended by itself or Urumi closes it.
+func (m *managedPTY) release() error {
+	var err error
+	m.released.Do(func() {
+		if m.cancel != nil {
+			m.cancel()
+		}
+		err = m.pty.Close()
+	})
+	return err
 }
 
 // PTYHub multiplexes named interactive PTY sessions and retains a 256 KB scrollback buffer per terminal.
