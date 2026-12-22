@@ -674,6 +674,8 @@ export function Workbench({
               checkError={checkErrors[activeQuestion.id] ?? null}
               onUpdateAnswer={handleUpdateAnswer}
               onRunCheck={() => void handleRunCheck(activeQuestion.id)}
+              unsavedFiles={unsavedFiles}
+              onSaveFiles={async () => (await editorRef.current?.saveAll()) ?? false}
               onPrevious={() => setActiveIndex((i) => Math.max(0, i - 1))}
               onNext={() => setActiveIndex((i) => Math.min(questions.length - 1, i + 1))}
               onOpenFile={(tid, filePath) => {
