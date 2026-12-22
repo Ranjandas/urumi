@@ -29,6 +29,7 @@ type TerraformDriver struct {
 	mu           sync.RWMutex
 	stateBaseDir string
 	sessions     map[string]tfSession
+	sshPool      *sshPool
 }
 
 // NewTerraformDriver constructs a built-in terraform/tofu driver.
@@ -43,6 +44,19 @@ func NewTerraformDriver(stateBaseDir string) *TerraformDriver {
 	return &TerraformDriver{
 		stateBaseDir: stateBaseDir,
 		sessions:     make(map[string]tfSession),
+		sshPool:      newSSHPool(),
+	}
+}
+
+func (d *TerraformDriver) closeSessionSSH(sessionID string) {
+	if d.sshPool == nil {
+		return
+	}
+	d.mu.RLock()
+	targets := d.sessions[sessionID].Targets
+	d.mu.RUnlock()
+	for _, ep := range targets {
+		d.sshPool.closeTarget(ep)
 	}
 }
 
@@ -318,7 +332,7 @@ func (d *TerraformDriver) Targets(_ context.Context, session driver.SessionConte
 
 func (d *TerraformDriver) Exec(ctx context.Context, target driver.TargetEndpoint, req driver.ExecRequest) (*driver.ExecResult, error) {
 	if target.Transport.Type == "ssh" {
-		return SSHExec(ctx, target, req)
+		return sshExecWithPool(ctx, target, req, d.sshPool)
 	}
 	return LocalExec(ctx, target, req)
 }
@@ -332,12 +346,13 @@ func (d *TerraformDriver) OpenPTY(ctx context.Context, target driver.TargetEndpo
 
 func (d *TerraformDriver) FileSystem(_ context.Context, target driver.TargetEndpoint) (driver.TargetFS, error) {
 	if target.Transport.Type == "ssh" {
-		return NewSFTPFS(target)
+		return newSFTPFSWithPool(target, d.sshPool)
 	}
 	return NewLocalFS(localEditorRoot(target))
 }
 
 func (d *TerraformDriver) Teardown(ctx context.Context, session driver.SessionContext, log driver.LogSink) error {
+	d.closeSessionSSH(session.SessionID)
 	sessionDir := filepath.Join(d.stateBaseDir, session.SessionID)
 	workDir := filepath.Join(sessionDir, "tf")
 	if _, err := os.Stat(workDir); os.IsNotExist(err) {
@@ -577,5 +592,11 @@ func (d *TerraformDriver) TrustHostKey(target driver.TargetEndpoint, fingerprint
 	if err != nil {
 		return err
 	}
-	return rememberHostKey(target, cfg.Addr, fingerprint)
+	if err := rememberHostKey(target, cfg.Addr, fingerprint); err != nil {
+		return err
+	}
+	if d.sshPool != nil {
+		d.sshPool.closeTarget(target)
+	}
+	return nil
 }

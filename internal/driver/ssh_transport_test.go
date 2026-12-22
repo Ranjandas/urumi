@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -316,5 +317,307 @@ func TestSilentSSHServerDoesNotBlock(t *testing.T) {
 				t.Error("the connection is still open")
 			}
 		})
+	}
+}
+
+func startCountingMockSSHServer(t *testing.T, rootDir string) (port int, pass string, conns *atomic.Int64, sftpOpens *atomic.Int64, closedConns *atomic.Int64, dropAllConns func()) {
+	t.Helper()
+
+	_, hostPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostSigner, err := ssh.NewSignerFromKey(hostPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conns = &atomic.Int64{}
+	sftpOpens = &atomic.Int64{}
+	closedConns = &atomic.Int64{}
+	var resized atomic.Bool
+	var mu sync.Mutex
+	active := map[net.Conn]struct{}{}
+
+	cfg := &ssh.ServerConfig{
+		PasswordCallback: func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+			if string(p) == "lab-pass" {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("bad password")
+		},
+	}
+	cfg.AddHostKey(hostSigner)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = ln.Close()
+		mu.Lock()
+		for c := range active {
+			_ = c.Close()
+		}
+		mu.Unlock()
+	})
+
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			mu.Lock()
+			active[conn] = struct{}{}
+			mu.Unlock()
+			go func(c net.Conn) {
+				defer func() {
+					mu.Lock()
+					delete(active, c)
+					mu.Unlock()
+					closedConns.Add(1)
+				}()
+				sConn, chans, reqs, err := ssh.NewServerConn(c, cfg)
+				if err != nil {
+					_ = c.Close()
+					return
+				}
+				defer sConn.Close()
+				go ssh.DiscardRequests(reqs)
+				for newChan := range chans {
+					if newChan.ChannelType() != "session" {
+						_ = newChan.Reject(ssh.UnknownChannelType, "unknown channel")
+						continue
+					}
+					ch, requests, err := newChan.Accept()
+					if err != nil {
+						continue
+					}
+					go handleCountingMockSSHSession(ch, requests, rootDir, &resized, sftpOpens)
+				}
+			}(conn)
+		}
+	}()
+
+	dropAllConns = func() {
+		mu.Lock()
+		list := make([]net.Conn, 0, len(active))
+		for c := range active {
+			list = append(list, c)
+		}
+		mu.Unlock()
+		for _, c := range list {
+			_ = c.Close()
+		}
+	}
+	return ln.Addr().(*net.TCPAddr).Port, "lab-pass", conns, sftpOpens, closedConns, dropAllConns
+}
+
+func handleCountingMockSSHSession(ch ssh.Channel, requests <-chan *ssh.Request, rootDir string, resized *atomic.Bool, sftpOpens *atomic.Int64) {
+	defer ch.Close()
+	for req := range requests {
+		if req.Type == "subsystem" && len(req.Payload) >= 4 {
+			n := binary.BigEndian.Uint32(req.Payload[:4])
+			if string(req.Payload[4:4+n]) == "sftp" {
+				sftpOpens.Add(1)
+			}
+		}
+		handleSingleMockSSHRequest(ch, req, rootDir, resized)
+		if req.Type == "exec" || req.Type == "subsystem" {
+			return
+		}
+	}
+}
+
+func handleSingleMockSSHRequest(ch ssh.Channel, req *ssh.Request, rootDir string, resized *atomic.Bool) {
+	switch req.Type {
+	case "pty-req":
+		_ = req.Reply(true, nil)
+	case "window-change":
+		resized.Store(true)
+		_ = req.Reply(true, nil)
+	case "exec":
+		if len(req.Payload) < 4 {
+			_ = req.Reply(false, nil)
+			return
+		}
+		cmdLen := binary.BigEndian.Uint32(req.Payload[:4])
+		cmdStr := string(req.Payload[4 : 4+cmdLen])
+		_ = req.Reply(true, nil)
+		_, _ = io.WriteString(ch, "exec:"+cmdStr+"\n")
+		var statusPayload [4]byte
+		_, _ = ch.SendRequest("exit-status", false, statusPayload[:])
+	case "subsystem":
+		if len(req.Payload) >= 4 {
+			n := binary.BigEndian.Uint32(req.Payload[:4])
+			if string(req.Payload[4:4+n]) == "sftp" {
+				_ = req.Reply(true, nil)
+				srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(rootDir))
+				if err == nil {
+					_ = srv.Serve()
+					_ = srv.Close()
+				}
+				return
+			}
+		}
+		_ = req.Reply(false, nil)
+	default:
+		_ = req.Reply(false, nil)
+	}
+}
+
+func TestSFTPFSReusesOneSSHConnection(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	port, pass, conns, sftpOpens, closedConns, dropAllConns := startCountingMockSSHServer(t, root)
+
+	target := driver.TargetEndpoint{
+		ID:   "vm1",
+		Host: "127.0.0.1",
+		Transport: schema.TransportSpec{
+			Type: "ssh",
+			Host: "127.0.0.1",
+			User: "candidate",
+			Port: port,
+		},
+		Capabilities: schema.TargetCapabilities{
+			Terminal: true,
+			Editor: &schema.EditorSpec{
+				Enabled:  true,
+				RootPath: root,
+			},
+		},
+		Metadata: map[string]any{
+			"sshPassword": pass,
+		},
+	}
+
+	// 1. Pooled TerraformDriver reuses 1 SSH connection and 1 SFTP subsystem across FS + Exec calls.
+	drv := NewTerraformDriver(t.TempDir())
+	drv.mu.Lock()
+	drv.sessions["sess-1"] = tfSession{
+		Session: driver.SessionContext{SessionID: "sess-1"},
+		Targets: []driver.TargetEndpoint{target},
+	}
+	drv.mu.Unlock()
+
+	fs1, err := drv.FileSystem(ctx, target)
+	if err != nil {
+		t.Fatalf("FileSystem: %v", err)
+	}
+	fPath := filepath.Join(root, "hello.txt")
+	if err := fs1.WriteFile(ctx, fPath, []byte("hello\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	fs2, err := drv.FileSystem(ctx, target)
+	if err != nil {
+		t.Fatalf("FileSystem 2: %v", err)
+	}
+	if _, err := fs2.List(ctx, root); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if _, err := fs2.Stat(ctx, fPath); err != nil {
+		t.Fatalf("Stat: %v", err)
+	}
+	if data, err := fs2.ReadFile(ctx, fPath); err != nil || string(data) != "hello\n" {
+		t.Fatalf("ReadFile: %q err=%v", string(data), err)
+	}
+	if res, err := drv.Exec(ctx, target, driver.ExecRequest{Cmd: "ping"}); err != nil || !strings.Contains(res.Stdout, "exec:ping") {
+		t.Fatalf("Exec: %+v err=%v", res, err)
+	}
+	if conns.Load() != 1 || sftpOpens.Load() != 1 {
+		t.Fatalf("expected 1 SSH conn and 1 SFTP subsystem, got conns=%d sftp=%d", conns.Load(), sftpOpens.Load())
+	}
+
+	// 2. Non-transport errors (missing directory) must not drop or redial the connection.
+	if _, err := fs2.List(ctx, filepath.Join(root, "missing")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected os.ErrNotExist, got %v", err)
+	}
+	if conns.Load() != 1 || sftpOpens.Load() != 1 {
+		t.Fatalf("missing dir caused reconnect: conns=%d sftp=%d", conns.Load(), sftpOpens.Load())
+	}
+
+	// 3. Concurrent List calls share the same single connection.
+	var wg sync.WaitGroup
+	errCh := make(chan error, 8)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fs, err := drv.FileSystem(ctx, target)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if _, err := fs.List(ctx, root); err != nil {
+				errCh <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent List error: %v", err)
+	}
+	if conns.Load() != 1 || sftpOpens.Load() != 1 {
+		t.Fatalf("concurrent List opened extra connections: conns=%d sftp=%d", conns.Load(), sftpOpens.Load())
+	}
+
+	// 4. Dropped connection transparently redials once and is reused afterwards.
+	dropAllConns()
+	deadline := time.Now().Add(2 * time.Second)
+	for closedConns.Load() < 1 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := fs2.List(ctx, root); err != nil {
+		t.Fatalf("List after drop: %v", err)
+	}
+	if _, err := fs2.List(ctx, root); err != nil {
+		t.Fatalf("second List after drop: %v", err)
+	}
+	if conns.Load() != 2 || sftpOpens.Load() != 2 {
+		t.Fatalf("expected single reconnect (2 conns, 2 sftp), got conns=%d sftp=%d", conns.Load(), sftpOpens.Load())
+	}
+
+	// 5. Teardown closes pooled connections for the session.
+	if err := drv.Teardown(ctx, driver.SessionContext{SessionID: "sess-1"}, nil); err != nil {
+		t.Fatalf("Teardown: %v", err)
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for closedConns.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if closedConns.Load() < 2 {
+		t.Fatalf("expected Teardown to close pooled connection, closed=%d", closedConns.Load())
+	}
+
+	// 6. Standalone NewSFTPFS reuses 1 connection across calls and closes on Close().
+	beforeConns := conns.Load()
+	beforeSFTP := sftpOpens.Load()
+	beforeClosed := closedConns.Load()
+	standalone, err := NewSFTPFS(target)
+	if err != nil {
+		t.Fatalf("NewSFTPFS: %v", err)
+	}
+	if _, err := standalone.List(ctx, root); err != nil {
+		t.Fatalf("standalone List 1: %v", err)
+	}
+	if _, err := standalone.List(ctx, root); err != nil {
+		t.Fatalf("standalone List 2: %v", err)
+	}
+	if conns.Load()-beforeConns != 1 || sftpOpens.Load()-beforeSFTP != 1 {
+		t.Fatalf("standalone NewSFTPFS did not reuse conn: delta conns=%d sftp=%d", conns.Load()-beforeConns, sftpOpens.Load()-beforeSFTP)
+	}
+	if err := standalone.Close(); err != nil {
+		t.Fatalf("standalone Close: %v", err)
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for closedConns.Load() <= beforeClosed && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if closedConns.Load() <= beforeClosed {
+		t.Fatalf("expected standalone Close to close connection, closed=%d before=%d", closedConns.Load(), beforeClosed)
 	}
 }

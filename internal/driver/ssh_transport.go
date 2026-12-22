@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,380 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
+
+const sshPoolIdleTimeout = 2 * time.Minute
+
+type sshPoolKey struct {
+	addr        string
+	user        string
+	authHash    [32]byte
+	targetID    string
+	hostKeyFile string
+	hostKeyID   string
+	promisedKey string
+}
+
+func makeSSHPoolKey(cfg sshTargetConfig) sshPoolKey {
+	promised, _ := cfg.target.Metadata[metaHostKey].(string)
+	hkFile := hostKeyFile(cfg.target)
+	return sshPoolKey{
+		addr:        cfg.Addr,
+		user:        cfg.User,
+		authHash:    sha256.Sum256([]byte(cfg.Password + "\x00" + cfg.PrivateKeyPEM)),
+		targetID:    cfg.target.ID,
+		hostKeyFile: hkFile,
+		hostKeyID:   hostKeyID(cfg.target, cfg.Addr),
+		promisedKey: promised,
+	}
+}
+
+type sshPool struct {
+	mu          sync.Mutex
+	entries     map[sshPoolKey]*sshPoolEntry
+	closed      bool
+	idleTimeout time.Duration
+}
+
+func newSSHPool() *sshPool {
+	return &sshPool{
+		entries:     make(map[sshPoolKey]*sshPoolEntry),
+		idleTimeout: sshPoolIdleTimeout,
+	}
+}
+
+func (p *sshPool) get(cfg sshTargetConfig) (*sshPoolEntry, error) {
+	key := makeSSHPoolKey(cfg)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, errors.New("ssh connection pool is closed")
+	}
+	if entry, ok := p.entries[key]; ok {
+		return entry, nil
+	}
+	entry := &sshPoolEntry{key: key, pool: p}
+	p.entries[key] = entry
+	return entry, nil
+}
+
+func (p *sshPool) closeTarget(target driver.TargetEndpoint) {
+	hkFile := hostKeyFile(target)
+	var toClose []*sshPoolEntry
+	p.mu.Lock()
+	for k, e := range p.entries {
+		if k.targetID == target.ID && k.hostKeyFile == hkFile {
+			delete(p.entries, k)
+			toClose = append(toClose, e)
+		}
+	}
+	p.mu.Unlock()
+	for _, e := range toClose {
+		e.close()
+	}
+}
+
+func (p *sshPool) Close() error {
+	p.mu.Lock()
+	p.closed = true
+	toClose := make([]*sshPoolEntry, 0, len(p.entries))
+	for _, e := range p.entries {
+		toClose = append(toClose, e)
+	}
+	clear(p.entries)
+	p.mu.Unlock()
+	for _, e := range toClose {
+		e.close()
+	}
+	return nil
+}
+
+type sshPoolEntry struct {
+	key        sshPoolKey
+	pool       *sshPool
+	dialMu     sync.Mutex
+	mu         sync.Mutex
+	sshClient  *ssh.Client
+	sftpClient *sftp.Client
+	inUse      int
+	idleTimer  *time.Timer
+	idleGen    uint64
+	closed     bool
+}
+
+func (e *sshPoolEntry) stopIdleLocked() {
+	e.idleGen++
+	if e.idleTimer != nil {
+		e.idleTimer.Stop()
+		e.idleTimer = nil
+	}
+}
+
+func (e *sshPoolEntry) releaseOnce() func() {
+	var once sync.Once
+	return func() {
+		once.Do(e.release)
+	}
+}
+
+func (e *sshPoolEntry) release() {
+	e.mu.Lock()
+	e.inUse--
+	if e.inUse == 0 && !e.closed && (e.sshClient != nil || e.sftpClient != nil) {
+		e.stopIdleLocked()
+		gen := e.idleGen
+		timeout := e.pool.idleTimeout
+		if timeout <= 0 {
+			timeout = sshPoolIdleTimeout
+		}
+		e.idleTimer = time.AfterFunc(timeout, func() {
+			e.closeIfIdle(gen)
+		})
+	}
+	e.mu.Unlock()
+}
+
+func (e *sshPoolEntry) closeIfIdle(gen uint64) {
+	e.mu.Lock()
+	if e.closed || e.inUse > 0 || e.idleGen != gen {
+		e.mu.Unlock()
+		return
+	}
+	sftpC := e.sftpClient
+	sshC := e.sshClient
+	e.sftpClient = nil
+	e.sshClient = nil
+	e.idleTimer = nil
+	e.idleGen++
+	e.mu.Unlock()
+	if sftpC != nil {
+		_ = sftpC.Close()
+	}
+	if sshC != nil {
+		_ = sshC.Close()
+	}
+}
+
+func (e *sshPoolEntry) dropClient(target *ssh.Client) {
+	e.mu.Lock()
+	if e.sshClient != target {
+		e.mu.Unlock()
+		return
+	}
+	sftpC := e.sftpClient
+	sshC := e.sshClient
+	e.sftpClient = nil
+	e.sshClient = nil
+	e.stopIdleLocked()
+	e.mu.Unlock()
+	if sftpC != nil {
+		_ = sftpC.Close()
+	}
+	if sshC != nil {
+		_ = sshC.Close()
+	}
+}
+
+func (e *sshPoolEntry) close() {
+	e.mu.Lock()
+	e.closed = true
+	sftpC := e.sftpClient
+	sshC := e.sshClient
+	e.sftpClient = nil
+	e.sshClient = nil
+	e.stopIdleLocked()
+	e.mu.Unlock()
+	if sftpC != nil {
+		_ = sftpC.Close()
+	}
+	if sshC != nil {
+		_ = sshC.Close()
+	}
+}
+
+func (e *sshPoolEntry) acquireSSH(ctx context.Context, cfg sshTargetConfig) (*ssh.Client, bool, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, nil, err
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, false, nil, errors.New("ssh connection closed")
+	}
+	if e.sshClient != nil {
+		e.stopIdleLocked()
+		e.inUse++
+		c := e.sshClient
+		e.mu.Unlock()
+		return c, true, e.releaseOnce(), nil
+	}
+	e.mu.Unlock()
+
+	e.dialMu.Lock()
+	defer e.dialMu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return nil, false, nil, err
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, false, nil, errors.New("ssh connection closed")
+	}
+	if e.sshClient != nil {
+		e.stopIdleLocked()
+		e.inUse++
+		c := e.sshClient
+		e.mu.Unlock()
+		return c, true, e.releaseOnce(), nil
+	}
+	e.mu.Unlock()
+
+	c, err := dialSSH(ctx, cfg)
+	if err != nil {
+		return nil, false, nil, err
+	}
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		_ = c.Close()
+		return nil, false, nil, errors.New("ssh connection closed")
+	}
+	e.stopIdleLocked()
+	e.sshClient = c
+	e.inUse++
+	e.mu.Unlock()
+
+	go func(client *ssh.Client) {
+		_ = client.Wait()
+		e.dropClient(client)
+	}(c)
+
+	return c, false, e.releaseOnce(), nil
+}
+
+func (e *sshPoolEntry) acquireSFTP(ctx context.Context, cfg sshTargetConfig) (*ssh.Client, *sftp.Client, bool, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, false, nil, err
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, nil, false, nil, errors.New("ssh connection closed")
+	}
+	if e.sshClient != nil && e.sftpClient != nil {
+		e.stopIdleLocked()
+		e.inUse++
+		sshC, sftpC := e.sshClient, e.sftpClient
+		e.mu.Unlock()
+		return sshC, sftpC, true, e.releaseOnce(), nil
+	}
+	e.mu.Unlock()
+
+	e.dialMu.Lock()
+	defer e.dialMu.Unlock()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, false, nil, err
+		}
+		e.mu.Lock()
+		if e.closed {
+			e.mu.Unlock()
+			return nil, nil, false, nil, errors.New("ssh connection closed")
+		}
+		if e.sshClient != nil && e.sftpClient != nil {
+			e.stopIdleLocked()
+			e.inUse++
+			sshC, sftpC := e.sshClient, e.sftpClient
+			e.mu.Unlock()
+			return sshC, sftpC, true, e.releaseOnce(), nil
+		}
+		sshC := e.sshClient
+		e.mu.Unlock()
+
+		reusedSSH := sshC != nil
+		if sshC == nil {
+			c, err := dialSSH(ctx, cfg)
+			if err != nil {
+				return nil, nil, false, nil, err
+			}
+			e.mu.Lock()
+			if e.closed {
+				e.mu.Unlock()
+				_ = c.Close()
+				return nil, nil, false, nil, errors.New("ssh connection closed")
+			}
+			e.stopIdleLocked()
+			e.sshClient = c
+			sshC = c
+			e.mu.Unlock()
+
+			go func(client *ssh.Client) {
+				_ = client.Wait()
+				e.dropClient(client)
+			}(c)
+		}
+
+		stopOnCancel := context.AfterFunc(ctx, func() { e.dropClient(sshC) })
+		sftpC, err := sftp.NewClient(sshC)
+		stopOnCancel()
+		if err != nil {
+			e.dropClient(sshC)
+			if ctx.Err() != nil {
+				return nil, nil, false, nil, fmt.Errorf("sftp client: %w", ctx.Err())
+			}
+			if reusedSSH && attempt == 0 {
+				continue
+			}
+			return nil, nil, false, nil, fmt.Errorf("sftp client: %w", err)
+		}
+
+		e.mu.Lock()
+		if e.closed {
+			e.mu.Unlock()
+			_ = sftpC.Close()
+			return nil, nil, false, nil, errors.New("ssh connection closed")
+		}
+		if e.sshClient != sshC {
+			e.mu.Unlock()
+			_ = sftpC.Close()
+			if attempt == 0 && ctx.Err() == nil {
+				continue
+			}
+			return nil, nil, false, nil, errors.New("ssh connection closed while opening sftp session")
+		}
+		e.stopIdleLocked()
+		e.sftpClient = sftpC
+		e.inUse++
+		e.mu.Unlock()
+		return sshC, sftpC, reusedSSH, e.releaseOnce(), nil
+	}
+	return nil, nil, false, nil, errors.New("failed to open sftp session")
+}
+
+func isSSHTransportErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, sftp.ErrSSHFxConnectionLost) ||
+		errors.Is(err, sftp.ErrSSHFxNoConnection) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		return true
+	}
+	var statusErr *sftp.StatusError
+	if errors.As(err, &statusErr) {
+		code := statusErr.FxCode()
+		return code == sftp.ErrSSHFxConnectionLost || code == sftp.ErrSSHFxNoConnection
+	}
+	return false
+}
 
 type sshTargetConfig struct {
 	Addr          string
@@ -169,12 +544,58 @@ func SSHExec(ctx context.Context, target driver.TargetEndpoint, req driver.ExecR
 	}
 	defer client.Close()
 
+	return sshExecOnClient(execCtx, client, target, req)
+}
+
+func sshExecWithPool(ctx context.Context, target driver.TargetEndpoint, req driver.ExecRequest, pool *sshPool) (*driver.ExecResult, error) {
+	execCtx := ctx
+	if req.Timeout > 0 {
+		var cancel context.CancelFunc
+		execCtx, cancel = context.WithTimeout(ctx, req.Timeout)
+		defer cancel()
+	}
+	cfg, err := parseSSHTargetConfig(target)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := pool.get(cfg)
+	if err != nil {
+		return nil, err
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		client, reused, release, err := entry.acquireSSH(execCtx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		stopOnCancel := context.AfterFunc(execCtx, func() { entry.dropClient(client) })
+		sess, err := client.NewSession()
+		stopOnCancel()
+		if err != nil {
+			release()
+			entry.dropClient(client)
+			if reused && attempt == 0 && execCtx.Err() == nil {
+				continue
+			}
+			return nil, fmt.Errorf("ssh new session: %w", err)
+		}
+		res, runErr := sshExecOnSession(execCtx, sess, target, req)
+		release()
+		return res, runErr
+	}
+	return nil, errors.New("ssh exec failed")
+}
+
+func sshExecOnClient(execCtx context.Context, client *ssh.Client, target driver.TargetEndpoint, req driver.ExecRequest) (*driver.ExecResult, error) {
 	stopOnCancel := closeOnCancel(execCtx, client)
 	sess, err := client.NewSession()
 	stopOnCancel()
 	if err != nil {
 		return nil, fmt.Errorf("ssh new session: %w", err)
 	}
+	return sshExecOnSession(execCtx, sess, target, req)
+}
+
+func sshExecOnSession(execCtx context.Context, sess *ssh.Session, target driver.TargetEndpoint, req driver.ExecRequest) (*driver.ExecResult, error) {
 	defer sess.Close()
 
 	cmdLine := req.Cmd
@@ -214,6 +635,8 @@ func SSHExec(ctx context.Context, target driver.TargetEndpoint, req driver.ExecR
 	select {
 	case <-execCtx.Done():
 		_ = sess.Signal(ssh.SIGKILL)
+		_ = sess.Close()
+		<-done
 		runErr = execCtx.Err()
 	case runErr = <-done:
 	}
@@ -347,14 +770,24 @@ func (s *SSHPtySession) Close() error {
 	return err
 }
 
-// SFTPFS implements root-jailed TargetFS over SFTP.
+// SFTPFS implements root-jailed TargetFS over SFTP, reusing one pooled SSH/SFTP connection.
 type SFTPFS struct {
-	target driver.TargetEndpoint
-	root   string
+	target   driver.TargetEndpoint
+	root     string
+	pool     *sshPool
+	ownsPool bool
 }
 
-// NewSFTPFS constructs a TargetFS backed by SFTP.
+// NewSFTPFS constructs a TargetFS backed by SFTP with its own connection pool.
 func NewSFTPFS(target driver.TargetEndpoint) (*SFTPFS, error) {
+	return newSFTPFS(target, newSSHPool(), true)
+}
+
+func newSFTPFSWithPool(target driver.TargetEndpoint, pool *sshPool) (*SFTPFS, error) {
+	return newSFTPFS(target, pool, false)
+}
+
+func newSFTPFS(target driver.TargetEndpoint, pool *sshPool, ownsPool bool) (*SFTPFS, error) {
 	if _, err := parseSSHTargetConfig(target); err != nil {
 		return nil, err
 	}
@@ -362,7 +795,35 @@ func NewSFTPFS(target driver.TargetEndpoint) (*SFTPFS, error) {
 	if target.Capabilities.Editor != nil && target.Capabilities.Editor.RootPath != "" {
 		root = target.Capabilities.Editor.RootPath
 	}
-	return &SFTPFS{target: target, root: filepath.ToSlash(filepath.Clean(root))}, nil
+	return &SFTPFS{
+		target:   target,
+		root:     filepath.ToSlash(filepath.Clean(root)),
+		pool:     pool,
+		ownsPool: ownsPool,
+	}, nil
+}
+
+// Close closes the underlying SSH connection if this SFTPFS owns its pool.
+func (fs *SFTPFS) Close() error {
+	if fs.ownsPool && fs.pool != nil {
+		return fs.pool.Close()
+	}
+	return nil
+}
+
+func runSFTPWithContext(ctx context.Context, sftpC *sftp.Client, sshC *ssh.Client, entry *sshPoolEntry, fn func(*sftp.Client) error) error {
+	done := make(chan error, 1)
+	go func() {
+		done <- fn(sftpC)
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		entry.dropClient(sshC)
+		<-done
+		return ctx.Err()
+	}
 }
 
 func (fs *SFTPFS) withClient(ctx context.Context, fn func(*sftp.Client) error) error {
@@ -370,19 +831,29 @@ func (fs *SFTPFS) withClient(ctx context.Context, fn func(*sftp.Client) error) e
 	if err != nil {
 		return err
 	}
-	sshClient, err := dialSSH(ctx, cfg)
+	entry, err := fs.pool.get(cfg)
 	if err != nil {
 		return err
 	}
-	defer sshClient.Close()
-	defer closeOnCancel(ctx, sshClient)()
-
-	sftpClient, err := sftp.NewClient(sshClient)
-	if err != nil {
-		return fmt.Errorf("sftp client: %w", err)
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		sshC, sftpC, reused, release, err := entry.acquireSFTP(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		opErr := runSFTPWithContext(ctx, sftpC, sshC, entry, fn)
+		release()
+		if opErr != nil && isSSHTransportErr(opErr) {
+			entry.dropClient(sshC)
+			if reused && attempt == 0 && ctx.Err() == nil {
+				continue
+			}
+		}
+		return opErr
 	}
-	defer sftpClient.Close()
-	return fn(sftpClient)
+	return errors.New("sftp operation failed")
 }
 
 func (fs *SFTPFS) resolve(reqPath string) (string, error) {
