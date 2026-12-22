@@ -135,7 +135,16 @@ var migrations = []string{
 		value TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	);`,
+	// Deleting a session could leave its answers, notes and report behind, because a cancelled request turned
+	// foreign keys off.
+	`DELETE FROM session_answers WHERE session_id NOT IN (SELECT id FROM sessions);
+	DELETE FROM session_reports WHERE session_id NOT IN (SELECT id FROM sessions);`,
 }
+
+// connectionSettings are SQLite settings that belong to a connection, not to the database file. They are part
+// of the address, so that every connection gets them: database/sql opens a new one when a query is cancelled,
+// which happens each time someone leaves a page while it loads.
+const connectionSettings = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(normal)"
 
 // appVersionMigration is the first migration that records which Urumi version applied it.
 const appVersionMigration = 8
@@ -198,7 +207,12 @@ func tightenSQLiteFiles(path string) error {
 // Open opens (or creates) the SQLite database at path, configures WAL + foreign keys, and applies migrations.
 func Open(path string) (*Store, error) {
 	isFileDB := path != ":memory:" && !strings.HasPrefix(path, "file:")
+	sep := "?"
 	if isFileDB {
+		// The driver takes what follows a ? as settings, and would open another file.
+		if strings.Contains(path, "?") {
+			return nil, fmt.Errorf("the database path %s has a ? in it, which isn't supported. Use another path", path)
+		}
 		dir := filepath.Dir(path)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("create store dir: %w", err)
@@ -218,7 +232,10 @@ func Open(path string) (*Store, error) {
 		}
 	}
 
-	db, err := sql.Open("sqlite", path)
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	db, err := sql.Open("sqlite", path+sep+connectionSettings)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
@@ -230,17 +247,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 
-	pragmas := []string{
-		"PRAGMA journal_mode = WAL;",
-		"PRAGMA foreign_keys = ON;",
-		"PRAGMA busy_timeout = 5000;",
-		"PRAGMA synchronous = NORMAL;",
-	}
-	for _, p := range pragmas {
-		if _, err := db.Exec(p); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("apply pragma %q: %w", p, err)
-		}
+	// Kept in the database file, so once is enough.
+	if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("turn on WAL: %w", err)
 	}
 
 	s := &Store{db: db}
