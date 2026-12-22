@@ -107,7 +107,7 @@ refused "Check that it exists" --version 0.0.0
 refused "not a version" --version "../x"
 refused "unknown option" --nope
 # Before 1.0 there is no latest release, so the script installs the newest preview. The other
-# versions are older than any real one, even the 0.0.0-SNAPSHOT-<commit> of a trial release.
+# versions are older than any real one, and than a trial release.
 fake_curl "https://github.com/Ranjandas/urumi/releases"
 feed 0.0.0-0 "$V" 0.0.0-0.1
 install --prefix "$T/preview" || die "install the newest preview"
