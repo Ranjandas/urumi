@@ -12,6 +12,10 @@ overrides:
   # monaco-editor 0.58 bundles dompurify 3.4.17, which has two advisories about SAFE_FOR_TEMPLATES. Urumi doesn't
   # use that option, but the fixed release changes nothing else. Remove this once monaco-editor depends on 3.5.0 or later.
   dompurify: "3.5.1"
+  # css-select, used by svgo in the docs build, still asks for 3.x, which has two advisories
+  # (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr) and no fix. Remove this once svgo's css-select
+  # depends on domutils 4.1.0 or later.
+  domutils: "4.1.2"
 
 allowBuilds:
   "@tailwindcss/oxide": true
