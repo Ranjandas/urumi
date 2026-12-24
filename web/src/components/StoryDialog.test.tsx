@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryDialog } from './StoryDialog';
+
+afterEach(cleanup);
 
 describe('StoryDialog', () => {
   it('shows the story with a slider for the blade', async () => {
