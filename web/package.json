@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@urumi/story": "workspace:*",
     "@urumi/tokens": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",
@@ -34,7 +34,7 @@
     "playwright-core": "^1.66.1",
     "tailwindcss": "^4.0.14",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
