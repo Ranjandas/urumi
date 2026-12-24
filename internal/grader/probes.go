@@ -246,7 +246,7 @@ func runCheckUnscrubbed(
 	if passed {
 		score = maxScore
 	} else if strings.EqualFold(renderedChk.Probe, "command") {
-		if reason := commandFailureReason(data, renderedChk.Assert, gotStr, scrubber); reason != "" {
+		if reason := commandFailureReason(data, gotStr, scrubber); reason != "" {
 			if gotStr != "" {
 				gotStr += " — " + reason
 			} else {
@@ -276,9 +276,9 @@ var ansiEscapeRE = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 // score reports and exports. Streams already present in the assertion result are omitted,
 // and stdout is omitted when parsing succeeded so large structured payloads (e.g. Terraform
 // state JSON) are not dumped into Got.
-func commandFailureReason(data map[string]any, assertMap map[string]any, gotStr string, scrubber *Scrubber) string {
-	skipStderr := assertMentionsStream(assertMap, gotStr, "stderr")
-	skipStdout := data["parsed"] != nil || assertMentionsStream(assertMap, gotStr, "stdout") || assertMentionsStream(assertMap, gotStr, "raw_stdout")
+func commandFailureReason(data map[string]any, gotStr string, scrubber *Scrubber) string {
+	skipStderr := strings.Contains(gotStr, "stderr=")
+	skipStdout := data["parsed"] != nil || strings.Contains(gotStr, "stdout=") || strings.Contains(gotStr, "raw_stdout=")
 
 	var parts []string
 	if !skipStderr {
@@ -299,13 +299,6 @@ func commandFailureReason(data map[string]any, assertMap map[string]any, gotStr 
 		return ""
 	}
 	return strings.Join(parts, "\n")
-}
-
-func assertMentionsStream(assertMap map[string]any, gotStr, name string) bool {
-	if _, ok := assertMap[name]; ok {
-		return true
-	}
-	return strings.Contains(gotStr, name+"=")
 }
 
 func cleanFailureStream(s string, scrubber *Scrubber) string {

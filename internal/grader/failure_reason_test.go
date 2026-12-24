@@ -19,7 +19,7 @@ func TestCommandFailureReason(t *testing.T) {
 			"raw_stdout": noisy,
 			"stderr":     "REAL-REASON\n",
 		}
-		got := commandFailureReason(data, map[string]any{"exit_code": 0}, "exit_code=1", scrubber)
+		got := commandFailureReason(data, "exit_code=1", scrubber)
 		if !strings.HasPrefix(got, "REAL-REASON") {
 			t.Fatalf("expected stderr first, got %q", got)
 		}
@@ -33,7 +33,7 @@ func TestCommandFailureReason(t *testing.T) {
 			"raw_stdout": "\x1b[31mfail: super-\x1b[0msecret-value\x1b[0m\n",
 			"stderr":     "",
 		}
-		got := commandFailureReason(data, map[string]any{"exit_code": 0}, "exit_code=1", scrubber)
+		got := commandFailureReason(data, "exit_code=1", scrubber)
 		if strings.Contains(got, "\x1b[") {
 			t.Fatalf("expected ANSI codes to be stripped, got %q", got)
 		}
@@ -48,7 +48,7 @@ func TestCommandFailureReason(t *testing.T) {
 			"parsed":     map[string]any{"resources": []any{}},
 			"stderr":     "",
 		}
-		if got := commandFailureReason(parsed, map[string]any{"cel": "false"}, "false", scrubber); got != "" {
+		if got := commandFailureReason(parsed, "false", scrubber); got != "" {
 			t.Fatalf("expected empty reason when parsed succeeded without stderr, got %q", got)
 		}
 
@@ -57,7 +57,7 @@ func TestCommandFailureReason(t *testing.T) {
 			"parsed":     nil,
 			"stderr":     "",
 		}
-		if got := commandFailureReason(unparsed, map[string]any{"exit_code": 0}, "exit_code=1", scrubber); got != "fail: not found" {
+		if got := commandFailureReason(unparsed, "exit_code=1", scrubber); got != "fail: not found" {
 			t.Fatalf("expected stdout when parse failed, got %q", got)
 		}
 	})
@@ -67,7 +67,7 @@ func TestCommandFailureReason(t *testing.T) {
 			"raw_stdout": "29\n",
 			"stderr":     "err detail\n",
 		}
-		got := commandFailureReason(data, map[string]any{"stdout": map[string]any{"equals": "31"}}, "stdout=29", scrubber)
+		got := commandFailureReason(data, "stdout=29", scrubber)
 		if strings.Contains(got, "29") {
 			t.Fatalf("expected stdout already in assertion result to be omitted, got %q", got)
 		}
@@ -100,13 +100,30 @@ func TestRunCheckIncludesCommandFailureReason(t *testing.T) {
 		ID:     "stdout-dup",
 		Probe:  "command",
 		Cmd:    "echo 29",
-		Assert: map[string]any{"stdout": map[string]any{"equals": "31"}},
+		Assert: map[string]any{"stdout": map[string]any{"eq": "31"}},
 	}
 	dupRes := runCheck(context.Background(), "", "", 0, dupChk, engine.RuntimeContext{}, nil, nil, false, nil, nil, scrubber)
 	if dupRes.Passed {
 		t.Fatalf("expected check to fail")
 	}
+	if !strings.Contains(dupRes.Got, "stdout=29") {
+		t.Fatalf("expected assertion Got to contain stdout=29, got %q", dupRes.Got)
+	}
 	if strings.Contains(dupRes.Got, " — ") {
 		t.Fatalf("expected stdout not to be duplicated in Got, got %q", dupRes.Got)
+	}
+
+	bothChk := schema.CheckSpec{
+		ID:     "exit-and-stdout",
+		Probe:  "command",
+		Cmd:    "echo 'fail: no tag'; exit 1",
+		Assert: map[string]any{"exit_code": 0, "stdout": map[string]any{"contains": "ok"}},
+	}
+	bothRes := runCheck(context.Background(), "", "", 0, bothChk, engine.RuntimeContext{}, nil, nil, false, nil, nil, scrubber)
+	if bothRes.Passed {
+		t.Fatalf("expected check to fail")
+	}
+	if !strings.Contains(bothRes.Got, "exit_code=1") || !strings.Contains(bothRes.Got, "fail: no tag") {
+		t.Fatalf("expected exit_code=1 and failure reason in Got when exit_code fails before stdout, got %q", bothRes.Got)
 	}
 }
