@@ -299,7 +299,7 @@ func PrepareSessionEnvPass1(
 	sessVars := urumiSessionEnvVars(workspace, home)
 	var hostEnv map[string]string
 	if cleanEnv {
-		hostEnv = driver.BuildEnvMap(os.Environ(), prof.Env, pass1Set, sessVars)
+		hostEnv = driver.BuildEnvMap(inheritedHostEnv(), prof.Env, pass1Set, sessVars)
 	} else {
 		hostEnv = driver.BuildEnvMap(nil, nil, pass1Set, sessVars)
 	}
@@ -437,7 +437,7 @@ func PrepareSessionEnvPass2(
 
 	sessVars := urumiSessionEnvVars(st.Workspace, st.Home)
 	if st.CleanEnv {
-		st.HostEnv = driver.BuildEnvMap(os.Environ(), prof.Env, renderedSet, hookEnv, sessVars)
+		st.HostEnv = driver.BuildEnvMap(inheritedHostEnv(), prof.Env, renderedSet, hookEnv, sessVars)
 	} else {
 		st.HostEnv = driver.BuildEnvMap(nil, nil, renderedSet, hookEnv, sessVars)
 	}
@@ -494,12 +494,18 @@ func ApplyPostStartHooks(
 
 	sessVars := urumiSessionEnvVars(st.Workspace, st.Home)
 	if st.CleanEnv {
-		st.HostEnv = driver.BuildEnvMap(os.Environ(), prof.Env, renderedSet, st.HookEnv, sessVars)
+		st.HostEnv = driver.BuildEnvMap(inheritedHostEnv(), prof.Env, renderedSet, st.HookEnv, sessVars)
 	} else {
 		st.HostEnv = driver.BuildEnvMap(nil, nil, renderedSet, st.HookEnv, sessVars)
 	}
 	applyToolPath(st)
 	return nil
+}
+
+// inheritedHostEnv returns the process environment with TERM normalized to xterm-256color
+// so allowlisted terminals do not inherit host types like xterm-ghostty that lack terminfo entries.
+func inheritedHostEnv() []string {
+	return append(os.Environ(), "TERM=xterm-256color")
 }
 
 func orderAndMapTargets(specs []schema.TargetSpec, provTargets map[string]driver.TargetEndpoint) ([]driver.TargetEndpoint, map[string]driver.TargetEndpoint) {
