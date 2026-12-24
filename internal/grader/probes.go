@@ -243,6 +243,14 @@ func runCheckUnscrubbed(
 	score := 0.0
 	if passed {
 		score = maxScore
+	} else if strings.EqualFold(renderedChk.Probe, "command") {
+		if reason := commandFailureReason(data, renderedChk.Parse, scrubber); reason != "" {
+			if gotStr != "" {
+				gotStr += " — " + reason
+			} else {
+				gotStr = reason
+			}
+		}
 	}
 
 	return CheckResult{
@@ -257,6 +265,34 @@ func runCheckUnscrubbed(
 		Got:         gotStr,
 		DurationMs:  durMs,
 	}
+}
+
+// commandFailureReason extracts a short, scrubbed stdout/stderr message from a failed
+// command check so failure reasons printed by pack scripts (e.g. `fail "..."`) appear in
+// score reports and exports. When parse is set, stdout is omitted to avoid dumping large
+// structured payloads such as Terraform state JSON.
+func commandFailureReason(data map[string]any, parseFormat string, scrubber *Scrubber) string {
+	var parts []string
+	if strings.TrimSpace(parseFormat) == "" {
+		if s, ok := data["raw_stdout"].(string); ok {
+			if trimmed := strings.TrimSpace(s); trimmed != "" {
+				parts = append(parts, trimmed)
+			}
+		}
+	}
+	if s, ok := data["stderr"].(string); ok {
+		if trimmed := strings.TrimSpace(s); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	msg := strings.Join(parts, "\n")
+	if scrubber != nil {
+		msg = scrubber.ScrubString(msg)
+	}
+	return truncateSummary(msg, 400)
 }
 
 func executeProbe(
