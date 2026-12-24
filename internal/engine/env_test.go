@@ -369,3 +369,49 @@ func TestEnsureSessionDirsAndRepairStateTreePermissions(t *testing.T) {
 		t.Fatalf("symlink target %s mode changed to %04o, expected untouched 0644", outside, info.Mode().Perm())
 	}
 }
+
+func TestAllowlistNormalizesHostTERM(t *testing.T) {
+	t.Setenv("TERM", "xterm-ghostty")
+	stateDir := t.TempDir()
+
+	prof := schema.ProfileSpec{
+		Env: &schema.EnvPolicy{
+			Inherit: "allowlist",
+			Allow:   []string{"PATH", "TERM"},
+		},
+	}
+	st, err := PrepareSessionEnvPass1("sess-term", "pack", t.TempDir(), "local", "30m", stateDir, prof)
+	if err != nil {
+		t.Fatalf("PrepareSessionEnvPass1: %v", err)
+	}
+	if got := st.HostEnv["TERM"]; got != "xterm-256color" {
+		t.Fatalf("pass1 allowlist TERM = %q, want xterm-256color", got)
+	}
+	if _, _, _, err := PrepareSessionEnvPass2(st, prof, nil, nil, nil); err != nil {
+		t.Fatalf("PrepareSessionEnvPass2: %v", err)
+	}
+	if got := st.HostEnv["TERM"]; got != "xterm-256color" {
+		t.Fatalf("pass2 allowlist TERM = %q, want xterm-256color", got)
+	}
+	if err := ApplyPostStartHooks(st, prof, nil, nil, nil); err != nil {
+		t.Fatalf("ApplyPostStartHooks: %v", err)
+	}
+	if got := st.HostEnv["TERM"]; got != "xterm-256color" {
+		t.Fatalf("post_start allowlist TERM = %q, want xterm-256color", got)
+	}
+
+	profOverride := schema.ProfileSpec{
+		Env: &schema.EnvPolicy{
+			Inherit: "allowlist",
+			Allow:   []string{"PATH", "TERM"},
+			Set:     map[string]string{"TERM": "vt100"},
+		},
+	}
+	stOverride, err := PrepareSessionEnvPass1("sess-term-override", "pack", t.TempDir(), "local", "30m", t.TempDir(), profOverride)
+	if err != nil {
+		t.Fatalf("PrepareSessionEnvPass1 override: %v", err)
+	}
+	if got := stOverride.HostEnv["TERM"]; got != "vt100" {
+		t.Fatalf("explicit env.set.TERM = %q, want vt100", got)
+	}
+}

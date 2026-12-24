@@ -63,6 +63,39 @@ func TestKindPreflightRuns(t *testing.T) {
 	}
 }
 
+func TestKindOpenPTYOverridesHostTERM(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell")
+	}
+	t.Setenv("TERM", "xterm-ghostty")
+	drv := NewKindDriver()
+	target := pkgdriver.TargetEndpoint{
+		Transport: schema.TransportSpec{Type: "local-pty", Shell: []string{"/bin/sh"}},
+	}
+
+	readTERM := func(env map[string]string) string {
+		t.Helper()
+		sess, err := drv.OpenPTY(context.Background(), target, pkgdriver.PTYOptions{Rows: 24, Cols: 80, Env: env})
+		if err != nil {
+			t.Fatalf("OpenPTY: %v", err)
+		}
+		if _, err := io.WriteString(sess, "printf 'TERM=%s\\n' \"$TERM\"; exit\n"); err != nil {
+			_ = sess.Close()
+			t.Fatalf("PTY write: %v", err)
+		}
+		raw, _ := io.ReadAll(sess)
+		_ = sess.Close()
+		return string(raw)
+	}
+
+	if out := readTERM(nil); !strings.Contains(out, "TERM=xterm-256color") {
+		t.Fatalf("expected host TERM=xterm-ghostty to be overridden, got %q", out)
+	}
+	if out := readTERM(map[string]string{"TERM": "screen-256color"}); !strings.Contains(out, "TERM=screen-256color") {
+		t.Fatalf("expected explicit opts.Env TERM to win, got %q", out)
+	}
+}
+
 // Other users of the computer can read a program's arguments, so no value may be in them.
 func TestEnvStaysOutOfDockerArguments(t *testing.T) {
 	if runtime.GOOS == "windows" {

@@ -49,6 +49,7 @@ done
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("DOCKER_HOST", "")
+	t.Setenv("TERM", "xterm-ghostty")
 
 	drv := NewComposeDriver(t.TempDir())
 	check := func(t *testing.T, out string) {
@@ -85,7 +86,11 @@ done
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	check(t, strings.ReplaceAll(string(out), "\r\n", "\n"))
+	outStr := strings.ReplaceAll(string(out), "\r\n", "\n")
+	check(t, outStr)
+	if !strings.Contains(outStr, "TERM=xterm-256color") {
+		t.Errorf("expected TERM=xterm-256color in docker exec PTY env file, got:\n%s", outStr)
+	}
 
 	if _, err := NewDockerExecEnv(map[string]string{"PATH": "a\nb"}); err == nil {
 		t.Error("a docker variable with two lines was accepted; an env file can't hold it")

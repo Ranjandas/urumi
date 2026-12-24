@@ -346,6 +346,9 @@ func (d *KindDriver) OpenPTY(ctx context.Context, target pkgdriver.TargetEndpoin
 		shell = target.Transport.Shell
 	}
 	env := injectKubeconfigEnv(target, opts.Env)
+	if env["TERM"] == "" {
+		env["TERM"] = "xterm-256color"
+	}
 	workdir := opts.Workdir
 	if workdir == "" {
 		workdir = target.Transport.Workdir
@@ -381,9 +384,7 @@ func (d *KindDriver) OpenPTY(ctx context.Context, target pkgdriver.TargetEndpoin
 		if workdir != "" {
 			cmd.Dir = workdir
 		}
-		procEnv := mergeProcessEnv(os.Environ(), env)
-		procEnv = append(procEnv, "TERM=xterm-256color")
-		cmd.Env = procEnv
+		cmd.Env = mergeProcessEnv(os.Environ(), env)
 	}
 
 	sess, err := terminal.Start(ctx, cmd, opts.Rows, opts.Cols)

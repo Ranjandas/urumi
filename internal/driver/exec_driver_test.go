@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -500,6 +501,41 @@ func TestLocalCleanEnvIsolation(t *testing.T) {
 	}
 	if !strings.Contains(out, "EXPLICIT=pty-value") || !strings.Contains(out, "TERM=xterm-256color") {
 		t.Fatalf("expected EXPLICIT=pty-value and default TERM in CleanEnv PTY, got %q", out)
+	}
+}
+
+func TestLocalOpenPTYOverridesHostTERM(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell test")
+	}
+	t.Setenv("TERM", "xterm-ghostty")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ep := driver.TargetEndpoint{
+		ID:        "host",
+		Transport: schema.TransportSpec{Type: "local-pty", Shell: []string{"/bin/sh"}},
+	}
+
+	readTERM := func(env map[string]string) string {
+		t.Helper()
+		sess, err := LocalOpenPTY(ctx, ep, driver.PTYOptions{Rows: 24, Cols: 80, Env: env})
+		if err != nil {
+			t.Fatalf("LocalOpenPTY: %v", err)
+		}
+		if _, err := io.WriteString(sess, "printf 'TERM=%s\\n' \"$TERM\"; exit\n"); err != nil {
+			_ = sess.Close()
+			t.Fatalf("PTY write: %v", err)
+		}
+		raw, _ := io.ReadAll(sess)
+		_ = sess.Close()
+		return string(raw)
+	}
+
+	if out := readTERM(nil); !strings.Contains(out, "TERM=xterm-256color") {
+		t.Fatalf("expected host TERM=xterm-ghostty to be overridden, got %q", out)
+	}
+	if out := readTERM(map[string]string{"TERM": "screen-256color"}); !strings.Contains(out, "TERM=screen-256color") {
+		t.Fatalf("expected explicit opts.Env TERM to win, got %q", out)
 	}
 }
 

@@ -351,7 +351,14 @@ func (d *ComposeDriver) OpenPTY(ctx context.Context, target driver.TargetEndpoin
 	if workdir != "" {
 		args = append(args, "-w", workdir)
 	}
-	env, err := NewDockerExecEnv(opts.Env)
+	ptyEnv := make(map[string]string, len(opts.Env)+1)
+	for k, v := range opts.Env {
+		ptyEnv[k] = v
+	}
+	if ptyEnv["TERM"] == "" {
+		ptyEnv["TERM"] = "xterm-256color"
+	}
+	env, err := NewDockerExecEnv(ptyEnv)
 	if err != nil {
 		return nil, err
 	}
