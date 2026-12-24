@@ -1,45 +1,112 @@
 package grader
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/Ranjandas/urumi/internal/engine"
+	"github.com/Ranjandas/urumi/pkg/schema"
 )
 
 func TestCommandFailureReason(t *testing.T) {
 	scrubber := NewScrubber()
 	scrubber.Add("super-secret-value")
 
-	t.Run("includes trimmed stdout and stderr when parse is empty", func(t *testing.T) {
+	t.Run("prefers stderr and keeps tail of noisy stdout", func(t *testing.T) {
+		noisy := strings.Repeat("line\n", 150) + "STDOUT-END"
 		data := map[string]any{
-			"raw_stdout": "  s3.txt doesn't have two bucket names\n",
-			"stderr":     "token=super-secret-value\n",
+			"raw_stdout": noisy,
+			"stderr":     "REAL-REASON\n",
 		}
-		got := commandFailureReason(data, "", scrubber)
-		if !strings.Contains(got, "s3.txt doesn't have two bucket names") {
-			t.Fatalf("expected stdout reason, got %q", got)
+		got := commandFailureReason(data, map[string]any{"exit_code": 0}, "exit_code=1", scrubber)
+		if !strings.HasPrefix(got, "REAL-REASON") {
+			t.Fatalf("expected stderr first, got %q", got)
 		}
-		if strings.Contains(got, "super-secret-value") || !strings.Contains(got, RedactedPlaceholder) {
-			t.Fatalf("expected secret to be redacted, got %q", got)
+		if !strings.Contains(got, "STDOUT-END") {
+			t.Fatalf("expected tail of stdout to be kept, got %q", got)
 		}
 	})
 
-	t.Run("omits stdout when parse format is set", func(t *testing.T) {
+	t.Run("strips ANSI codes before scrubbing secrets", func(t *testing.T) {
 		data := map[string]any{
-			"raw_stdout": `{"resources":[]}`,
+			"raw_stdout": "\x1b[31mfail: super-\x1b[0msecret-value\x1b[0m\n",
 			"stderr":     "",
 		}
-		if got := commandFailureReason(data, "json", scrubber); got != "" {
-			t.Fatalf("expected empty reason for json-parsed stdout without stderr, got %q", got)
+		got := commandFailureReason(data, map[string]any{"exit_code": 0}, "exit_code=1", scrubber)
+		if strings.Contains(got, "\x1b[") {
+			t.Fatalf("expected ANSI codes to be stripped, got %q", got)
+		}
+		if strings.Contains(got, "secret-value") || !strings.Contains(got, RedactedPlaceholder) {
+			t.Fatalf("expected secret split by ANSI code to be redacted, got %q", got)
 		}
 	})
 
-	t.Run("includes stderr even when parse format is set", func(t *testing.T) {
-		data := map[string]any{
+	t.Run("omits stdout only when parsed succeeded", func(t *testing.T) {
+		parsed := map[string]any{
 			"raw_stdout": `{"resources":[]}`,
-			"stderr":     "boom on line 3\n",
+			"parsed":     map[string]any{"resources": []any{}},
+			"stderr":     "",
 		}
-		if got := commandFailureReason(data, "json", scrubber); got != "boom on line 3" {
-			t.Fatalf("expected stderr reason, got %q", got)
+		if got := commandFailureReason(parsed, map[string]any{"cel": "false"}, "false", scrubber); got != "" {
+			t.Fatalf("expected empty reason when parsed succeeded without stderr, got %q", got)
+		}
+
+		unparsed := map[string]any{
+			"raw_stdout": "fail: not found\n",
+			"parsed":     nil,
+			"stderr":     "",
+		}
+		if got := commandFailureReason(unparsed, map[string]any{"exit_code": 0}, "exit_code=1", scrubber); got != "fail: not found" {
+			t.Fatalf("expected stdout when parse failed, got %q", got)
 		}
 	})
+
+	t.Run("omits stream already shown by assertion", func(t *testing.T) {
+		data := map[string]any{
+			"raw_stdout": "29\n",
+			"stderr":     "err detail\n",
+		}
+		got := commandFailureReason(data, map[string]any{"stdout": map[string]any{"equals": "31"}}, "stdout=29", scrubber)
+		if strings.Contains(got, "29") {
+			t.Fatalf("expected stdout already in assertion result to be omitted, got %q", got)
+		}
+		if got != "err detail" {
+			t.Fatalf("expected stderr to remain, got %q", got)
+		}
+	})
+}
+
+func TestRunCheckIncludesCommandFailureReason(t *testing.T) {
+	scrubber := NewScrubber()
+	chk := schema.CheckSpec{
+		ID:     "noisy-fail",
+		Probe:  "command",
+		Cmd:    "seq 1 300; echo REAL-REASON >&2; exit 1",
+		Assert: map[string]any{"exit_code": 0},
+	}
+	res := runCheck(context.Background(), "", "", 0, chk, engine.RuntimeContext{}, nil, nil, false, nil, nil, scrubber)
+	if res.Passed {
+		t.Fatalf("expected check to fail")
+	}
+	if !strings.Contains(res.Got, "exit_code=1") {
+		t.Fatalf("expected exit_code=1 in Got, got %q", res.Got)
+	}
+	if !strings.Contains(res.Got, "REAL-REASON") {
+		t.Fatalf("expected stderr reason REAL-REASON in Got, got %q", res.Got)
+	}
+
+	dupChk := schema.CheckSpec{
+		ID:     "stdout-dup",
+		Probe:  "command",
+		Cmd:    "echo 29",
+		Assert: map[string]any{"stdout": map[string]any{"equals": "31"}},
+	}
+	dupRes := runCheck(context.Background(), "", "", 0, dupChk, engine.RuntimeContext{}, nil, nil, false, nil, nil, scrubber)
+	if dupRes.Passed {
+		t.Fatalf("expected check to fail")
+	}
+	if strings.Contains(dupRes.Got, " — ") {
+		t.Fatalf("expected stdout not to be duplicated in Got, got %q", dupRes.Got)
+	}
 }

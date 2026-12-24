@@ -629,7 +629,7 @@ export function ScoreReport({
                                     </div>
                                   )}
                                   {chk.got && (
-                                    <div className="break-all">
+                                    <div className="break-all whitespace-pre-wrap">
                                       <span className="text-[var(--ink3)]">Got: </span>
                                       {chk.got}
                                     </div>

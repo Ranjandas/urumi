@@ -17,12 +17,14 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/runcmd"
@@ -244,7 +246,7 @@ func runCheckUnscrubbed(
 	if passed {
 		score = maxScore
 	} else if strings.EqualFold(renderedChk.Probe, "command") {
-		if reason := commandFailureReason(data, renderedChk.Parse, scrubber); reason != "" {
+		if reason := commandFailureReason(data, renderedChk.Assert, gotStr, scrubber); reason != "" {
 			if gotStr != "" {
 				gotStr += " — " + reason
 			} else {
@@ -267,32 +269,67 @@ func runCheckUnscrubbed(
 	}
 }
 
-// commandFailureReason extracts a short, scrubbed stdout/stderr message from a failed
+var ansiEscapeRE = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// commandFailureReason extracts a short, scrubbed tail of stderr/stdout from a failed
 // command check so failure reasons printed by pack scripts (e.g. `fail "..."`) appear in
-// score reports and exports. When parse is set, stdout is omitted to avoid dumping large
-// structured payloads such as Terraform state JSON.
-func commandFailureReason(data map[string]any, parseFormat string, scrubber *Scrubber) string {
+// score reports and exports. Streams already present in the assertion result are omitted,
+// and stdout is omitted when parsing succeeded so large structured payloads (e.g. Terraform
+// state JSON) are not dumped into Got.
+func commandFailureReason(data map[string]any, assertMap map[string]any, gotStr string, scrubber *Scrubber) string {
+	skipStderr := assertMentionsStream(assertMap, gotStr, "stderr")
+	skipStdout := data["parsed"] != nil || assertMentionsStream(assertMap, gotStr, "stdout") || assertMentionsStream(assertMap, gotStr, "raw_stdout")
+
 	var parts []string
-	if strings.TrimSpace(parseFormat) == "" {
-		if s, ok := data["raw_stdout"].(string); ok {
-			if trimmed := strings.TrimSpace(s); trimmed != "" {
-				parts = append(parts, trimmed)
+	if !skipStderr {
+		if s, ok := data["stderr"].(string); ok {
+			if cleaned := cleanFailureStream(s, scrubber); cleaned != "" {
+				parts = append(parts, cleaned)
 			}
 		}
 	}
-	if s, ok := data["stderr"].(string); ok {
-		if trimmed := strings.TrimSpace(s); trimmed != "" {
-			parts = append(parts, trimmed)
+	if !skipStdout {
+		if s, ok := data["raw_stdout"].(string); ok {
+			if cleaned := cleanFailureStream(s, scrubber); cleaned != "" {
+				parts = append(parts, cleaned)
+			}
 		}
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	msg := strings.Join(parts, "\n")
-	if scrubber != nil {
-		msg = scrubber.ScrubString(msg)
+	return strings.Join(parts, "\n")
+}
+
+func assertMentionsStream(assertMap map[string]any, gotStr, name string) bool {
+	if _, ok := assertMap[name]; ok {
+		return true
 	}
-	return truncateSummary(msg, 400)
+	return strings.Contains(gotStr, name+"=")
+}
+
+func cleanFailureStream(s string, scrubber *Scrubber) string {
+	// Strip ANSI codes before scrubbing so colour codes inside a secret cannot defeat redaction.
+	s = ansiEscapeRE.ReplaceAllString(s, "")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if scrubber != nil {
+		s = scrubber.ScrubString(s)
+	}
+	return truncateTail(s, 400)
+}
+
+func truncateTail(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return "..." + s[start:]
 }
 
 func executeProbe(
