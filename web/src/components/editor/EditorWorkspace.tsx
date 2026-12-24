@@ -419,13 +419,42 @@ export function EditorWorkspace({
     }
   };
 
+  // treeRootOf returns the folder at the top of a target's tree, as an absolute path.
+  const treeRootOf = useCallback(
+    (targetId: string): string | null => {
+      const rootEntries = entriesRef.current[tabKey(targetId, '.')];
+      const absolute = rootEntries?.find((e) => e.path.startsWith('/'));
+      if (absolute) return parentDir(absolute.path);
+      const rootPath = editorTargets.find((t) => t.id === targetId)?.capabilities?.editor?.rootPath;
+      return rootPath?.startsWith('/') ? rootPath : null;
+    },
+    [editorTargets],
+  );
+
+  // absolutePath makes paths comparable. Question links and New file open tabs by a path from the top
+  // folder, but tree entries have absolute paths.
+  const absolutePath = useCallback(
+    (targetId: string, path: string): string => {
+      const root = path.startsWith('/') ? null : treeRootOf(targetId);
+      return root ? joinPath(root, path) : path;
+    },
+    [treeRootOf],
+  );
+
   const openFile = useCallback(
     async (targetId: string, rawPath: string) => {
       const cleanPath = rawPath.replace(/^\.\//, '');
       const key = tabKey(targetId, cleanPath);
-      const existing = openTabs.find((t) => t.key === key);
+      // The file may be open already under the other form of its path.
+      const findTab = () =>
+        tabsRef.current.find(
+          (t) =>
+            t.targetId === targetId &&
+            absolutePath(targetId, t.path) === absolutePath(targetId, cleanPath),
+        );
+      const existing = findTab();
       if (existing) {
-        setActiveTabKey(key); // which also checks whether the file changed
+        setActiveTabKey(existing.key); // which also checks whether the file changed
         setEditorError(null);
         return;
       }
@@ -445,18 +474,16 @@ export function EditorWorkspace({
           readOnly: res.binary,
           version: res.version,
         };
-        setOpenTabs((prev) => {
-          if (prev.some((t) => t.key === key)) return prev;
-          return [...prev, tab];
-        });
-        setActiveTabKey(key);
+        const openedMeanwhile = findTab();
+        if (!openedMeanwhile) setOpenTabs((prev) => [...prev, tab]);
+        setActiveTabKey(openedMeanwhile?.key ?? key);
       } catch (err) {
         setEditorError(
           err instanceof Error ? `Open ${cleanPath}: ${err.message}` : `Unable to read ${cleanPath}`,
         );
       }
     },
-    [openTabs, sessionId],
+    [absolutePath, sessionId, setOpenTabs],
   );
 
   useEffect(() => {
@@ -733,20 +760,11 @@ export function EditorWorkspace({
     }
   };
 
-  // The folder at the top of the tree, as an absolute path, so that tabs opened by a relative path
-  // (from a question link) can be matched to tree entries, which have absolute paths.
-  const treeRoot = useMemo(() => {
-    const rootEntries = entriesByDir[tabKey(selectedTargetId, '.')];
-    const absolute = rootEntries?.find((e) => e.path.startsWith('/'));
-    if (absolute) return parentDir(absolute.path);
-    const rootPath = editorTargets.find((t) => t.id === selectedTargetId)?.capabilities?.editor
-      ?.rootPath;
-    return rootPath?.startsWith('/') ? rootPath : null;
-  }, [entriesByDir, editorTargets, selectedTargetId]);
+  const treeRoot = treeRootOf(selectedTargetId);
 
   const tabIsUnder = (tab: OpenFileTab, base: string): string | null => {
     if (tab.targetId !== selectedTargetId) return null;
-    const abs = tab.path.startsWith('/') || !treeRoot ? tab.path : joinPath(treeRoot, tab.path);
+    const abs = absolutePath(tab.targetId, tab.path);
     return isSameOrInside(abs, base) ? abs : null;
   };
 
@@ -798,9 +816,41 @@ export function EditorWorkspace({
     cancelRename();
   };
 
+  // moveTabs gives the open tabs as they are after a move: they follow the file, or the files in the
+  // folder, to the new path. A tab that already had a new path is replaced, because its file is gone.
+  const moveTabs = (entry: FileEntry, to: string) => {
+    const moved = new Map<string, OpenFileTab>();
+    const taken = new Set<string>();
+    for (const tab of tabsRef.current) {
+      const abs = tabIsUnder(tab, entry.path);
+      if (abs === null) continue;
+      const path = to + abs.slice(entry.path.length);
+      taken.add(path);
+      moved.set(tab.key, {
+        ...tab,
+        key: tabKey(tab.targetId, path),
+        path,
+        name: path.split('/').pop() || path,
+        language: detectMonacoLanguage(path),
+      });
+    }
+    const replaced = tabsRef.current.filter(
+      (t) =>
+        !moved.has(t.key) &&
+        t.targetId === selectedTargetId &&
+        taken.has(absolutePath(t.targetId, t.path)),
+    );
+    const tabs = tabsRef.current
+      .filter((t) => !replaced.includes(t))
+      .map((t) => moved.get(t.key) ?? t);
+    return { tabs, moved, replaced };
+  };
+
   // moveEntry renames or moves a file or folder, and open tabs follow it. It returns 'exists' when
   // something already has the new path, or an error message, or null when the move worked.
   const moveEntry = async (entry: FileEntry, to: string): Promise<string | null> => {
+    const unsaved = moveTabs(entry, to).replaced.find(isUnsaved);
+    if (unsaved) return `${unsaved.name} is open with unsaved edits. Save or close it first.`;
     try {
       await apiClient.fsRename(sessionId, selectedTargetId, entry.path, to);
     } catch (err) {
@@ -809,26 +859,14 @@ export function EditorWorkspace({
         : errorText(err, entry.path === to ? 'Rename failed' : 'Move failed');
     }
 
-    // Open tabs follow the file, or the files in the folder, to the new path.
-    const moved = new Map<string, string>();
-    const nextTabs = openTabs.map((tab) => {
-      const abs = tabIsUnder(tab, entry.path);
-      if (abs === null) return tab;
-      const newPath = to + abs.slice(entry.path.length);
-      const newKey = tabKey(tab.targetId, newPath);
-      moved.set(tab.key, newKey);
-      return {
-        ...tab,
-        key: newKey,
-        path: newPath,
-        name: newPath.split('/').pop() || newPath,
-        language: detectMonacoLanguage(newPath),
-      };
-    });
+    const { tabs, moved, replaced } = moveTabs(entry, to);
     if (moved.size > 0) {
-      setOpenTabs(nextTabs);
-      const activeMoved = moved.get(activeTabKey);
-      if (activeMoved) setActiveTabKey(activeMoved);
+      setOpenTabs(tabs);
+      const oldPath = replaced.find((t) => t.key === activeTabKey);
+      const next = oldPath
+        ? tabKey(oldPath.targetId, absolutePath(oldPath.targetId, oldPath.path))
+        : moved.get(activeTabKey)?.key;
+      if (next) setActiveTabKey(next);
     }
     if (entry.isDir) forgetTreeState(entry.path, to);
     setRefreshSeq((n) => n + 1);
@@ -1041,12 +1079,14 @@ export function EditorWorkspace({
   const dirtyPaths = useMemo(() => {
     const set = new Set<string>();
     for (const t of openTabs) {
-      if (t.content !== t.savedContent) {
-        set.add(t.key);
-      }
+      if (isUnsaved(t)) set.add(tabKey(t.targetId, absolutePath(t.targetId, t.path)));
     }
     return set;
-  }, [openTabs]);
+    // entriesByDir: the tree's top folder may only be known once it is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTabs, entriesByDir, absolutePath]);
+  const activeEntryKey =
+    activeTab && tabKey(activeTab.targetId, absolutePath(activeTab.targetId, activeTab.path));
 
   const renderTreeEntries = (dirPath: string, depth: number): ReactNode => {
     const entries = entriesByDir[tabKey(selectedTargetId, dirPath)] ?? [];
@@ -1058,7 +1098,7 @@ export function EditorWorkspace({
     return entries.map((entry) => {
       const entryKey = tabKey(selectedTargetId, entry.path);
       const isExpanded = expandedDirs[entryKey] ?? false;
-      const isSelected = activeTabKey === entryKey;
+      const isSelected = activeEntryKey === entryKey;
       const isDirty = dirtyPaths.has(entryKey);
       const indent = entry.isDir ? 10 + depth * 12 : 26 + depth * 12;
 
