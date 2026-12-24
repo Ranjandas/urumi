@@ -17,12 +17,14 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Ranjandas/urumi/internal/engine"
 	"github.com/Ranjandas/urumi/internal/runcmd"
@@ -243,6 +245,14 @@ func runCheckUnscrubbed(
 	score := 0.0
 	if passed {
 		score = maxScore
+	} else if strings.EqualFold(renderedChk.Probe, "command") {
+		if reason := commandFailureReason(data, gotStr, scrubber); reason != "" {
+			if gotStr != "" {
+				gotStr += " — " + reason
+			} else {
+				gotStr = reason
+			}
+		}
 	}
 
 	return CheckResult{
@@ -257,6 +267,62 @@ func runCheckUnscrubbed(
 		Got:         gotStr,
 		DurationMs:  durMs,
 	}
+}
+
+var ansiEscapeRE = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// commandFailureReason extracts a short, scrubbed tail of stderr/stdout from a failed
+// command check so failure reasons printed by pack scripts (e.g. `fail "..."`) appear in
+// score reports and exports. Streams already present in the assertion result are omitted,
+// and stdout is omitted when parsing succeeded so large structured payloads (e.g. Terraform
+// state JSON) are not dumped into Got.
+func commandFailureReason(data map[string]any, gotStr string, scrubber *Scrubber) string {
+	skipStderr := strings.Contains(gotStr, "stderr=")
+	skipStdout := data["parsed"] != nil || strings.Contains(gotStr, "stdout=") || strings.Contains(gotStr, "raw_stdout=")
+
+	var parts []string
+	if !skipStderr {
+		if s, ok := data["stderr"].(string); ok {
+			if cleaned := cleanFailureStream(s, scrubber); cleaned != "" {
+				parts = append(parts, cleaned)
+			}
+		}
+	}
+	if !skipStdout {
+		if s, ok := data["raw_stdout"].(string); ok {
+			if cleaned := cleanFailureStream(s, scrubber); cleaned != "" {
+				parts = append(parts, cleaned)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "\n")
+}
+
+func cleanFailureStream(s string, scrubber *Scrubber) string {
+	// Strip ANSI codes before scrubbing so colour codes inside a secret cannot defeat redaction.
+	s = ansiEscapeRE.ReplaceAllString(s, "")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if scrubber != nil {
+		s = scrubber.ScrubString(s)
+	}
+	return truncateTail(s, 400)
+}
+
+func truncateTail(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	start := len(s) - maxBytes
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return "..." + s[start:]
 }
 
 func executeProbe(
