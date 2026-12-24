@@ -5,6 +5,23 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.9.0
+
+A small preview that makes failed checks easier to understand and fixes lab terminals opened from some terminal apps. Your attempts and reports from 0.8 are kept, and the database doesn't change. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Taking scenarios**
+
+- **See why a check failed:** When a check that runs a command fails, the result now includes the end of what the command printed, such as the pack's own error message. Before, it often showed only `exit_code=1`. You see it when you run a check, in the score report and in exports. Secrets are hidden as in other results, and long output is cut to its last 400 bytes.
+- **Lab terminals work from any terminal app:** Labs no longer take the `TERM` value of the terminal that you started Urumi from. Commands such as `clear` failed in labs when Urumi was started from Ghostty, for example. Labs now use `xterm-256color`.
+
+**For pack authors**
+
+- What a failing check command prints can now appear in the person's results, so don't print the answer there.
+
+**Maintainers and internals**
+
+- Updated the Go and web dependencies, and fixed known vulnerabilities in a package that only the documentation build uses.
+
 ## 0.8.0
 
 A preview focused on keeping the Library tidy, faster initial page loads, and cleaner internals. Your attempts and reports from 0.7 are kept, though the first start upgrades the database to store per-pack visibility so Urumi 0.7 can't open it afterward (Urumi writes a backup to `~/.urumi/urumi.db.before-upgrade` first; see [Go back after an upgrade](/get-started/install/#go-back-after-an-upgrade)). To install it, see [Install a preview](/get-started/install/#install-a-preview).

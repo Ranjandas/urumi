@@ -24,7 +24,7 @@ var released = []struct {
 	{"0.1.0", 11, "d07aab949750c8443cfb06e3af65639fcff7a8b6876359a1279a42805406b7c9"},
 	{"0.2.0 to 0.5.0", 12, "97c2be906c513eb7212b581f1fe9fea6cca1ea7f67755e3235b82382dc39bbcf"},
 	{"0.6.0 to 0.7.0", 13, "94c3eff8644a9f09cfc3283589ddbbf0c5bc78b583bc1dc09df700f3308401fe"},
-	{"0.8.0", 14, "56c5622bcd1c8780e52d0695df118619cccb0f43caf4903ed1b89b521cc69f97"},
+	{"0.8.0 to 0.9.0", 14, "56c5622bcd1c8780e52d0695df118619cccb0f43caf4903ed1b89b521cc69f97"},
 }
 
 // openAt opens the database at path with only the first n migrations.
