@@ -770,6 +770,53 @@ describe('EditorWorkspace file tree', () => {
     }
   });
 
+  describe('path of a file tab', () => {
+    const open = async (name: string, index = 0) =>
+      fireEvent.click((await within(screen.getByTestId('file-tree')).findAllByText(name))[index]);
+    const fileTabs = () =>
+      screen.getAllByLabelText('Close main.tf').map((close) => close.previousElementSibling as HTMLElement);
+
+    it('shows on hover, from the top of the tree, for files with the same name', async () => {
+      fakeDisk({
+        '.': [entry('/workspace/lab', true), entry('/workspace/main.tf')],
+        '/workspace/lab': [entry('/workspace/lab/main.tf')],
+      });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await open('lab');
+      await waitFor(() => expect(within(screen.getByTestId('file-tree')).getAllByText('main.tf')).toHaveLength(2));
+      await open('main.tf', 0);
+      await waitFor(() => expect(screen.getAllByLabelText('Close main.tf')).toHaveLength(1));
+      await open('main.tf', 1);
+      await waitFor(() => expect(screen.getAllByLabelText('Close main.tf')).toHaveLength(2));
+
+      const [inLab, atTop] = fileTabs();
+      expect(inLab).toHaveAttribute('aria-description', 'lab/main.tf');
+      expect(atTop).toHaveAttribute('aria-description', 'main.tf');
+
+      expect(screen.queryByText('lab/main.tf')).not.toBeInTheDocument();
+      const tab = inLab.parentElement as HTMLElement;
+      fireEvent.pointerEnter(tab, { pointerType: 'mouse' });
+      fireEvent.mouseEnter(tab);
+      fireEvent.mouseMove(tab);
+      expect(await screen.findByText('lab/main.tf', {}, { timeout: 3000 })).toBeInTheDocument();
+    });
+
+    it('names the machine when the lab has files on more than one', async () => {
+      fakeDisk({ '.': [entry('/workspace/main.tf')] });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(
+        <EditorWorkspace
+          sessionId="sess-1"
+          targets={[workstationTarget, { ...workstationTarget, id: 'db', label: 'Database', default: false }]}
+        />,
+      );
+      await open('main.tf');
+      await screen.findByLabelText('Close main.tf');
+      expect(fileTabs()[0]).toHaveAttribute('aria-description', 'Workstation: main.tf');
+    });
+  });
+
   it('shows an error without Directory empty when a folder cannot be read', async () => {
     vi.spyOn(apiClient, 'fsList').mockImplementation(async (_s, _t, path = '.') => {
       if (path === '.') throw new APIError(403, 'permission denied');
