@@ -252,12 +252,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      # The sh in Git for Windows can run in the sandbox from version 2.98.
+      # The sh in Git for Windows can run in the sandbox from version 2.98. This is a snapshot, because 2.98.0-rc1
+      # crashes in about 1 of 100 starts there: https://github.com/git-for-windows/msys2-runtime/pull/155.
+      # Move to the final 2.98 when it's out, if it has that fix.
       - name: Install Git for Windows 2.98
         shell: pwsh
         run: |
-          $url = 'https://github.com/git-for-windows/git/releases/download/v2.98.0-rc1.windows.1/PortableGit-2.98.0-rc1-arm64.7z.exe'
-          $want = 'efbf45dba9489e241184469cf57d7819387a1af0ffa06cbf3c9ed12e8b5681ed'
+          $url = 'https://github.com/git-for-windows/git-snapshots/releases/download/prerelease-2.98.0-rc2.windows.1-8-gbc7d710cfd-20261217105111/PortableGit-prerelease-2.98.0-rc2.windows.1-8-gbc7d710cfd-20261217105111-arm64.7z.exe'
+          $want = 'a054d08e5aa3c6e56d02678244ac68ad7e4e9208c4ac818ce74c10d01ca80adf'
           Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\pg.7z.exe"
           $got = (Get-FileHash "$env:RUNNER_TEMP\pg.7z.exe" -Algorithm SHA256).Hash.ToLower()
           if ($got -ne $want) { throw "PortableGit has SHA-256 $got, want $want" }
