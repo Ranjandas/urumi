@@ -547,6 +547,105 @@ describe('EditorWorkspace file tree', () => {
     expect(screen.queryByLabelText('Close vars.tf')).not.toBeInTheDocument();
   });
 
+  describe('keeps one tab for each file', () => {
+    const newFile = (path: string) => {
+      fireEvent.click(screen.getByTitle('New file'));
+      fireEvent.change(screen.getByPlaceholderText('main.tf'), { target: { value: path } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    };
+    const treeFile = (name: string) => within(screen.getByTestId('file-tree')).findByText(name);
+    const rename = (from: string, to: string) => {
+      fireEvent.click(screen.getByLabelText(`Rename ${from}`));
+      const input = screen.getByLabelText(`New name for ${from}`);
+      fireEvent.change(input, { target: { value: to } });
+      fireEvent.submit(input);
+    };
+
+    it('uses the tab of a file made with New file when it is opened from the tree and its folder is renamed', async () => {
+      const disk: Record<string, ReturnType<typeof entry>[]> = {
+        '.': [entry('/workspace/lab', true)],
+        '/workspace/lab': [],
+      };
+      fakeDisk(disk);
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      vi.spyOn(apiClient, 'fsWrite').mockImplementation(async (_s, _t, path) => {
+        disk['/workspace/lab'] = [entry('/workspace/lab/outputs.tf')];
+        return { path, size: 0 };
+      });
+      vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+        disk['.'] = [entry('/workspace/challenge-1', true)];
+        disk['/workspace/challenge-1'] = [entry('/workspace/challenge-1/outputs.tf')];
+        return { from, to };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('lab'));
+      newFile('lab/outputs.tf'); // a path from the top folder; the tree has absolute paths
+      await screen.findByLabelText('Close outputs.tf');
+
+      fireEvent.click(await treeFile('outputs.tf'));
+      await act(async () => {});
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+
+      rename('lab', 'challenge-1');
+      expect(await screen.findByText('/workspace/challenge-1/outputs.tf')).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+    });
+
+    it('marks the file in the tree when its tab was opened by a relative path', async () => {
+      fakeDisk({ '.': [entry('/workspace/main.tf')] });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(
+        <EditorWorkspace
+          sessionId="sess-1"
+          targets={[workstationTarget]}
+          openFileRequest={{ targetId: 'workstation', path: 'main.tf', seq: 1 }}
+        />,
+      );
+      fireEvent.change(await screen.findByLabelText('Code editor'), { target: { value: 'edited' } });
+      const row = (await treeFile('main.tf')).closest('[draggable="true"]') as HTMLElement;
+      expect(within(row).getByLabelText('Unsaved changes')).toBeInTheDocument();
+    });
+
+    /** Opens main.tf and outputs.tf, and then deletes outputs.tf as a command in the terminal would. */
+    const openBothAndDeleteOutputs = async (edit?: string) => {
+      const disk = { '.': [entry('/workspace/main.tf'), entry('/workspace/outputs.tf')] };
+      fakeDisk(disk);
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({
+        path,
+        content: path.endsWith('main.tf') ? 'from main' : 'from outputs',
+        size: 1,
+      }));
+      const fsRename = vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+        disk['.'] = [entry('/workspace/outputs.tf')];
+        return { from, to };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await treeFile('main.tf'));
+      await screen.findByLabelText('Close main.tf');
+      fireEvent.click(await treeFile('outputs.tf'));
+      await screen.findByLabelText('Close outputs.tf');
+      if (edit) fireEvent.change(await screen.findByLabelText('Code editor'), { target: { value: edit } });
+      disk['.'] = [entry('/workspace/main.tf')];
+      return fsRename;
+    };
+
+    it('replaces the tab of a deleted file when another file takes its name', async () => {
+      await openBothAndDeleteOutputs();
+      rename('main.tf', 'outputs.tf');
+      await waitFor(() => expect(screen.queryByLabelText('Close main.tf')).not.toBeInTheDocument());
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+      expect(screen.getByLabelText('Code editor')).toHaveValue('from main');
+    });
+
+    it('does not rename over a tab with unsaved edits', async () => {
+      const fsRename = await openBothAndDeleteOutputs('my edits');
+      rename('main.tf', 'outputs.tf');
+      expect(await screen.findByRole('alert')).toHaveTextContent('outputs.tf is open with unsaved edits');
+      expect(fsRename).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Code editor')).toHaveValue('my edits');
+    });
+  });
+
   it('says so when the new name is taken', async () => {
     fakeDisk({ '.': [entry('/workspace/a.tf'), entry('/workspace/b.tf')] });
     vi.spyOn(apiClient, 'fsRename').mockRejectedValue(new APIError(409, 'File already exists'));
@@ -585,6 +684,89 @@ describe('EditorWorkspace file tree', () => {
       expect(screen.queryByLabelText('Close main.tf')).not.toBeInTheDocument(),
     );
     expect(await screen.findByText('Directory empty')).toBeInTheDocument();
+  });
+
+  describe('new items in a folder', () => {
+    const nested = () => ({
+      '.': [entry('/workspace/challenge-3', true)],
+      '/workspace/challenge-3': [entry('/workspace/challenge-3/base-folder', true)],
+      '/workspace/challenge-3/base-folder': [] as ReturnType<typeof entry>[],
+    });
+    const base = '/workspace/challenge-3/base-folder';
+    const create = (label: string, name: string) => {
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.submit(input);
+    };
+
+    it('opens the folder and creates a file in it', async () => {
+      const disk = nested();
+      fakeDisk(disk);
+      const read = vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: '', size: 0 }));
+      const write = vi.spyOn(apiClient, 'fsWrite').mockImplementation(async (_s, _t, path) => {
+        disk[base] = [entry(path)];
+        return { path, size: 0 };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('challenge-3'));
+      fireEvent.click(await screen.findByLabelText('New file in base-folder'));
+      create('New file in base-folder', 'outputs.tf');
+
+      const tree = within(screen.getByTestId('file-tree'));
+      expect(await tree.findByText('outputs.tf')).toBeInTheDocument();
+      expect(write).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`, '', { createOnly: true });
+      expect(await screen.findByLabelText('Close outputs.tf')).toBeInTheDocument();
+      expect(read).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`);
+      expect(screen.queryByRole('textbox', { name: 'New file in base-folder' })).not.toBeInTheDocument();
+    });
+
+    it('creates a folder in it, and the top button still uses the top folder', async () => {
+      fakeDisk(nested());
+      const mkdir = vi.spyOn(apiClient, 'fsMkdir').mockImplementation(async (_s, _t, path) => ({ path, created: true }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByLabelText('New folder in challenge-3'));
+      create('New folder in challenge-3', 'modules');
+      await waitFor(() =>
+        expect(mkdir).toHaveBeenLastCalledWith('sess-1', 'workstation', '/workspace/challenge-3/modules'),
+      );
+      await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
+
+      fireEvent.click(screen.getByTitle('New folder'));
+      create('New folder', 'shared');
+      await waitFor(() => expect(mkdir).toHaveBeenLastCalledWith('sess-1', 'workstation', 'shared'));
+    });
+
+    it('offers to open a file that is already in the folder', async () => {
+      fakeDisk(nested());
+      vi.spyOn(apiClient, 'fsWrite').mockRejectedValue(new APIError(409, 'File already exists'));
+      const read = vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByLabelText('New file in challenge-3'));
+      create('New file in challenge-3', 'main.tf');
+      fireEvent.click(await screen.findByRole('button', { name: 'Open existing file' }));
+      await waitFor(() =>
+        expect(read).toHaveBeenCalledWith('sess-1', 'workstation', '/workspace/challenge-3/main.tf'),
+      );
+    });
+
+    it('closes the name field on Escape or Cancel, and when a folder around it closes', async () => {
+      fakeDisk(nested());
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('challenge-3'));
+      fireEvent.click(await screen.findByLabelText('New file in base-folder'));
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('New file in base-folder'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('New file in base-folder'));
+      fireEvent.click(screen.getByText('challenge-3'));
+      fireEvent.click(screen.getByText('challenge-3'));
+      expect(await screen.findByText('base-folder')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
   });
 
   describe('drag and drop', () => {
@@ -768,6 +950,53 @@ describe('EditorWorkspace file tree', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('path of a file tab', () => {
+    const open = async (name: string, index = 0) =>
+      fireEvent.click((await within(screen.getByTestId('file-tree')).findAllByText(name))[index]);
+    const fileTabs = () =>
+      screen.getAllByLabelText('Close main.tf').map((close) => close.previousElementSibling as HTMLElement);
+
+    it('shows on hover, from the top of the tree, for files with the same name', async () => {
+      fakeDisk({
+        '.': [entry('/workspace/lab', true), entry('/workspace/main.tf')],
+        '/workspace/lab': [entry('/workspace/lab/main.tf')],
+      });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      await open('lab');
+      await waitFor(() => expect(within(screen.getByTestId('file-tree')).getAllByText('main.tf')).toHaveLength(2));
+      await open('main.tf', 0);
+      await waitFor(() => expect(screen.getAllByLabelText('Close main.tf')).toHaveLength(1));
+      await open('main.tf', 1);
+      await waitFor(() => expect(screen.getAllByLabelText('Close main.tf')).toHaveLength(2));
+
+      const [inLab, atTop] = fileTabs();
+      expect(inLab).toHaveAttribute('aria-description', 'lab/main.tf');
+      expect(atTop).toHaveAttribute('aria-description', 'main.tf');
+
+      expect(screen.queryByText('lab/main.tf')).not.toBeInTheDocument();
+      const tab = inLab.parentElement as HTMLElement;
+      fireEvent.pointerEnter(tab, { pointerType: 'mouse' });
+      fireEvent.mouseEnter(tab);
+      fireEvent.mouseMove(tab);
+      expect(await screen.findByText('lab/main.tf', {}, { timeout: 3000 })).toBeInTheDocument();
+    });
+
+    it('names the machine when the lab has files on more than one', async () => {
+      fakeDisk({ '.': [entry('/workspace/main.tf')] });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(
+        <EditorWorkspace
+          sessionId="sess-1"
+          targets={[workstationTarget, { ...workstationTarget, id: 'db', label: 'Database', default: false }]}
+        />,
+      );
+      await open('main.tf');
+      await screen.findByLabelText('Close main.tf');
+      expect(fileTabs()[0]).toHaveAttribute('aria-description', 'Workstation: main.tf');
+    });
   });
 
   it('shows an error without Directory empty when a folder cannot be read', async () => {

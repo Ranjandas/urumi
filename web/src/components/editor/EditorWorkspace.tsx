@@ -22,6 +22,7 @@ import {
 import { APIError, apiClient } from '../../api/client';
 import type { FileEntry, TargetEndpoint } from '../../api/types';
 import { Button } from '../ui/Button';
+import { Tooltip } from '../ui/Tooltip';
 import { useChoose } from '../ui/useConfirm';
 import { MarkdownView } from '../workbench/MarkdownView';
 import {
@@ -135,6 +136,14 @@ function isSameOrInside(path: string, base: string): boolean {
   return path === base || path.startsWith(base.endsWith('/') ? base : `${base}/`);
 }
 
+/** The path as it reads from the top of the file tree, or the path as it is when it is outside the tree. */
+function pathInTree(path: string, rootEntries: FileEntry[] | undefined): string {
+  const topEntry = rootEntries?.find((e) => e.path.startsWith('/'));
+  if (!topEntry) return path;
+  const prefix = joinPath(parentDir(topEntry.path), '');
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
@@ -167,6 +176,8 @@ export function EditorWorkspace({
   const [changedHostKey, setChangedHostKey] = useState<string | null>(null);
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'folder' | null>(null);
+  // The folder the new item goes into, or null for the top folder.
+  const [creatingIn, setCreatingIn] = useState<string | null>(null);
   const [newItemPath, setNewItemPath] = useState('');
   const [createConflictPath, setCreateConflictPath] = useState<string | null>(null);
 
@@ -419,13 +430,42 @@ export function EditorWorkspace({
     }
   };
 
+  // treeRootOf returns the folder at the top of a target's tree, as an absolute path.
+  const treeRootOf = useCallback(
+    (targetId: string): string | null => {
+      const rootEntries = entriesRef.current[tabKey(targetId, '.')];
+      const absolute = rootEntries?.find((e) => e.path.startsWith('/'));
+      if (absolute) return parentDir(absolute.path);
+      const rootPath = editorTargets.find((t) => t.id === targetId)?.capabilities?.editor?.rootPath;
+      return rootPath?.startsWith('/') ? rootPath : null;
+    },
+    [editorTargets],
+  );
+
+  // absolutePath makes paths comparable. Question links and New file open tabs by a path from the top
+  // folder, but tree entries have absolute paths.
+  const absolutePath = useCallback(
+    (targetId: string, path: string): string => {
+      const root = path.startsWith('/') ? null : treeRootOf(targetId);
+      return root ? joinPath(root, path) : path;
+    },
+    [treeRootOf],
+  );
+
   const openFile = useCallback(
     async (targetId: string, rawPath: string) => {
       const cleanPath = rawPath.replace(/^\.\//, '');
       const key = tabKey(targetId, cleanPath);
-      const existing = openTabs.find((t) => t.key === key);
+      // The file may be open already under the other form of its path.
+      const findTab = () =>
+        tabsRef.current.find(
+          (t) =>
+            t.targetId === targetId &&
+            absolutePath(targetId, t.path) === absolutePath(targetId, cleanPath),
+        );
+      const existing = findTab();
       if (existing) {
-        setActiveTabKey(key); // which also checks whether the file changed
+        setActiveTabKey(existing.key); // which also checks whether the file changed
         setEditorError(null);
         return;
       }
@@ -445,18 +485,16 @@ export function EditorWorkspace({
           readOnly: res.binary,
           version: res.version,
         };
-        setOpenTabs((prev) => {
-          if (prev.some((t) => t.key === key)) return prev;
-          return [...prev, tab];
-        });
-        setActiveTabKey(key);
+        const openedMeanwhile = findTab();
+        if (!openedMeanwhile) setOpenTabs((prev) => [...prev, tab]);
+        setActiveTabKey(openedMeanwhile?.key ?? key);
       } catch (err) {
         setEditorError(
           err instanceof Error ? `Open ${cleanPath}: ${err.message}` : `Unable to read ${cleanPath}`,
         );
       }
     },
-    [openTabs, sessionId],
+    [absolutePath, sessionId, setOpenTabs],
   );
 
   useEffect(() => {
@@ -722,10 +760,34 @@ export function EditorWorkspace({
     onUnsavedChange?.(unsavedPaths ? unsavedPaths.split('\0') : []);
   }, [unsavedPaths, onUnsavedChange]);
 
+  const startCreate = (kind: 'file' | 'folder', dir: string | null = null) => {
+    cancelRename();
+    setDeletingPath(null);
+    setCreatingKind(kind);
+    setCreatingIn(dir);
+    setNewItemPath('');
+    setCreateConflictPath(null);
+    // Open the folder, to show the form and then the new item in it.
+    if (dir !== null && !expandedDirs[tabKey(selectedTargetId, dir)]) handleToggleDir(dir);
+  };
+
+  const cancelCreate = () => {
+    setCreatingKind(null);
+    setCreatingIn(null);
+    setNewItemPath('');
+    setCreateConflictPath(null);
+  };
+
+  // cancelCreateInside closes the form when its folder is closed, renamed or deleted.
+  const cancelCreateInside = (base: string) => {
+    if (creatingIn !== null && isSameOrInside(creatingIn, base)) cancelCreate();
+  };
+
   const handleToggleDir = (dirPath: string) => {
     const key = tabKey(selectedTargetId, dirPath);
     const nextExpanded = !expandedDirs[key];
     setExpandedDirs((prev) => ({ ...prev, [key]: nextExpanded }));
+    if (!nextExpanded) cancelCreateInside(dirPath);
     // Load the folder every time it opens: what is cached may be out of date.
     if (nextExpanded) {
       resetTreePollRef.current?.();
@@ -733,25 +795,17 @@ export function EditorWorkspace({
     }
   };
 
-  // The folder at the top of the tree, as an absolute path, so that tabs opened by a relative path
-  // (from a question link) can be matched to tree entries, which have absolute paths.
-  const treeRoot = useMemo(() => {
-    const rootEntries = entriesByDir[tabKey(selectedTargetId, '.')];
-    const absolute = rootEntries?.find((e) => e.path.startsWith('/'));
-    if (absolute) return parentDir(absolute.path);
-    const rootPath = editorTargets.find((t) => t.id === selectedTargetId)?.capabilities?.editor
-      ?.rootPath;
-    return rootPath?.startsWith('/') ? rootPath : null;
-  }, [entriesByDir, editorTargets, selectedTargetId]);
+  const treeRoot = treeRootOf(selectedTargetId);
 
   const tabIsUnder = (tab: OpenFileTab, base: string): string | null => {
     if (tab.targetId !== selectedTargetId) return null;
-    const abs = tab.path.startsWith('/') || !treeRoot ? tab.path : joinPath(treeRoot, tab.path);
+    const abs = absolutePath(tab.targetId, tab.path);
     return isSameOrInside(abs, base) ? abs : null;
   };
 
   // forgetTreeState drops what the tree knows about a folder that was renamed or deleted.
   const forgetTreeState = (base: string, movedTo?: string) => {
+    cancelCreateInside(base);
     const prefix = `${selectedTargetId}\0`;
     const inside = (key: string) =>
       key.startsWith(prefix) && isSameOrInside(key.slice(prefix.length), base);
@@ -772,6 +826,7 @@ export function EditorWorkspace({
   };
 
   const startRename = (entry: FileEntry) => {
+    cancelCreateInside(entry.path);
     setDeletingPath(null);
     setRenamingPath(entry.path);
     setRenameValue(entry.name);
@@ -798,9 +853,41 @@ export function EditorWorkspace({
     cancelRename();
   };
 
+  // moveTabs gives the open tabs as they are after a move: they follow the file, or the files in the
+  // folder, to the new path. A tab that already had a new path is replaced, because its file is gone.
+  const moveTabs = (entry: FileEntry, to: string) => {
+    const moved = new Map<string, OpenFileTab>();
+    const taken = new Set<string>();
+    for (const tab of tabsRef.current) {
+      const abs = tabIsUnder(tab, entry.path);
+      if (abs === null) continue;
+      const path = to + abs.slice(entry.path.length);
+      taken.add(path);
+      moved.set(tab.key, {
+        ...tab,
+        key: tabKey(tab.targetId, path),
+        path,
+        name: path.split('/').pop() || path,
+        language: detectMonacoLanguage(path),
+      });
+    }
+    const replaced = tabsRef.current.filter(
+      (t) =>
+        !moved.has(t.key) &&
+        t.targetId === selectedTargetId &&
+        taken.has(absolutePath(t.targetId, t.path)),
+    );
+    const tabs = tabsRef.current
+      .filter((t) => !replaced.includes(t))
+      .map((t) => moved.get(t.key) ?? t);
+    return { tabs, moved, replaced };
+  };
+
   // moveEntry renames or moves a file or folder, and open tabs follow it. It returns 'exists' when
   // something already has the new path, or an error message, or null when the move worked.
   const moveEntry = async (entry: FileEntry, to: string): Promise<string | null> => {
+    const unsaved = moveTabs(entry, to).replaced.find(isUnsaved);
+    if (unsaved) return `${unsaved.name} is open with unsaved edits. Save or close it first.`;
     try {
       await apiClient.fsRename(sessionId, selectedTargetId, entry.path, to);
     } catch (err) {
@@ -809,26 +896,14 @@ export function EditorWorkspace({
         : errorText(err, entry.path === to ? 'Rename failed' : 'Move failed');
     }
 
-    // Open tabs follow the file, or the files in the folder, to the new path.
-    const moved = new Map<string, string>();
-    const nextTabs = openTabs.map((tab) => {
-      const abs = tabIsUnder(tab, entry.path);
-      if (abs === null) return tab;
-      const newPath = to + abs.slice(entry.path.length);
-      const newKey = tabKey(tab.targetId, newPath);
-      moved.set(tab.key, newKey);
-      return {
-        ...tab,
-        key: newKey,
-        path: newPath,
-        name: newPath.split('/').pop() || newPath,
-        language: detectMonacoLanguage(newPath),
-      };
-    });
+    const { tabs, moved, replaced } = moveTabs(entry, to);
     if (moved.size > 0) {
-      setOpenTabs(nextTabs);
-      const activeMoved = moved.get(activeTabKey);
-      if (activeMoved) setActiveTabKey(activeMoved);
+      setOpenTabs(tabs);
+      const oldPath = replaced.find((t) => t.key === activeTabKey);
+      const next = oldPath
+        ? tabKey(oldPath.targetId, absolutePath(oldPath.targetId, oldPath.path))
+        : moved.get(activeTabKey)?.key;
+      if (next) setActiveTabKey(next);
     }
     if (entry.isDir) forgetTreeState(entry.path, to);
     setRefreshSeq((n) => n + 1);
@@ -964,8 +1039,9 @@ export function EditorWorkspace({
 
   const handleCreateItem = async (e: FormEvent) => {
     e.preventDefault();
-    const clean = newItemPath.trim().replace(/^\/+/, '');
-    if (!clean || !selectedTargetId) return;
+    const typed = newItemPath.trim().replace(/^\/+/, '');
+    if (!typed || !selectedTargetId) return;
+    const clean = creatingIn === null ? typed : joinPath(creatingIn, typed);
 
     setCreateConflictPath(null);
     setTreeError(null);
@@ -977,8 +1053,7 @@ export function EditorWorkspace({
           createOnly: true,
         });
       }
-      setCreatingKind(null);
-      setNewItemPath('');
+      cancelCreate();
       setRefreshSeq((n) => n + 1);
       if (creatingKind === 'file') {
         void openFile(selectedTargetId, clean);
@@ -1000,9 +1075,7 @@ export function EditorWorkspace({
     if (!createConflictPath || !selectedTargetId) return;
     const target = selectedTargetId;
     const existingPath = createConflictPath;
-    setCreatingKind(null);
-    setNewItemPath('');
-    setCreateConflictPath(null);
+    cancelCreate();
     void openFile(target, existingPath);
   };
 
@@ -1041,12 +1114,113 @@ export function EditorWorkspace({
   const dirtyPaths = useMemo(() => {
     const set = new Set<string>();
     for (const t of openTabs) {
-      if (t.content !== t.savedContent) {
-        set.add(t.key);
-      }
+      if (isUnsaved(t)) set.add(tabKey(t.targetId, absolutePath(t.targetId, t.path)));
     }
     return set;
-  }, [openTabs]);
+    // entriesByDir: the tree's top folder may only be known once it is listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTabs, entriesByDir, absolutePath]);
+  const activeEntryKey =
+    activeTab && tabKey(activeTab.targetId, absolutePath(activeTab.targetId, activeTab.path));
+
+  // renderCreateForm asks for the name of a new item. Above the tree it is a small form. In a folder,
+  // where indent is set, it is a row that looks like the item it will become.
+  const renderCreateForm = (indent?: number): ReactNode => {
+    const inTree = indent !== undefined;
+    const label = `New ${creatingKind}${creatingIn === null ? '' : ` in ${creatingIn.split('/').pop()}`}`;
+    const Icon = creatingKind === 'file' ? FileCode2 : Folder;
+    const nameInput = (
+      <input
+        autoFocus
+        aria-label={label}
+        value={newItemPath}
+        onChange={(e) => {
+          setNewItemPath(e.target.value);
+          setCreateConflictPath(null);
+        }}
+        placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
+        className={
+          inTree
+            ? `flex-1 min-w-0 rounded border bg-[var(--surface)] px-1.5 py-0.5 text-xs font-mono-tabular outline-none ${
+                createConflictPath ? 'border-[var(--fail)]' : 'border-[var(--accent)]'
+              }`
+            : 'w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular'
+        }
+      />
+    );
+    return (
+      <form
+        key={`${creatingKind}\0${creatingIn ?? ''}`}
+        onSubmit={(e) => void handleCreateItem(e)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelCreate();
+          }
+        }}
+        style={inTree ? { paddingLeft: `${indent}px` } : undefined}
+        className={
+          inTree
+            ? 'pr-2 py-0.5'
+            : 'p-2 border-b border-[var(--line)] bg-[var(--surface)] space-y-1.5'
+        }
+      >
+        {inTree ? (
+          <div className="flex items-center gap-1.5">
+            <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
+            {nameInput}
+            <button
+              type="button"
+              title="Cancel (Esc)"
+              aria-label="Cancel"
+              onClick={cancelCreate}
+              className="shrink-0 rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--well)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          nameInput
+        )}
+        {createConflictPath && (
+          <div
+            role="alert"
+            className={`text-[11px] text-[var(--fail)] ${
+              inTree
+                ? 'mt-1'
+                : 'rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 space-y-1'
+            }`}
+          >
+            <div>File already exists</div>
+            <button
+              type="button"
+              onClick={handleOpenExistingConflict}
+              className="font-medium underline cursor-pointer"
+            >
+              Open existing file
+            </button>
+          </div>
+        )}
+        {!inTree && (
+          <div className="flex justify-end gap-1">
+            <button
+              type="button"
+              onClick={cancelCreate}
+              className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
+            >
+              Create
+            </button>
+          </div>
+        )}
+      </form>
+    );
+  };
 
   const renderTreeEntries = (dirPath: string, depth: number): ReactNode => {
     const entries = entriesByDir[tabKey(selectedTargetId, dirPath)] ?? [];
@@ -1058,7 +1232,7 @@ export function EditorWorkspace({
     return entries.map((entry) => {
       const entryKey = tabKey(selectedTargetId, entry.path);
       const isExpanded = expandedDirs[entryKey] ?? false;
-      const isSelected = activeTabKey === entryKey;
+      const isSelected = activeEntryKey === entryKey;
       const isDirty = dirtyPaths.has(entryKey);
       const indent = entry.isDir ? 10 + depth * 12 : 26 + depth * 12;
 
@@ -1111,7 +1285,24 @@ export function EditorWorkspace({
       }
 
       const rowActions = (
-        <span className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        // Zero width until needed, so that names can use the space. Tab still reaches the buttons.
+        <span className="flex items-center gap-0.5 shrink-0 w-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-focus-within:w-auto group-focus-within:overflow-visible">
+          {entry.isDir &&
+            (['file', 'folder'] as const).map((kind) => {
+              const Icon = kind === 'file' ? FilePlus : FolderPlus;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  title={`New ${kind} in ${entry.name}`}
+                  aria-label={`New ${kind} in ${entry.name}`}
+                  onClick={() => startCreate(kind, entry.path)}
+                  className="rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <Icon className="w-3 h-3" />
+                </button>
+              );
+            })}
           <button
             type="button"
             title={`Rename ${entry.name}`}
@@ -1219,6 +1410,7 @@ export function EditorWorkspace({
               {rowActions}
             </div>
             {deleteConfirm}
+            {isExpanded && creatingKind && creatingIn === entry.path && renderCreateForm(indent + 28)}
             {isExpanded && renderTreeEntries(entry.path, depth + 1)}
           </div>
         );
@@ -1296,38 +1488,48 @@ export function EditorWorkspace({
           {openTabs.map((tab) => {
             const isActive = tab.key === activeTabKey;
             const isDirty = tab.content !== tab.savedContent;
+            const treePath = pathInTree(tab.path, entriesByDir[tabKey(tab.targetId, '.')]);
+            const target = editorTargets.find((t) => t.id === tab.targetId);
+            // The same path can be open from two machines.
+            const location =
+              editorTargets.length > 1 ? `${target?.label ?? tab.targetId}: ${treePath}` : treePath;
             return (
-              <div
+              <Tooltip
                 key={tab.key}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border shrink-0 ${
-                  isActive
-                    ? 'bg-[var(--surface)] text-[var(--ink)] border-[var(--fill)]/50'
-                    : 'bg-transparent text-[var(--ink2)] border-transparent hover:bg-[var(--well)]'
-                }`}
+                content={<span className="font-mono-tabular break-all">{location}</span>}
               >
-                <button
-                  type="button"
-                  onClick={() => setActiveTabKey(tab.key)}
-                  className="inline-flex items-center gap-1.5 cursor-pointer"
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border shrink-0 ${
+                    isActive
+                      ? 'bg-[var(--surface)] text-[var(--ink)] border-[var(--fill)]/50'
+                      : 'bg-transparent text-[var(--ink2)] border-transparent hover:bg-[var(--well)]'
+                  }`}
                 >
-                  <FileCode2 className="w-3.5 h-3.5 text-[var(--ink3)]" />
-                  <span className="max-w-[140px] truncate">{tab.name}</span>
-                  {isDirty && (
-                    <span
-                      aria-label="Unsaved"
-                      className="w-2 h-2 rounded-full bg-[var(--flagf)]"
-                    />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Close ${tab.name}`}
-                  onClick={() => void closeTab(tab.key)}
-                  className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    aria-description={location}
+                    onClick={() => setActiveTabKey(tab.key)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-[var(--ink3)]" />
+                    <span className="max-w-[140px] truncate">{tab.name}</span>
+                    {isDirty && (
+                      <span
+                        aria-label="Unsaved"
+                        className="w-2 h-2 rounded-full bg-[var(--flagf)]"
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Close ${tab.name}`}
+                    onClick={() => void closeTab(tab.key)}
+                    className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </Tooltip>
             );
           })}
 
@@ -1378,6 +1580,7 @@ export function EditorWorkspace({
                   value={selectedTargetId}
                   onChange={(e) => {
                     setSelectedTargetId(e.target.value);
+                    if (creatingIn !== null) cancelCreate();
                     setCreateConflictPath(null);
                   }}
                   className="min-w-0 flex-1 rounded border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] font-mono-tabular"
@@ -1399,11 +1602,7 @@ export function EditorWorkspace({
                   type="button"
                   title="New file"
                   disabled={!selectedTargetId}
-                  onClick={() => {
-                    setCreatingKind('file');
-                    setNewItemPath('');
-                    setCreateConflictPath(null);
-                  }}
+                  onClick={() => startCreate('file')}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <FilePlus className="w-3.5 h-3.5" />
@@ -1412,11 +1611,7 @@ export function EditorWorkspace({
                   type="button"
                   title="New folder"
                   disabled={!selectedTargetId}
-                  onClick={() => {
-                    setCreatingKind('folder');
-                    setNewItemPath('');
-                    setCreateConflictPath(null);
-                  }}
+                  onClick={() => startCreate('folder')}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
@@ -1438,56 +1633,7 @@ export function EditorWorkspace({
               </div>
             </div>
 
-            {creatingKind && (
-              <form
-                onSubmit={(e) => void handleCreateItem(e)}
-                className="p-2 border-b border-[var(--line)] bg-[var(--surface)] space-y-1.5"
-              >
-                <input
-                  autoFocus
-                  value={newItemPath}
-                  onChange={(e) => {
-                    setNewItemPath(e.target.value);
-                    setCreateConflictPath(null);
-                  }}
-                  placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
-                  className="w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular"
-                />
-                {createConflictPath && (
-                  <div
-                    role="alert"
-                    className="rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 text-[11px] text-[var(--fail)] space-y-1"
-                  >
-                    <div>File already exists</div>
-                    <button
-                      type="button"
-                      onClick={handleOpenExistingConflict}
-                      className="font-medium underline cursor-pointer"
-                    >
-                      Open existing file
-                    </button>
-                  </div>
-                )}
-                <div className="flex justify-end gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreatingKind(null);
-                      setCreateConflictPath(null);
-                    }}
-                    className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
-                  >
-                    Create
-                  </button>
-                </div>
-              </form>
-            )}
+            {creatingKind && creatingIn === null && renderCreateForm()}
 
             {treeError && (
               <div className="px-2.5 py-1.5 text-[11px] text-[var(--fail)] bg-[var(--failt)]">
