@@ -17,6 +17,7 @@ To see your version, run `urumi version`.
 Windows is the newest platform. These limits are for labs that run commands on your computer. ([#23](https://github.com/Ranjandas/urumi/issues/23))
 
 - Urumi can't open a terminal with the `sh` from Git for Windows in the sandbox.
+- With Git for Windows 2.98.0-rc1 or earlier 2.98 previews, about 1 in 100 commands crashes in the sandbox with `0xc0000005`. Run the check or start the lab again. A later version of Git for Windows fixes it. ([details](https://github.com/git-for-windows/msys2-runtime/pull/155))
 - A scenario can't use Docker from its commands. Docker Compose labs aren't affected.
 
 ## What the sandbox doesn't stop
