@@ -686,6 +686,89 @@ describe('EditorWorkspace file tree', () => {
     expect(await screen.findByText('Directory empty')).toBeInTheDocument();
   });
 
+  describe('new items in a folder', () => {
+    const nested = () => ({
+      '.': [entry('/workspace/challenge-3', true)],
+      '/workspace/challenge-3': [entry('/workspace/challenge-3/base-folder', true)],
+      '/workspace/challenge-3/base-folder': [] as ReturnType<typeof entry>[],
+    });
+    const base = '/workspace/challenge-3/base-folder';
+    const create = (label: string, name: string) => {
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.submit(input);
+    };
+
+    it('opens the folder and creates a file in it', async () => {
+      const disk = nested();
+      fakeDisk(disk);
+      const read = vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: '', size: 0 }));
+      const write = vi.spyOn(apiClient, 'fsWrite').mockImplementation(async (_s, _t, path) => {
+        disk[base] = [entry(path)];
+        return { path, size: 0 };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('challenge-3'));
+      fireEvent.click(await screen.findByLabelText('New file in base-folder'));
+      create('New file in base-folder', 'outputs.tf');
+
+      const tree = within(screen.getByTestId('file-tree'));
+      expect(await tree.findByText('outputs.tf')).toBeInTheDocument();
+      expect(write).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`, '', { createOnly: true });
+      expect(await screen.findByLabelText('Close outputs.tf')).toBeInTheDocument();
+      expect(read).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`);
+      expect(screen.queryByRole('textbox', { name: 'New file in base-folder' })).not.toBeInTheDocument();
+    });
+
+    it('creates a folder in it, and the top button still uses the top folder', async () => {
+      fakeDisk(nested());
+      const mkdir = vi.spyOn(apiClient, 'fsMkdir').mockImplementation(async (_s, _t, path) => ({ path, created: true }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByLabelText('New folder in challenge-3'));
+      create('New folder in challenge-3', 'modules');
+      await waitFor(() =>
+        expect(mkdir).toHaveBeenLastCalledWith('sess-1', 'workstation', '/workspace/challenge-3/modules'),
+      );
+      await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
+
+      fireEvent.click(screen.getByTitle('New folder'));
+      create('New folder', 'shared');
+      await waitFor(() => expect(mkdir).toHaveBeenLastCalledWith('sess-1', 'workstation', 'shared'));
+    });
+
+    it('offers to open a file that is already in the folder', async () => {
+      fakeDisk(nested());
+      vi.spyOn(apiClient, 'fsWrite').mockRejectedValue(new APIError(409, 'File already exists'));
+      const read = vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByLabelText('New file in challenge-3'));
+      create('New file in challenge-3', 'main.tf');
+      fireEvent.click(await screen.findByRole('button', { name: 'Open existing file' }));
+      await waitFor(() =>
+        expect(read).toHaveBeenCalledWith('sess-1', 'workstation', '/workspace/challenge-3/main.tf'),
+      );
+    });
+
+    it('closes the name field on Escape or Cancel, and when a folder around it closes', async () => {
+      fakeDisk(nested());
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('challenge-3'));
+      fireEvent.click(await screen.findByLabelText('New file in base-folder'));
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('New file in base-folder'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('New file in base-folder'));
+      fireEvent.click(screen.getByText('challenge-3'));
+      fireEvent.click(screen.getByText('challenge-3'));
+      expect(await screen.findByText('base-folder')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+  });
+
   describe('drag and drop', () => {
     const dt = () => ({ setData: () => {}, effectAllowed: '', dropEffect: '' });
     const row = (name: string) =>
