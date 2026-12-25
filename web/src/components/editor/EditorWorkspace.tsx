@@ -1074,9 +1074,31 @@ export function EditorWorkspace({
     return set;
   }, [openTabs]);
 
-  // renderCreateForm asks for the name of a new item, above the tree or, with an indent, in a folder.
+  // renderCreateForm asks for the name of a new item. Above the tree it is a small form. In a folder,
+  // where indent is set, it is a row that looks like the item it will become.
   const renderCreateForm = (indent?: number): ReactNode => {
+    const inTree = indent !== undefined;
     const label = `New ${creatingKind}${creatingIn === null ? '' : ` in ${creatingIn.split('/').pop()}`}`;
+    const Icon = creatingKind === 'file' ? FileCode2 : Folder;
+    const nameInput = (
+      <input
+        autoFocus
+        aria-label={label}
+        value={newItemPath}
+        onChange={(e) => {
+          setNewItemPath(e.target.value);
+          setCreateConflictPath(null);
+        }}
+        placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
+        className={
+          inTree
+            ? `flex-1 min-w-0 rounded border bg-[var(--surface)] px-1.5 py-0.5 text-xs font-mono-tabular outline-none ${
+                createConflictPath ? 'border-[var(--fail)]' : 'border-[var(--accent)]'
+              }`
+            : 'w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular'
+        }
+      />
+    );
     return (
       <form
         key={`${creatingKind}\0${creatingIn ?? ''}`}
@@ -1087,28 +1109,38 @@ export function EditorWorkspace({
             cancelCreate();
           }
         }}
-        style={indent === undefined ? undefined : { marginLeft: `${indent}px` }}
-        className={`bg-[var(--surface)] space-y-1.5 ${
-          indent === undefined
-            ? 'p-2 border-b border-[var(--line)]'
-            : 'mr-2 my-1 p-1.5 rounded border border-[var(--line)]'
-        }`}
+        style={inTree ? { paddingLeft: `${indent}px` } : undefined}
+        className={
+          inTree
+            ? 'pr-2 py-0.5'
+            : 'p-2 border-b border-[var(--line)] bg-[var(--surface)] space-y-1.5'
+        }
       >
-        <input
-          autoFocus
-          aria-label={label}
-          value={newItemPath}
-          onChange={(e) => {
-            setNewItemPath(e.target.value);
-            setCreateConflictPath(null);
-          }}
-          placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
-          className="w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular"
-        />
+        {inTree ? (
+          <div className="flex items-center gap-1.5">
+            <Icon className="w-3.5 h-3.5 shrink-0 text-[var(--ink3)]" />
+            {nameInput}
+            <button
+              type="button"
+              title="Cancel (Esc)"
+              aria-label="Cancel"
+              onClick={cancelCreate}
+              className="shrink-0 rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--well)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          nameInput
+        )}
         {createConflictPath && (
           <div
             role="alert"
-            className="rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 text-[11px] text-[var(--fail)] space-y-1"
+            className={`text-[11px] text-[var(--fail)] ${
+              inTree
+                ? 'mt-1'
+                : 'rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 space-y-1'
+            }`}
           >
             <div>File already exists</div>
             <button
@@ -1120,21 +1152,23 @@ export function EditorWorkspace({
             </button>
           </div>
         )}
-        <div className="flex justify-end gap-1">
-          <button
-            type="button"
-            onClick={cancelCreate}
-            className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
-          >
-            Create
-          </button>
-        </div>
+        {!inTree && (
+          <div className="flex justify-end gap-1">
+            <button
+              type="button"
+              onClick={cancelCreate}
+              className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
+            >
+              Create
+            </button>
+          </div>
+        )}
       </form>
     );
   };
@@ -1327,7 +1361,7 @@ export function EditorWorkspace({
               {rowActions}
             </div>
             {deleteConfirm}
-            {isExpanded && creatingKind && creatingIn === entry.path && renderCreateForm(indent + 12)}
+            {isExpanded && creatingKind && creatingIn === entry.path && renderCreateForm(indent + 28)}
             {isExpanded && renderTreeEntries(entry.path, depth + 1)}
           </div>
         );

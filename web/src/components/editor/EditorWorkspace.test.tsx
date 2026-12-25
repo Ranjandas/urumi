@@ -595,8 +595,9 @@ describe('EditorWorkspace file tree', () => {
     });
     const base = '/workspace/challenge-3/base-folder';
     const create = (label: string, name: string) => {
-      fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value: name } });
-      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.submit(input);
     };
 
     it('opens the folder and creates a file in it', async () => {
@@ -617,7 +618,7 @@ describe('EditorWorkspace file tree', () => {
       expect(write).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`, '', { createOnly: true });
       expect(await screen.findByLabelText('Close outputs.tf')).toBeInTheDocument();
       expect(read).toHaveBeenCalledWith('sess-1', 'workstation', `${base}/outputs.tf`);
-      expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'New file in base-folder' })).not.toBeInTheDocument();
     });
 
     it('creates a folder in it, and the top button still uses the top folder', async () => {
@@ -649,12 +650,16 @@ describe('EditorWorkspace file tree', () => {
       );
     });
 
-    it('closes the form on Escape, and when a folder around it closes', async () => {
+    it('closes the name field on Escape or Cancel, and when a folder around it closes', async () => {
       fakeDisk(nested());
       render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
       fireEvent.click(await screen.findByText('challenge-3'));
       fireEvent.click(await screen.findByLabelText('New file in base-folder'));
       fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('New file in base-folder'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByLabelText('New file in base-folder'));
