@@ -22,6 +22,7 @@ import {
 import { APIError, apiClient } from '../../api/client';
 import type { FileEntry, TargetEndpoint } from '../../api/types';
 import { Button } from '../ui/Button';
+import { Tooltip } from '../ui/Tooltip';
 import { useChoose } from '../ui/useConfirm';
 import { MarkdownView } from '../workbench/MarkdownView';
 import {
@@ -133,6 +134,14 @@ function joinPath(dir: string, name: string): string {
 
 function isSameOrInside(path: string, base: string): boolean {
   return path === base || path.startsWith(base.endsWith('/') ? base : `${base}/`);
+}
+
+/** The path as it reads from the top of the file tree, or the path as it is when it is outside the tree. */
+function pathInTree(path: string, rootEntries: FileEntry[] | undefined): string {
+  const topEntry = rootEntries?.find((e) => e.path.startsWith('/'));
+  if (!topEntry) return path;
+  const prefix = joinPath(parentDir(topEntry.path), '');
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 function errorText(err: unknown, fallback: string): string {
@@ -1296,38 +1305,48 @@ export function EditorWorkspace({
           {openTabs.map((tab) => {
             const isActive = tab.key === activeTabKey;
             const isDirty = tab.content !== tab.savedContent;
+            const treePath = pathInTree(tab.path, entriesByDir[tabKey(tab.targetId, '.')]);
+            const target = editorTargets.find((t) => t.id === tab.targetId);
+            // The same path can be open from two machines.
+            const location =
+              editorTargets.length > 1 ? `${target?.label ?? tab.targetId}: ${treePath}` : treePath;
             return (
-              <div
+              <Tooltip
                 key={tab.key}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border shrink-0 ${
-                  isActive
-                    ? 'bg-[var(--surface)] text-[var(--ink)] border-[var(--fill)]/50'
-                    : 'bg-transparent text-[var(--ink2)] border-transparent hover:bg-[var(--well)]'
-                }`}
+                content={<span className="font-mono-tabular break-all">{location}</span>}
               >
-                <button
-                  type="button"
-                  onClick={() => setActiveTabKey(tab.key)}
-                  className="inline-flex items-center gap-1.5 cursor-pointer"
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-mono-tabular border shrink-0 ${
+                    isActive
+                      ? 'bg-[var(--surface)] text-[var(--ink)] border-[var(--fill)]/50'
+                      : 'bg-transparent text-[var(--ink2)] border-transparent hover:bg-[var(--well)]'
+                  }`}
                 >
-                  <FileCode2 className="w-3.5 h-3.5 text-[var(--ink3)]" />
-                  <span className="max-w-[140px] truncate">{tab.name}</span>
-                  {isDirty && (
-                    <span
-                      aria-label="Unsaved"
-                      className="w-2 h-2 rounded-full bg-[var(--flagf)]"
-                    />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Close ${tab.name}`}
-                  onClick={() => void closeTab(tab.key)}
-                  className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    aria-description={location}
+                    onClick={() => setActiveTabKey(tab.key)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-[var(--ink3)]" />
+                    <span className="max-w-[140px] truncate">{tab.name}</span>
+                    {isDirty && (
+                      <span
+                        aria-label="Unsaved"
+                        className="w-2 h-2 rounded-full bg-[var(--flagf)]"
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Close ${tab.name}`}
+                    onClick={() => void closeTab(tab.key)}
+                    className="rounded p-0.5 hover:bg-[var(--well)] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </Tooltip>
             );
           })}
 
