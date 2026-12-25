@@ -167,6 +167,8 @@ export function EditorWorkspace({
   const [changedHostKey, setChangedHostKey] = useState<string | null>(null);
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'folder' | null>(null);
+  // The folder the new item goes into, or null for the top folder.
+  const [creatingIn, setCreatingIn] = useState<string | null>(null);
   const [newItemPath, setNewItemPath] = useState('');
   const [createConflictPath, setCreateConflictPath] = useState<string | null>(null);
 
@@ -722,10 +724,34 @@ export function EditorWorkspace({
     onUnsavedChange?.(unsavedPaths ? unsavedPaths.split('\0') : []);
   }, [unsavedPaths, onUnsavedChange]);
 
+  const startCreate = (kind: 'file' | 'folder', dir: string | null = null) => {
+    cancelRename();
+    setDeletingPath(null);
+    setCreatingKind(kind);
+    setCreatingIn(dir);
+    setNewItemPath('');
+    setCreateConflictPath(null);
+    // Open the folder, to show the form and then the new item in it.
+    if (dir !== null && !expandedDirs[tabKey(selectedTargetId, dir)]) handleToggleDir(dir);
+  };
+
+  const cancelCreate = () => {
+    setCreatingKind(null);
+    setCreatingIn(null);
+    setNewItemPath('');
+    setCreateConflictPath(null);
+  };
+
+  // cancelCreateInside closes the form when its folder is closed, renamed or deleted.
+  const cancelCreateInside = (base: string) => {
+    if (creatingIn !== null && isSameOrInside(creatingIn, base)) cancelCreate();
+  };
+
   const handleToggleDir = (dirPath: string) => {
     const key = tabKey(selectedTargetId, dirPath);
     const nextExpanded = !expandedDirs[key];
     setExpandedDirs((prev) => ({ ...prev, [key]: nextExpanded }));
+    if (!nextExpanded) cancelCreateInside(dirPath);
     // Load the folder every time it opens: what is cached may be out of date.
     if (nextExpanded) {
       resetTreePollRef.current?.();
@@ -752,6 +778,7 @@ export function EditorWorkspace({
 
   // forgetTreeState drops what the tree knows about a folder that was renamed or deleted.
   const forgetTreeState = (base: string, movedTo?: string) => {
+    cancelCreateInside(base);
     const prefix = `${selectedTargetId}\0`;
     const inside = (key: string) =>
       key.startsWith(prefix) && isSameOrInside(key.slice(prefix.length), base);
@@ -772,6 +799,7 @@ export function EditorWorkspace({
   };
 
   const startRename = (entry: FileEntry) => {
+    cancelCreateInside(entry.path);
     setDeletingPath(null);
     setRenamingPath(entry.path);
     setRenameValue(entry.name);
@@ -964,8 +992,9 @@ export function EditorWorkspace({
 
   const handleCreateItem = async (e: FormEvent) => {
     e.preventDefault();
-    const clean = newItemPath.trim().replace(/^\/+/, '');
-    if (!clean || !selectedTargetId) return;
+    const typed = newItemPath.trim().replace(/^\/+/, '');
+    if (!typed || !selectedTargetId) return;
+    const clean = creatingIn === null ? typed : joinPath(creatingIn, typed);
 
     setCreateConflictPath(null);
     setTreeError(null);
@@ -977,8 +1006,7 @@ export function EditorWorkspace({
           createOnly: true,
         });
       }
-      setCreatingKind(null);
-      setNewItemPath('');
+      cancelCreate();
       setRefreshSeq((n) => n + 1);
       if (creatingKind === 'file') {
         void openFile(selectedTargetId, clean);
@@ -1000,9 +1028,7 @@ export function EditorWorkspace({
     if (!createConflictPath || !selectedTargetId) return;
     const target = selectedTargetId;
     const existingPath = createConflictPath;
-    setCreatingKind(null);
-    setNewItemPath('');
-    setCreateConflictPath(null);
+    cancelCreate();
     void openFile(target, existingPath);
   };
 
@@ -1047,6 +1073,71 @@ export function EditorWorkspace({
     }
     return set;
   }, [openTabs]);
+
+  // renderCreateForm asks for the name of a new item, above the tree or, with an indent, in a folder.
+  const renderCreateForm = (indent?: number): ReactNode => {
+    const label = `New ${creatingKind}${creatingIn === null ? '' : ` in ${creatingIn.split('/').pop()}`}`;
+    return (
+      <form
+        key={`${creatingKind}\0${creatingIn ?? ''}`}
+        onSubmit={(e) => void handleCreateItem(e)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelCreate();
+          }
+        }}
+        style={indent === undefined ? undefined : { marginLeft: `${indent}px` }}
+        className={`bg-[var(--surface)] space-y-1.5 ${
+          indent === undefined
+            ? 'p-2 border-b border-[var(--line)]'
+            : 'mr-2 my-1 p-1.5 rounded border border-[var(--line)]'
+        }`}
+      >
+        <input
+          autoFocus
+          aria-label={label}
+          value={newItemPath}
+          onChange={(e) => {
+            setNewItemPath(e.target.value);
+            setCreateConflictPath(null);
+          }}
+          placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
+          className="w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular"
+        />
+        {createConflictPath && (
+          <div
+            role="alert"
+            className="rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 text-[11px] text-[var(--fail)] space-y-1"
+          >
+            <div>File already exists</div>
+            <button
+              type="button"
+              onClick={handleOpenExistingConflict}
+              className="font-medium underline cursor-pointer"
+            >
+              Open existing file
+            </button>
+          </div>
+        )}
+        <div className="flex justify-end gap-1">
+          <button
+            type="button"
+            onClick={cancelCreate}
+            className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
+          >
+            Create
+          </button>
+        </div>
+      </form>
+    );
+  };
 
   const renderTreeEntries = (dirPath: string, depth: number): ReactNode => {
     const entries = entriesByDir[tabKey(selectedTargetId, dirPath)] ?? [];
@@ -1111,7 +1202,24 @@ export function EditorWorkspace({
       }
 
       const rowActions = (
-        <span className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        // Zero width until needed, so that names can use the space. Tab still reaches the buttons.
+        <span className="flex items-center gap-0.5 shrink-0 w-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-focus-within:w-auto group-focus-within:overflow-visible">
+          {entry.isDir &&
+            (['file', 'folder'] as const).map((kind) => {
+              const Icon = kind === 'file' ? FilePlus : FolderPlus;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  title={`New ${kind} in ${entry.name}`}
+                  aria-label={`New ${kind} in ${entry.name}`}
+                  onClick={() => startCreate(kind, entry.path)}
+                  className="rounded p-0.5 text-[var(--ink3)] hover:bg-[var(--surface)] hover:text-[var(--ink)] cursor-pointer"
+                >
+                  <Icon className="w-3 h-3" />
+                </button>
+              );
+            })}
           <button
             type="button"
             title={`Rename ${entry.name}`}
@@ -1219,6 +1327,7 @@ export function EditorWorkspace({
               {rowActions}
             </div>
             {deleteConfirm}
+            {isExpanded && creatingKind && creatingIn === entry.path && renderCreateForm(indent + 12)}
             {isExpanded && renderTreeEntries(entry.path, depth + 1)}
           </div>
         );
@@ -1378,6 +1487,7 @@ export function EditorWorkspace({
                   value={selectedTargetId}
                   onChange={(e) => {
                     setSelectedTargetId(e.target.value);
+                    if (creatingIn !== null) cancelCreate();
                     setCreateConflictPath(null);
                   }}
                   className="min-w-0 flex-1 rounded border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] font-mono-tabular"
@@ -1399,11 +1509,7 @@ export function EditorWorkspace({
                   type="button"
                   title="New file"
                   disabled={!selectedTargetId}
-                  onClick={() => {
-                    setCreatingKind('file');
-                    setNewItemPath('');
-                    setCreateConflictPath(null);
-                  }}
+                  onClick={() => startCreate('file')}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <FilePlus className="w-3.5 h-3.5" />
@@ -1412,11 +1518,7 @@ export function EditorWorkspace({
                   type="button"
                   title="New folder"
                   disabled={!selectedTargetId}
-                  onClick={() => {
-                    setCreatingKind('folder');
-                    setNewItemPath('');
-                    setCreateConflictPath(null);
-                  }}
+                  onClick={() => startCreate('folder')}
                   className="rounded p-1 text-[var(--ink2)] hover:bg-[var(--well)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
                 >
                   <FolderPlus className="w-3.5 h-3.5" />
@@ -1438,56 +1540,7 @@ export function EditorWorkspace({
               </div>
             </div>
 
-            {creatingKind && (
-              <form
-                onSubmit={(e) => void handleCreateItem(e)}
-                className="p-2 border-b border-[var(--line)] bg-[var(--surface)] space-y-1.5"
-              >
-                <input
-                  autoFocus
-                  value={newItemPath}
-                  onChange={(e) => {
-                    setNewItemPath(e.target.value);
-                    setCreateConflictPath(null);
-                  }}
-                  placeholder={creatingKind === 'file' ? 'main.tf' : 'modules/vpc'}
-                  className="w-full rounded border border-[var(--line)] bg-[var(--ground)] px-2 py-1 text-xs font-mono-tabular"
-                />
-                {createConflictPath && (
-                  <div
-                    role="alert"
-                    className="rounded border border-[var(--fail)]/30 bg-[var(--failt)] px-2 py-1.5 text-[11px] text-[var(--fail)] space-y-1"
-                  >
-                    <div>File already exists</div>
-                    <button
-                      type="button"
-                      onClick={handleOpenExistingConflict}
-                      className="font-medium underline cursor-pointer"
-                    >
-                      Open existing file
-                    </button>
-                  </div>
-                )}
-                <div className="flex justify-end gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreatingKind(null);
-                      setCreateConflictPath(null);
-                    }}
-                    className="px-2 py-0.5 text-[11px] text-[var(--ink2)] hover:underline cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="rounded bg-[var(--fill)] px-2 py-0.5 text-[11px] text-[var(--onfill)] cursor-pointer"
-                  >
-                    Create
-                  </button>
-                </div>
-              </form>
-            )}
+            {creatingKind && creatingIn === null && renderCreateForm()}
 
             {treeError && (
               <div className="px-2.5 py-1.5 text-[11px] text-[var(--fail)] bg-[var(--failt)]">
