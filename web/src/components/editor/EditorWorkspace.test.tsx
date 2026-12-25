@@ -547,6 +547,105 @@ describe('EditorWorkspace file tree', () => {
     expect(screen.queryByLabelText('Close vars.tf')).not.toBeInTheDocument();
   });
 
+  describe('keeps one tab for each file', () => {
+    const newFile = (path: string) => {
+      fireEvent.click(screen.getByTitle('New file'));
+      fireEvent.change(screen.getByPlaceholderText('main.tf'), { target: { value: path } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    };
+    const treeFile = (name: string) => within(screen.getByTestId('file-tree')).findByText(name);
+    const rename = (from: string, to: string) => {
+      fireEvent.click(screen.getByLabelText(`Rename ${from}`));
+      const input = screen.getByLabelText(`New name for ${from}`);
+      fireEvent.change(input, { target: { value: to } });
+      fireEvent.submit(input);
+    };
+
+    it('uses the tab of a file made with New file when it is opened from the tree and its folder is renamed', async () => {
+      const disk: Record<string, ReturnType<typeof entry>[]> = {
+        '.': [entry('/workspace/lab', true)],
+        '/workspace/lab': [],
+      };
+      fakeDisk(disk);
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      vi.spyOn(apiClient, 'fsWrite').mockImplementation(async (_s, _t, path) => {
+        disk['/workspace/lab'] = [entry('/workspace/lab/outputs.tf')];
+        return { path, size: 0 };
+      });
+      vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+        disk['.'] = [entry('/workspace/challenge-1', true)];
+        disk['/workspace/challenge-1'] = [entry('/workspace/challenge-1/outputs.tf')];
+        return { from, to };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await screen.findByText('lab'));
+      newFile('lab/outputs.tf'); // a path from the top folder; the tree has absolute paths
+      await screen.findByLabelText('Close outputs.tf');
+
+      fireEvent.click(await treeFile('outputs.tf'));
+      await act(async () => {});
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+
+      rename('lab', 'challenge-1');
+      expect(await screen.findByText('/workspace/challenge-1/outputs.tf')).toBeInTheDocument();
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+    });
+
+    it('marks the file in the tree when its tab was opened by a relative path', async () => {
+      fakeDisk({ '.': [entry('/workspace/main.tf')] });
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({ path, content: 'x', size: 1 }));
+      render(
+        <EditorWorkspace
+          sessionId="sess-1"
+          targets={[workstationTarget]}
+          openFileRequest={{ targetId: 'workstation', path: 'main.tf', seq: 1 }}
+        />,
+      );
+      fireEvent.change(await screen.findByLabelText('Code editor'), { target: { value: 'edited' } });
+      const row = (await treeFile('main.tf')).closest('[draggable="true"]') as HTMLElement;
+      expect(within(row).getByLabelText('Unsaved changes')).toBeInTheDocument();
+    });
+
+    /** Opens main.tf and outputs.tf, and then deletes outputs.tf as a command in the terminal would. */
+    const openBothAndDeleteOutputs = async (edit?: string) => {
+      const disk = { '.': [entry('/workspace/main.tf'), entry('/workspace/outputs.tf')] };
+      fakeDisk(disk);
+      vi.spyOn(apiClient, 'fsRead').mockImplementation(async (_s, _t, path) => ({
+        path,
+        content: path.endsWith('main.tf') ? 'from main' : 'from outputs',
+        size: 1,
+      }));
+      const fsRename = vi.spyOn(apiClient, 'fsRename').mockImplementation(async (_s, _t, from, to) => {
+        disk['.'] = [entry('/workspace/outputs.tf')];
+        return { from, to };
+      });
+      render(<EditorWorkspace sessionId="sess-1" targets={[workstationTarget]} />);
+      fireEvent.click(await treeFile('main.tf'));
+      await screen.findByLabelText('Close main.tf');
+      fireEvent.click(await treeFile('outputs.tf'));
+      await screen.findByLabelText('Close outputs.tf');
+      if (edit) fireEvent.change(await screen.findByLabelText('Code editor'), { target: { value: edit } });
+      disk['.'] = [entry('/workspace/main.tf')];
+      return fsRename;
+    };
+
+    it('replaces the tab of a deleted file when another file takes its name', async () => {
+      await openBothAndDeleteOutputs();
+      rename('main.tf', 'outputs.tf');
+      await waitFor(() => expect(screen.queryByLabelText('Close main.tf')).not.toBeInTheDocument());
+      expect(screen.getAllByLabelText('Close outputs.tf')).toHaveLength(1);
+      expect(screen.getByLabelText('Code editor')).toHaveValue('from main');
+    });
+
+    it('does not rename over a tab with unsaved edits', async () => {
+      const fsRename = await openBothAndDeleteOutputs('my edits');
+      rename('main.tf', 'outputs.tf');
+      expect(await screen.findByRole('alert')).toHaveTextContent('outputs.tf is open with unsaved edits');
+      expect(fsRename).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Code editor')).toHaveValue('my edits');
+    });
+  });
+
   it('says so when the new name is taken', async () => {
     fakeDisk({ '.': [entry('/workspace/a.tf'), entry('/workspace/b.tf')] });
     vi.spyOn(apiClient, 'fsRename').mockRejectedValue(new APIError(409, 'File already exists'));
