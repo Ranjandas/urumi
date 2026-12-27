@@ -1,4 +1,4 @@
-# Terraform Labs: Offline Providers, Grading Destroys, Gopherstack
+# Terraform Labs: Offline Providers, Grading, AWS Emulators
 
 Recipes for scenarios where the candidate runs Terraform, usually against Gopherstack as a stand-in for AWS. They come from a 16-scenario Terraform pack that passes `urumi pack test` in both a `docker` and a sandboxed `local` profile.
 
@@ -88,6 +88,20 @@ A profile that runs Terraform on the person's computer doesn't need `sandbox: {n
 
 For a `docker` profile, do the same at image build time: run `terraform providers mirror /opt/terraform/providers` on a file that lists the providers, and set `TF_CLI_CONFIG_FILE` to a CLI config with the same `provider_installation` block.
 
+Or download the provider's zip from `releases.hashicorp.com` in the Dockerfile, check its SHA-256 and unpack it into `<mirror>/<host>/hashicorp/aws/<version>/linux_<arch>/`. OpenTofu looks under `registry.opentofu.org` and Terraform under `registry.terraform.io`. To serve both from one copy, link the last folder (`linux_amd64`). Terraform doesn't follow a link higher up, such as one from host to host, and says the provider "was not found in any of the search locations". `packs/iac-aws-mini` in Urumi's repository does this.
+
+## Grading a Project Instead of Its Text
+
+Many correct projects look different, so grade what a project does. These need `jq` in the container:
+
+- **Run it with other input.** Write a second input file in the check, then `plan -var ... -out "$dir/plan"` and `show -json "$dir/plan"`. Read `.planned_values.outputs` for expressions, and `.resource_changes` to see that adding one entry changes only that entry. Typed-in answers and `count` over a list then fail.
+- **Always plan with `-lock=false -input=false`** in checks, so that they don't wait for the person's own command.
+- **Compare IDs** to see that a refactor kept a resource. Save the IDs in the `post_start` hook with `$URUMI_OUTPUT_FILE`, list them in the profile's `outputs`, and compare with `${{ .outputs.<name> }}`. Address and name alone also match a new copy.
+- **Test a lock by holding it.** Put a lock file next to the state (`<key>.tflock`, with `--if-none-match '*'`), and expect `plan -lock-timeout=0s` to fail with "Error acquiring the state lock". Remove the file in a `trap`.
+- **Guard "no changes".** An empty project also has no changes, so look for the resource in the state first.
+
+To offer OpenTofu and Terraform, use two profiles with a var such as `TOOL`, set it under `env.set` too so that the Compose file can use `target: ${TOOL}`, and write `${{ .vars.TOOL }}` in checks and hints. A YAML anchor keeps the profiles the same.
+
 ## Grading Tasks That End With a Destroy
 
 A scenario that ends with "destroy everything" breaks the checks of earlier tasks: once the last task is done, the resources are gone and `terraform.tfstate` has none, so those checks fail in `pack test` even though the solve did them. Three things help.
@@ -136,6 +150,31 @@ count_calls() { trail | grep "\"EventName\":\"$1\"" | { if [ -n "${2:-}" ]; then
 Limits: some events don't carry the resource's name, so count by event name there; and calls made in a second region may not show up.
 
 **Check the destroy itself** both ways: `terraform.tfstate` has no managed resources, and the API no longer lists them (for S3, `curl -s -o /dev/null -w '%{http_code}' -I "$AWS_ENDPOINT_URL/$bucket"` is no longer `200`).
+
+## Choosing an AWS Emulator
+
+| | Gopherstack 1.10.9 | AWS Emulator 1.0.1407 |
+| --- | --- | --- |
+| Download, unpacked | 131 MB, 424 MB | 373 MB (Debian package), 1.6 GB |
+| Image | `ghcr.io/blackbirdworks/gopherstack` | None: build one from AWS's package |
+| Without Docker | Linux, macOS, Windows (Intel) | Linux |
+| Tags on new S3 buckets | Dropped, so a second plan has changes | Kept |
+| Checks IAM policies | Not tested | Not the way AWS does |
+
+Use Gopherstack for a small lab or one with a local profile, and AWS Emulator when tasks depend on plans that settle.
+
+## AWS Emulator and AWS Provider 6
+
+Notes for AWS Emulator **1.0.1407** with AWS provider 6.75.0, OpenTofu 1.13 and Terraform 1.17. `packs/iac-aws-mini` in Urumi's repository is a complete example.
+
+- **Pin the package.** Build the image from `https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator_<version>-1_<arch>.deb` with `ADD --checksum`. `versions.json` in the same folder lists versions with an extra `.1` at the end, which the file name doesn't have. New versions come out many times a week.
+- **Turn telemetry off** with `EMULATOR_TELEMETRY=off`. It is on by default.
+- **Share its network.** It listens on `https://127.0.0.1:9297`, and its certificate covers only `localhost` and `127.0.0.1`. Give the workstation `network_mode: service:<emulator>`, so that it needs no published port. Set `hostname` and `extra_hosts` on the emulator's service, because the workstation can't have its own.
+- **Share its keys.** It writes new keys and a certificate to `~/.aws/emulator/9297/` at each start. Put that folder in a volume, mount it read-only in the workstation, and set `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CA_BUNDLE`, `AWS_ENDPOINT_URL`, `AWS_REGION` and `AWS_EC2_METADATA_DISABLED` in its image. Then `provider "aws" {}` and `backend "s3"` need nothing else.
+- **S3 buckets hang without S3 Control.** The provider sends S3 Control requests to `000000000000.localhost`, which has no address and isn't in the certificate, and `apply` keeps trying for minutes. Add that name to `extra_hosts`, run `socat TCP-LISTEN:9298,bind=127.0.0.1,fork,reuseaddr OPENSSL:127.0.0.1:9297,cafile=<ca.pem>,openssl-commonname=127.0.0.1` in the workstation, and set `AWS_ENDPOINT_URL_S3_CONTROL=http://localhost:9298`. Don't use `insecure = true`: people would copy it.
+- **Slow resources.** An SQS queue takes 25 seconds to create and an instance about 11. S3, VPC, subnets, security groups and Parameter Store are quick.
+- **Everything is in memory.** A restart of the emulator empties the lab and changes its keys.
+- **Don't grade denied access.** It doesn't evaluate policies the way AWS does.
 
 ## Gopherstack and AWS Provider 6
 

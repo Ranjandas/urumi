@@ -18,6 +18,7 @@ Urumi's own repository has three scenarios:
 | `smoke-local` | Two short tasks that show how Urumi works | 15 min | Nothing else |
 | `linux-ops-mini` | Look after a small web server: permissions, a broken website, a log and a nightly backup | 30 min | Docker |
 | `kubernetes-ops-mini` | Deploy an app to a real cluster, repair a broken one, pass it settings and limit access | 40 min | Docker |
+| `iac-aws-mini` | Describe AWS as code on a local emulator: shape data, build a network, refactor safely and share state | 60 min | Docker |
 
 To add one, put its name after `packs/`:
 
@@ -26,6 +27,8 @@ urumi pack add https://github.com/Ranjandas/urumi.git --subpath packs/linux-ops-
 ```
 
 The first start downloads the lab, so it needs an internet connection and takes longer than later ones. The Kubernetes cluster runs in a privileged container, which has more access to Docker's machine than a normal one. Choose the `minikube` profile to run it in a virtual machine instead. That needs the [minikube plugin](/get-started/install/#add-the-minikube-plugin).
+
+`iac-aws-mini` runs AWS Emulator, a local copy of AWS, so you don't need an AWS account. Its first start downloads about 700 MB, and the lab needs about 5 GB of disk space. It uses OpenTofu; choose the `terraform` profile to use Terraform instead.
 
 ## From a Git repository
 

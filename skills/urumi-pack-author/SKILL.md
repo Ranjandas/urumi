@@ -9,7 +9,7 @@ Use this skill whenever asked to turn a static lab repository (e.g. a GitHub lab
 
 ## Core Authoring Principles
 
-1. **Zero-Cost Local-First Labs**: Prefer `docker-compose` (using containers such as `hashicorp/vault`, `ghcr.io/blackbirdworks/gopherstack` for AWS, etc.) or the `exec` driver so anyone can run the scenario at `$0` cost on their laptop or in CI.
+1. **Zero-Cost Local-First Labs**: Prefer `docker-compose` (using containers such as `hashicorp/vault`, `ghcr.io/blackbirdworks/gopherstack` or AWS Emulator for AWS, etc.) or the `exec` driver so anyone can run the scenario at `$0` cost on their laptop or in CI.
 2. **Strict Host-Side Grader Isolation**: Urumi executes all probes and `solutions/solve-all.sh` from the host control plane. Never copy or bind-mount `urumi.yaml`, `solutions/`, or grading checks into candidate containers.
 3. **Deterministic Readiness**: Never rely on blind sleeps in tests. Use Docker `healthcheck` + `depends_on: condition: service_healthy` and idempotent `post_start` hooks to wait until services actually respond before handing control to the candidate.
 4. **Keep the Host List Short**: before a scenario starts, Urumi shows the person everything it does on their computer: host scripts, hooks, processes and checks, the files and environment variables it reads, and Compose settings that reach the host (`privileged`, Docker's socket, folders from outside the pack, `host` namespaces, `cap_add`, `devices`, secrets from environment variables, `extends` files and build folders, extra contexts or Dockerfiles from outside the pack, and `build.ssh`). Items are grouped by area (programs, files, environment, network, Docker and system) and marked High risk, Caution or Limited. Prefer containers, run hooks and checks on a target rather than the host, use `env.inherit: allowlist`, and fix every warning `pack validate` prints about Compose unless the lab can't work without it.
@@ -56,6 +56,7 @@ Pick the lightest driver that accurately models the scenario:
   - In a Dockerfile, install tools (Terraform, CLIs, packages) before any `COPY` of files you change often. Urumi removes the images it built after each attempt and `pack test`, but Docker keeps its build cache, so unchanged steps take seconds the next time. Every step after a changed `COPY` runs again.
   - Only use tools in a `healthcheck` that the image contains. Distroless images have no shell, `wget`, or `curl`, so `CMD-SHELL` never succeeds: use the program's own health command, such as `test: ["CMD", "/usr/local/bin/gopherstack", "health"]` for `ghcr.io/blackbirdworks/gopherstack`. Check that `docker compose ps` reports the service as `healthy`.
   - Gopherstack has gaps and quirks with AWS provider 6 (services list, S3 Control and assumed roles in the sandbox, resources that never settle). Read "Gopherstack and AWS Provider 6" in `references/terraform.md` before writing the lab.
+  - For AWS labs, read "Choosing an AWS Emulator" in `references/terraform.md` first. AWS Emulator is closer to AWS but much larger, has no published image, and runs only in Docker outside Linux.
   - Pin published host ports to loopback ephemeral ports (`"127.0.0.1::PORT"`) whenever a probe uses `http` or a target uses `http-proxy` (`webTab: true`).
   - Always give a published port a `127.0.0.1` address. A port such as `"8080:80"` is open to other computers on the network, and people are told so.
   - Keep the Compose file plain. People see every setting that reaches their computer, and every setting Urumi doesn't recognise, as high risk. Avoid `privileged`, `cap_add`, `devices`, host namespaces, `external` or named volumes and networks, folders outside the pack, and `${NAME}` or a name without a value under `environment`: that takes the variable from the person's computer. Set the lab's own values in the file or under the profile's `env.set`.
@@ -109,6 +110,7 @@ Create an executable `solutions/solve-all.sh` (`chmod +x`) that solves every `la
   - Hook env variables (from `$URUMI_ENV_FILE`)
   - Driver & hook outputs exported as `URUMI_OUTPUT_<UPPER_KEY>` (e.g., `URUMI_OUTPUT_COMPOSE_PROJECT`, `URUMI_OUTPUT_WORKDIR`)
 - For `docker-compose` packs, run candidate commands inside the workstation container via `docker compose -p "${URUMI_OUTPUT_COMPOSE_PROJECT}" -f infra/docker-compose.yaml exec -T workstation sh -eu <<'EOF' ... EOF`.
+- `docker compose exec` doesn't pass on the script's own variables. Give a profile var to the container by name: `exec -T -e TOOL="${TOOL:?}" workstation ...`.
 - Never bake `solutions/solve-all.sh` inside the container image.
 - A scenario with both a `docker` and a `local` profile runs the same solve on BusyBox or GNU tools in the container and on macOS's BSD tools on the host. Don't edit files with `sed -i` (its arguments differ between them) or GNU-only flags: write whole files with heredocs (`cat > main.tf <<'EOF'`) instead.
 
@@ -129,6 +131,9 @@ Repeat until both commands succeed with exit code `0`:
 - If **baseline passes**, your checks are pre-satisfied on a fresh lab — tighten probes or remove pre-baked answers. Fix every "already passed at baseline" warning too: each one gives points for doing nothing. For example, "the plan shows no changes" is also true in an empty folder, so check for the finished resource in the same command.
 - If **solved fails**, run with `--keep-on-fail` to inspect the live environment or verify probe assertions against `references/probes-and-envfrom.md`.
 - `pack test` keeps what `processes` print out of its output (in Urumi 0.5.0 and later). It shows the last 20 lines of a process that stops early, and of each process when the test fails. With `--keep-on-fail`, the full logs stay in the `logs` folder it names. Add `--process-logs` to see everything as it comes, for example to debug a healthcheck. Before 0.5.0 every line is printed, so look for the check results and score at the end.
+- A pass proves only that your own solution works. For each `lab` question, also run the test on a copy of the pack outside the repository with:
+  - **a different correct solution**, such as separate rule resources instead of a `dynamic` block, or a command instead of a config block. It must score 100%.
+  - **a plausible wrong one**, such as typed-in answers, a resource that was deleted and created again, or a missing lock. Every check that it breaks must fail, with a message that says what is missing.
 - Once verified, remove anything left running. `urumi cleanup` asks before it removes anything, so an agent must never run it bare: run `urumi cleanup --dry-run` to list what it would remove, then `urumi cleanup --yes`. Labs left by `pack test --keep-on-fail` aren't "kept" labs, so `--yes` removes them without `--include-kept`; that flag is for labs a person chose to keep after a practice run, which you must not remove unless the user asks. An `exec` lab with no `processes` leaves only its session folder behind, so run its `down` script yourself if `up` started anything.
 
 ### Step 6 — Group Scenarios into a Pack, and Optionally a Collection
@@ -184,6 +189,6 @@ Run `urumi pack validate` on the pack's folder: it checks the pack, every scenar
 
 - `references/schema-cheatsheet.md` — Concise `urumi.dev/v1beta1` structure, targets, hooks, and question fields.
 - `references/probes-and-envfrom.md` — Exact probe fields, parser types, matchers, CEL expressions, and `envFrom` secret redaction.
-- `references/terraform.md` — Terraform providers without the internet, grading tasks that end with a destroy, and Gopherstack notes.
+- `references/terraform.md` — Terraform providers without the internet, grading projects and tasks that end with a destroy, and notes on Gopherstack and AWS Emulator.
 - `scripts/terraform-tools.py` — Prints `tools` entries with SHA-256 and size for Terraform and HashiCorp providers: `python3 scripts/terraform-tools.py --terraform 1.13.4 aws=6.27.0`.
 - `references/starter-pack/` — Minimal runnable `exec` pack you can copy and test immediately with `urumi pack test ./skills/urumi-pack-author/references/starter-pack`.

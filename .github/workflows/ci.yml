@@ -77,6 +77,7 @@ jobs:
           ./bin/urumi pack validate ./packs/smoke-local
           ./bin/urumi pack validate ./packs/linux-ops-mini
           ./bin/urumi pack validate ./packs/kubernetes-ops-mini
+          ./bin/urumi pack validate ./packs/iac-aws-mini
           ./bin/urumi pack validate ./skills/urumi-pack-author/references/starter-pack
           ./bin/urumi pack validate ./docs/examples/shell-warmup
           ./bin/urumi pack validate ./docs/examples/web-warmup
@@ -109,6 +110,27 @@ jobs:
         run: ./bin/urumi pack test ./packs/linux-ops-mini --trust
       - name: Test the Kubernetes scenario end-to-end
         run: ./bin/urumi pack test ./packs/kubernetes-ops-mini --trust
+
+  aws-emulator:
+    name: AWS Emulator Lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [opentofu, terraform]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Use Docker Hub without a login
+        run: docker logout
+      - name: Test the infrastructure as code scenario end-to-end
+        run: |
+          go build -o ./bin/urumi ./cmd/urumi
+          ./bin/urumi pack test ./packs/iac-aws-mini --trust --profile ${{ matrix.profile }}
 
   minikube:
     name: Minikube Lab (virtual machine)

@@ -557,7 +557,7 @@ urumi/
 ├── web/                       # Embedded React + TypeScript SPA
 ├── docs/                      # Astro + Starlight Website & User Guide (GitHub Pages) + docs/design/
 ├── skills/urumi-pack-author/ # Open Agent Skill for authoring & verifying Urumi packs
-└── packs/                     # Reference dogfooding packs (smoke-local, linux-ops-mini, kubernetes-ops-mini)
+└── packs/                     # Reference dogfooding packs (smoke-local, linux-ops-mini, kubernetes-ops-mini, iac-aws-mini)
 ```
 
 ---
@@ -567,6 +567,7 @@ urumi/
 1. **CI Smoke Pack (`packs/smoke-local`)**: Minimal container/exec pack (<5s boot) verifying provisioning, topology rendering, PTY, Monaco `TargetFS`, `envFrom` secret redaction, hybrid grading, PDF export, and teardown in CI.
 2. **Linux Operations (`packs/linux-ops-mini`)**: one Debian container. Tasks on permissions, a broken web server, a log and a scheduled backup.
 3. **Kubernetes Operations (`packs/kubernetes-ops-mini`)**: a one-node k3s cluster and a workstation, both in Docker Compose, so it needs only Docker. Tasks on Deployments, Services, a broken app, settings and access. The cluster's container is privileged, as in every Kubernetes-in-Docker tool.
+4. **Infrastructure as Code on AWS (`packs/iac-aws-mini`)**: AWS Emulator and a workstation in Docker Compose, with one profile for OpenTofu and one for Terraform. Tasks on expressions, `for_each`, refactoring, shared state and importing.
 
 ---
 

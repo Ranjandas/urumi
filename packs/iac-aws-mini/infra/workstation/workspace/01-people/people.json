@@ -1,0 +1,25 @@
+{
+  "teams": [
+    {
+      "name": "web",
+      "members": [
+        { "name": "Asha Menon", "active": true },
+        { "name": "Ben Okafor", "active": true },
+        { "name": "Chitra Nair", "active": false }
+      ]
+    },
+    {
+      "name": "payments",
+      "members": [
+        { "name": "Diego Ruiz", "active": true },
+        { "name": "Asha Menon", "active": true }
+      ]
+    },
+    {
+      "name": "archive",
+      "members": [
+        { "name": "Chitra Nair", "active": false }
+      ]
+    }
+  ]
+}

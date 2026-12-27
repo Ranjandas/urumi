@@ -105,6 +105,10 @@ questions:
             exit_code: 0
 ```
 
+## Exact `stdout`
+
+A plain value must match the whole output, also the line break at its end. `cmd: "echo 31"` with `stdout: "31"` fails, and the report shows `got="stdout=31\n"`. Write `stdout: "31\n"`, or use `contains`, `matches` or `parse: json`. A command that prints no line break at the end, such as `tofu output -raw`, needs the value without `\n`.
+
 ## Portable Shell
 
 The same check or solve often runs in three places: BusyBox in Alpine-based images (including `hashicorp/terraform`), GNU tools in Debian or Ubuntu images, and macOS's BSD tools on the host in a `local` profile. Write for all three:
@@ -115,6 +119,7 @@ The same check or solve often runs in three places: BusyBox in Alpine-based imag
   ```
 - Don't use `sed -i`: GNU takes `-i`, BSD needs `-i ''`, and one solve can't serve both. In solve scripts, write whole files with a heredoc (`cat > main.tf <<'EOF'`), or append with `>>`.
 - Avoid other GNU-only flags, such as `grep -P`, `readlink -f`, `date -d`, `stat -c`, `sort -V` and `xargs -r`. Use `[ ]`, not `[[ ]]`, and run scripts with `sh`, not `bash`.
+- Check commands run with the target's `sh`, even when its terminal uses `bash`. `PIPESTATUS`, `[[ ]]` and arrays don't work in Alpine's or Debian's `sh`. To keep the exit code of a command whose output you shorten, save the output first: `out=$(cmd) && exit 0; echo "$out" | tail -n 5; exit 1`.
 - `jq` and `curl` may be missing in a container; check before relying on them, or parse with `parse: json` and CEL instead.
 
 Test both profiles with `urumi pack test --profile <name>` before calling the scenario done.

@@ -1,0 +1,415 @@
+apiVersion: urumi.dev/v1beta1
+kind: Scenario
+
+metadata:
+  id: iac-aws-mini
+  title: "Infrastructure as Code on AWS"
+  version: "1.0.0"
+  minAppVersion: "0.4.0"
+  difficulty: intermediate
+  authors:
+    - name: "Urumi Maintainers"
+      url: "https://github.com/Ranjandas/urumi"
+  license: "Apache-2.0"
+  tags: ["opentofu", "terraform", "aws", "infrastructure-as-code", "state"]
+  summary: "Describe AWS as code on a local emulator: shape data, build a network from settings, refactor safely, share state and take over a bucket."
+
+settings:
+  duration: "60m"
+  passingScore: 70
+  modes:
+    strict:
+      enabled: true
+      allowPause: true
+      maxBreaks: 1
+      maxBreakDuration: "5m"
+    practice:
+      enabled: true
+      allowLiveCheck: true
+      allowHints: true
+      allowKeepAliveOnFinish: true
+  preflight:
+    resources:
+      minMemoryMB: 2048
+      minDiskMB: 6144
+
+infrastructure:
+  defaultProfile: opentofu
+  profiles:
+    opentofu: &lab
+      driver: docker-compose
+      config:
+        file: "./infra/docker-compose.yaml"
+        build: true
+      vars:
+        TOOL: tofu
+      env:
+        set:
+          TOOL: tofu
+      outputs: ["compose_project", "web_group", "jobs_group", "platform_vpc"]
+      topologyFile: ./INFRA.md
+      targets:
+        - id: workstation
+          label: "Workstation"
+          default: true
+          transport:
+            type: docker-exec
+            service: workstation
+            shell: ["/bin/bash"]
+            workdir: /workspace
+          capabilities:
+            terminal: true
+            editor:
+              enabled: true
+              rootPath: /workspace
+      hooks:
+        post_start:
+          - name: "Wait for AWS Emulator and add what the tasks start from"
+            run: "/opt/hooks/post-start.sh"
+            where: target
+            target: workstation
+            timeout: "5m"
+    terraform:
+      <<: *lab
+      vars:
+        TOOL: terraform
+      env:
+        set:
+          TOOL: terraform
+
+domains:
+  - id: language
+    title: "Data & Expressions"
+  - id: resources
+    title: "Resources"
+  - id: state
+    title: "State"
+
+questions:
+  - id: q01-shape-data
+    type: lab
+    domain: language
+    title: "Turn a list of teams into other shapes"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q01.md
+    hints:
+      - 'Start with one flat list that has an object for each active person in each team. A `for` expression inside another gives a list of lists, and `flatten` makes it one list.'
+      - '`distinct` removes repeats, `sort` puts text in order, and `replace(lower(name), " ", ".")` makes a login.'
+      - 'In a `for` expression that makes a map, `...` after the value groups the values that share a key: `{ for p in local.active : p.login => p.team... }`.'
+      - 'Try expressions in `${{ .vars.TOOL }} console` before you write them down.'
+    steps:
+      - 'The logins are listed'
+      - 'Each person''s teams are listed'
+      - 'Every team has a size'
+    grading:
+      checks:
+        - id: chk-logins
+          description: "logins lists every active person once, in order, for any people file"
+          weight: 30
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/01-people
+          cmd: &people |
+            dir=$(mktemp -d) && trap 'rm -rf "$dir"' EXIT
+            cat > "$dir/people.json" <<'JSON'
+            {"teams": [
+              {"name": "search", "members": [{"name": "Zoya Khan", "active": true}, {"name": "Mary Ann Lee", "active": true}]},
+              {"name": "night", "members": [{"name": "Omar Said", "active": false}]},
+              {"name": "billing", "members": [{"name": "Zoya Khan", "active": true}, {"name": "Omar Said", "active": false}, {"name": "Bela Toth", "active": true}]}
+            ]}
+            JSON
+            ${{ .vars.TOOL }} init -input=false -no-color >/dev/null &&
+            ${{ .vars.TOOL }} plan -input=false -lock=false -no-color -var "people_file=$dir/people.json" -out "$dir/plan" >/dev/null &&
+            ${{ .vars.TOOL }} show -json "$dir/plan" | jq '.planned_values.outputs // {} | map_values(.value)'
+          parse: json
+          assert:
+            cel: 'exit_code == 0 && has(parsed.logins) && parsed.logins == ["bela.toth", "mary.ann.lee", "zoya.khan"]'
+        - id: chk-teams
+          description: "teams_by_login lists each active person's teams, for any people file"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/01-people
+          cmd: *people
+          parse: json
+          assert:
+            cel: 'exit_code == 0 && has(parsed.teams_by_login) && parsed.teams_by_login == {"bela.toth": ["billing"], "mary.ann.lee": ["search"], "zoya.khan": ["billing", "search"]}'
+        - id: chk-sizes
+          description: "team_sizes counts the active members of every team, for any people file"
+          weight: 30
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/01-people
+          cmd: *people
+          parse: json
+          assert:
+            cel: 'exit_code == 0 && has(parsed.team_sizes) && parsed.team_sizes == {"billing": 2, "night": 0, "search": 2}'
+
+  - id: q02-network
+    type: lab
+    domain: resources
+    title: "Build a network from its settings"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q02.md
+    hints:
+      - '`for_each` accepts a map. Inside the resource, `each.key` is the entry''s name and `each.value.number` its number.'
+      - '`cidrsubnet("10.20.0.0/16", 8, 1)` is `10.20.1.0/24`.'
+      - 'A `dynamic "ingress"` block repeats a block inside a resource, once for each value. A separate `aws_vpc_security_group_ingress_rule` for each port works too, but its `for_each` needs text: `toset([for p in var.open_ports : tostring(p)])`.'
+    steps:
+      - 'The VPC and its subnets exist'
+      - 'The ports are open'
+      - 'One entry can change without the others'
+    grading:
+      checks:
+        - id: chk-subnets
+          description: "The VPC shop has the three subnets with the right settings"
+          weight: 35
+          probe: command
+          where: target
+          target: workstation
+          cmd: |
+            vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=shop Name=cidr,Values=10.20.0.0/16 --query 'Vpcs[0].VpcId' --output text)
+            [ "$vpc" != None ] || { echo "no VPC called shop with the range 10.20.0.0/16"; exit 1; }
+            aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --output json |
+              jq -r '.Subnets | map("\(.Tags // [] | map(select(.Key == "Name").Value) | first) \(.CidrBlock) public=\(.MapPublicIpOnLaunch)") | sort | .[]'
+          assert:
+            exit_code: 0
+            stdout: "app 10.20.2.0/24 public=false\ndata 10.20.3.0/24 public=false\nweb 10.20.1.0/24 public=true\n"
+        - id: chk-ports
+          description: "Anyone can reach ports 80 and 443 through shop-web, and no other port"
+          weight: 25
+          probe: command
+          where: target
+          target: workstation
+          cmd: |
+            aws ec2 describe-security-groups --filters Name=group-name,Values=shop-web --output json |
+              jq -r '[.SecurityGroups[].IpPermissions[] | . as $p | .IpRanges[] | "\($p.IpProtocol) \($p.FromPort)-\($p.ToPort) \(.CidrIp)"] | sort | .[]'
+          assert:
+            exit_code: 0
+            stdout: "tcp 443-443 0.0.0.0/0\ntcp 80-80 0.0.0.0/0\n"
+        - id: chk-settings
+          description: "With other settings, only the subnets and ports that differ change"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/02-network
+          cmd: |
+            dir=$(mktemp -d) && trap 'rm -rf "$dir"' EXIT
+            plan() { ${{ .vars.TOOL }} plan -input=false -lock=false -no-color -out "$dir/plan" "$@" >"$dir/log" 2>&1 || { tail -n 5 "$dir/log"; exit 1; }; ${{ .vars.TOOL }} show -json "$dir/plan"; }
+            changes='[.resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"])]'
+            now=$(plan) || { echo "$now"; exit 1; }
+            [ "$(echo "$now" | jq '[.resource_changes[]? | select(.type == "aws_subnet")] | length')" = 3 ] || { echo "the project doesn't manage three subnets"; exit 1; }
+            [ "$(echo "$now" | jq "$changes | length")" = 0 ] || { echo "the plan still has changes to apply"; exit 1; }
+            cat > "$dir/other.tfvars" <<'VARS'
+            subnets = {
+              web   = { number = 1, public = true }
+              cache = { number = 9, public = false }
+              data  = { number = 3, public = false }
+            }
+            VARS
+            other=$(plan -var-file "$dir/other.tfvars") || { echo "$other"; exit 1; }
+            echo "$other" | jq -r "$changes"' | map("\(.type) \(.change.actions | join("+")) \((.change.after // .change.before).cidr_block)") | sort | .[]'
+            ports=$(plan -var 'open_ports=[80, 443, 8443]') || { echo "$ports"; exit 1; }
+            echo "$ports" | jq -r "$changes"' | if length == 0 then "a new port changes nothing" elif any(.[]; .type == "aws_security_group" and (.change.actions | index("delete"))) then "a new port replaces the group" else "a new port is added" end'
+          assert:
+            exit_code: 0
+            stdout: "aws_subnet create 10.20.9.0/24\naws_subnet delete 10.20.2.0/24\na new port is added\n"
+
+  - id: q03-refactor
+    type: lab
+    domain: state
+    title: "Track resources by name and remove one"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q03.md
+    hints:
+      - '`for_each` needs a map or a set. Change the variable''s type to `set(string)`, or wrap it in `toset()`.'
+      - 'After the change, a plan wants to delete every group and create it again, because the addresses in the state differ. A `moved` block, or `${{ .vars.TOOL }} state mv`, tells the state that a resource has a new address.'
+      - 'For example: `moved { from = aws_security_group.service[0]` and `to = aws_security_group.service["web"] }`, each on its own line. Read the plan before you apply it: only the group for `api` should be destroyed.'
+    steps:
+      - 'The groups are tracked by name'
+      - 'web and jobs have kept their groups'
+      - 'The group for api is gone'
+    grading:
+      checks:
+        - id: chk-kept
+          description: "web and jobs are tracked by name, and are still the same groups"
+          weight: 60
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/03-services
+          cmd: |
+            ${{ .vars.TOOL }} show -json | jq -r '.values.root_module.resources[]? | select(.type == "aws_security_group") | "\(.address) \(.values.id)"' | grep -v '"api"' | sort
+            aws ec2 describe-security-groups --group-ids ${{ .outputs.web_group }} ${{ .outputs.jobs_group }} --query 'length(SecurityGroups)'
+          assert:
+            exit_code: 0
+            stdout: "aws_security_group.service[\"jobs\"] ${{ .outputs.jobs_group }}\naws_security_group.service[\"web\"] ${{ .outputs.web_group }}\n2\n"
+        - id: chk-removed
+          description: "The group for api is gone, and a new plan shows no changes"
+          weight: 40
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/03-services
+          cmd: |
+            left=$(aws ec2 describe-security-groups --filters 'Name=group-name,Values=service-*' --query 'SecurityGroups[].GroupName' --output text | tr '\t' '\n' | sort | tr '\n' ' ')
+            [ "$left" = "service-jobs service-web " ] || { echo "groups in AWS: $left"; exit 1; }
+            plan=$(${{ .vars.TOOL }} plan -input=false -lock=false -no-color -detailed-exitcode 2>&1) && exit 0
+            echo "$plan" | tail -n 5
+            exit 1
+          assert:
+            exit_code: 0
+
+  - id: q04-shared-state
+    type: lab
+    domain: state
+    title: "Share state between people and projects"
+    weight: 20
+    target: workstation
+    promptFile: prompts/q04.md
+    hints:
+      - 'State in a bucket needs a `backend "s3"` block with `bucket`, `key` and `region`, inside a `terraform` block. `${{ .vars.TOOL }} init -migrate-state` then copies the state you have.'
+      - '`use_lockfile = true` in the same block keeps the lock in the bucket, next to the state.'
+      - 'The data source `terraform_remote_state` reads another project''s outputs. Its `config` takes the same `bucket`, `key` and `region`, and the VPC''s ID is then under `.outputs.vpc_id`.'
+    steps:
+      - 'The state is in the bucket'
+      - 'A second change waits for the first'
+      - 'The app uses the platform''s network'
+    grading:
+      checks:
+        - id: chk-moved
+          description: "The bucket holds the platform's state, with the same VPC in it"
+          weight: 35
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/04-state/platform
+          cmd: |
+            aws s3 cp --quiet s3://shop-infra-state/platform/network.tfstate - | jq -r '.resources[] | select(.type == "aws_vpc") | .instances[].attributes.id' || exit 1
+            ${{ .vars.TOOL }} output -raw vpc_id
+          assert:
+            exit_code: 0
+            stdout: "${{ .outputs.platform_vpc }}\n${{ .outputs.platform_vpc }}"
+        - id: chk-lock
+          description: "While someone else holds the lock in the bucket, the platform can't be changed"
+          weight: 30
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/04-state/platform
+          cmd: |
+            aws s3api head-object --bucket shop-infra-state --key platform/network.tfstate >/dev/null 2>&1 || { echo "the state isn't in the bucket yet"; exit 1; }
+            lock=platform/network.tfstate.tflock
+            file=$(mktemp)
+            echo '{"ID":"0b5f0000-0000-4000-8000-000000000000","Operation":"OperationTypeApply","Info":"","Who":"a colleague","Version":"1.0.0","Created":"2026-01-01T00:00:00Z","Path":"shop-infra-state/platform/network.tfstate"}' > "$file"
+            aws s3api put-object --bucket shop-infra-state --key "$lock" --body "$file" --if-none-match '*' >/dev/null 2>&1 || { rm -f "$file"; echo "the state is locked: wait until your own command ends"; exit 1; }
+            trap 'rm -f "$file"; aws s3api delete-object --bucket shop-infra-state --key "$lock" >/dev/null' EXIT
+            if out=$(${{ .vars.TOOL }} plan -input=false -no-color -lock-timeout=0s 2>&1); then echo "the plan ignored the lock"; exit 1; fi
+            echo "$out" | grep -o "Error acquiring the state lock"
+          assert:
+            exit_code: 0
+            stdout: "Error acquiring the state lock\n"
+        - id: chk-app
+          description: "orders-app is in the platform's VPC, which the app reads from the shared state"
+          weight: 35
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/04-state/app
+          cmd: |
+            state=$(${{ .vars.TOOL }} show -json) || exit 1
+            echo "$state" | jq -e '.values.root_module.resources[]? | select(.type == "terraform_remote_state")' >/dev/null || { echo "the app doesn't read the platform's shared state"; exit 1; }
+            if grep -q '${{ .outputs.platform_vpc }}' ./*.tf; then echo "the VPC's ID is written in the app's files"; exit 1; fi
+            id=$(echo "$state" | jq -r '.values.root_module.resources[]? | select(.type == "aws_security_group" and .values.name == "orders-app") | .values.id')
+            [ -n "$id" ] || { echo "the app doesn't manage orders-app"; exit 1; }
+            aws ec2 describe-security-groups --group-ids "$id" --query 'SecurityGroups[0].VpcId' --output text
+          assert:
+            exit_code: 0
+            stdout: "${{ .outputs.platform_vpc }}\n"
+
+  - id: q05-take-over
+    type: lab
+    domain: state
+    title: "Take over a bucket made by hand"
+    weight: 10
+    target: workstation
+    promptFile: prompts/q05.md
+    hints:
+      - 'Write the resource first, then link it to the real bucket with an `import` block, or with `${{ .vars.TOOL }} import aws_s3_bucket.invoices shop-invoices`.'
+      - 'The plan should add nothing and destroy nothing. If it wants to remove the tag `CostCentre`, your code doesn''t mention it yet.'
+    steps:
+      - 'The bucket is managed'
+      - 'It has both tags'
+    grading:
+      checks:
+        - id: chk-managed
+          description: "aws_s3_bucket.invoices manages the bucket, and a new plan shows no changes"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          workdir: /workspace/05-invoices
+          cmd: |
+            ${{ .vars.TOOL }} show -json | jq -e '.values.root_module.resources[]? | select(.address == "aws_s3_bucket.invoices" and .values.id == "shop-invoices")' >/dev/null || { echo "aws_s3_bucket.invoices isn't in the state"; exit 1; }
+            plan=$(${{ .vars.TOOL }} plan -input=false -lock=false -no-color -detailed-exitcode 2>&1) && exit 0
+            echo "$plan" | tail -n 5
+            exit 1
+          assert:
+            exit_code: 0
+        - id: chk-contents
+          description: "The bucket has both tags and still holds its invoices"
+          weight: 50
+          probe: command
+          where: target
+          target: workstation
+          cmd: |
+            aws s3api get-bucket-tagging --bucket shop-invoices --output json | jq -r '.TagSet | sort_by(.Key)[] | "\(.Key)=\(.Value)"'
+            aws s3 cp --quiet s3://shop-invoices/2026/november.csv - | head -n 1
+          assert:
+            exit_code: 0
+            stdout: "CostCentre=finance\nOwner=finance-team\ninvoice,total\n"
+
+  - id: q06-for-each
+    type: single_choice
+    domain: resources
+    title: "One bucket for each name"
+    weight: 5
+    promptFile: prompts/q06.md
+    options:
+      - id: a
+        text: "`for_each = toset(var.names)`"
+      - id: b
+        text: "`for_each = length(var.names)`"
+      - id: c
+        text: "`for_each = var.names[*]`"
+      - id: d
+        text: "`for_each = join(\",\", var.names)`"
+    answer:
+      correct: ["a"]
+      explanation: "for_each accepts a map or a set of text, because each copy needs a key that doesn't depend on its place. A list has places, not keys. toset turns it into a set, and each name becomes a key."
+
+  - id: q07-secrets
+    type: multi_choice
+    domain: state
+    title: "A password in a project"
+    weight: 5
+    promptFile: prompts/q07.md
+    options:
+      - id: a
+        text: "Marking the variable as `sensitive` hides the password in the plan's output"
+      - id: b
+        text: "Marking the variable as `sensitive` encrypts the password in the state"
+      - id: c
+        text: "Someone who can read the state may be able to read the password"
+      - id: d
+        text: "The place where the state is kept needs limited access"
+    answer:
+      correct: ["a", "c", "d"]
+      explanation: "sensitive only changes what is shown on the screen. The state normally holds the value as plain text, so whoever can read the state can read the password."

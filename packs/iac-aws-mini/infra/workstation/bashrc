@@ -1,0 +1,6 @@
+PS1='\u@workstation:\w\$ '
+. /usr/share/bash-completion/bash_completion
+complete -C /usr/local/bin/aws_completer aws 2>/dev/null
+for tool in tofu terraform; do
+  if command -v "$tool" >/dev/null; then complete -C "$(command -v "$tool")" "$tool"; fi
+done

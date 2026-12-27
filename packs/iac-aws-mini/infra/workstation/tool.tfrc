@@ -1,0 +1,8 @@
+# The lab works without the internet: the AWS provider is already on this machine.
+disable_checkpoint = true
+
+provider_installation {
+  filesystem_mirror {
+    path = "/opt/providers"
+  }
+}

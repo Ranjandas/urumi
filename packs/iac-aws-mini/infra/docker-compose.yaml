@@ -1,0 +1,33 @@
+services:
+  # AWS Emulator listens on 127.0.0.1 only, so nothing outside the lab can reach it. The workstation
+  # shares its network, because the emulator's certificate is only valid for this address.
+  aws:
+    build: ./emulator
+    init: true
+    hostname: workstation
+    extra_hosts:
+      # S3 Control requests put the account's ID in front of the address.
+      - "000000000000.localhost:127.0.0.1"
+    volumes:
+      - aws-access:/home/emulator/.aws/emulator
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/9297"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  workstation:
+    build:
+      context: ./workstation
+      target: ${TOOL}
+    init: true
+    network_mode: service:aws
+    depends_on:
+      aws:
+        condition: service_healthy
+    volumes:
+      - aws-access:/etc/aws-emulator:ro
+      - ../hooks:/opt/hooks:ro
+
+volumes:
+  aws-access:

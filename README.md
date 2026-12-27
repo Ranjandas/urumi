@@ -63,6 +63,7 @@ These scenarios come with Urumi:
 | --- | --- | --- | --- |
 | `linux-ops-mini` | Share a folder safely, bring a broken website back, read a log and schedule a backup | 30 min | Docker |
 | `kubernetes-ops-mini` | Deploy an app to a real cluster, repair a broken one, pass it settings and limit access | 40 min | Docker |
+| `iac-aws-mini` | Describe AWS as code on a local emulator: shape data, build a network, refactor safely and share state | 60 min | Docker |
 | `smoke-local` | Two short tasks that show how Urumi works | 15 min | Nothing else |
 
 Next, [take your first scenario](https://urumi.dev/get-started/first-scenario/). There are more ways to install in [Install Urumi](https://urumi.dev/get-started/install/).
