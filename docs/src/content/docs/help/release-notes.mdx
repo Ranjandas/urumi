@@ -5,6 +5,21 @@ description: What is in each version of Urumi.
 
 This page lists what changed in each version. For problems that are not fixed yet, see [Known issues](/help/known-issues/).
 
+## 0.10.0
+
+A small preview that makes it easier to work with many files in the editor, and fixes a problem that could block labs on Windows. Your attempts and reports from 0.9.0 are kept, and the database doesn't change. To install it, see [Install a preview](/get-started/install/#install-a-preview).
+
+**Taking scenarios**
+
+- **Create files in any folder:** Each folder in the file tree now has its own new file and new folder buttons. Point at the folder to see them. Before, you had to type the full path from the top folder.
+- **Tell tabs with the same name apart:** Point at an editor tab to see the file's path, and the machine if the lab has files on more than one.
+- **One tab for each file:** The editor could show two tabs for the same file, for example after you created it with **New file** and then selected it in the tree. ([#224](https://github.com/Ranjandas/urumi/issues/224))
+- **Safer renames:** Urumi no longer renames a file over one that is open with unsaved edits. A tab you open or text you type while a rename is running is no longer lost.
+
+**Windows**
+
+- **A crash of `sh` no longer blocks labs:** With some previews of Git for Windows 2.98, `sh` sometimes crashes when it starts in the sandbox. If that happened when Urumi first checked `sh`, every command that needs it was refused until you restarted Urumi. Urumi now tries again. Other commands can still crash with those versions; see [Known issues](/help/known-issues/#windows). ([#81](https://github.com/Ranjandas/urumi/issues/81))
+
 ## 0.9.0
 
 A small preview that makes failed checks easier to understand and fixes lab terminals opened from some terminal apps. Your attempts and reports from 0.8 are kept, and the database doesn't change. To install it, see [Install a preview](/get-started/install/#install-a-preview).
