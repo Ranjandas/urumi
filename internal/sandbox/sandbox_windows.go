@@ -225,30 +225,56 @@ var (
 	shellChecks = map[string]error{}
 )
 
+const (
+	// statusAccessViolation is the exit code of a program that crashed on a bad memory access.
+	statusAccessViolation = 0xc0000005
+	// shellCheckTries is how often checkShell starts sh before it gives up on one that crashes.
+	shellCheckTries = 3
+)
+
 // checkShell makes sure sh can run in the sandbox, once for each sh. The MSYS2 runtime in Git for
 // Windows before 2.98 can't start in a process container, and its error is hard to read.
+//
+// Runtimes from before https://github.com/git-for-windows/msys2-runtime/pull/155 also crash in about 1
+// of 100 starts there, so a crash is tried again and never remembered: it says nothing about the next start.
 func checkShell(outer []string, sh string) error {
 	shellMu.Lock()
 	defer shellMu.Unlock()
 	if err, ok := shellChecks[sh]; ok {
 		return err
 	}
+	for range shellCheckTries {
+		msg, runErr := runShellCheck(outer, sh)
+		if crashed(runErr) {
+			continue
+		}
+		var err error
+		if runErr != nil {
+			if strings.Contains(msg, "BaseNamedObjects") || strings.Contains(msg, "0xC0000142") || strings.Contains(msg, "STATUS_DLL_INIT_FAILED") {
+				err = fmt.Errorf("%s can't run in the sandbox: Git for Windows needs version 2.98 or later for that. Update Git for Windows", sh)
+			} else {
+				err = fmt.Errorf("%s can't run in the sandbox (%v): %s", sh, runErr, msg)
+			}
+		}
+		shellChecks[sh] = err
+		return err
+	}
+	return fmt.Errorf("%s crashed %d times in a row when it started in the sandbox. Try again, and update Git for Windows if it keeps happening", sh, shellCheckTries)
+}
+
+// runShellCheck runs a small script with sh in the sandbox and returns what it printed. Tests replace it.
+var runShellCheck = func(outer []string, sh string) (string, error) {
 	args := append(append([]string{}, outer[1:]...), sh, "-c", "(exit 0) | cat")
 	cmd := exec.Command(outer[0], args...)
 	cmd.Dir = filepath.Dir(sh)
-	var out strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &out
-	var err error
-	if runErr := cmd.Run(); runErr != nil {
-		msg := strings.TrimSpace(out.String())
-		if strings.Contains(msg, "BaseNamedObjects") || strings.Contains(msg, "0xC0000142") || strings.Contains(msg, "STATUS_DLL_INIT_FAILED") {
-			err = fmt.Errorf("%s can't run in the sandbox: Git for Windows needs version 2.98 or later for that. Update Git for Windows", sh)
-		} else {
-			err = fmt.Errorf("%s can't run in the sandbox (%v): %s", sh, runErr, msg)
-		}
-	}
-	shellChecks[sh] = err
-	return err
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// crashed reports whether err is from a program that ended with an access violation.
+func crashed(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && uint32(exit.ExitCode()) == statusAccessViolation
 }
 
 // hiddenRoots are the folders commands can't read: the person's files and everyone else's, the shared

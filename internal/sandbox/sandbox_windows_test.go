@@ -323,6 +323,52 @@ func TestCommandLineQuoting(t *testing.T) {
 	}
 }
 
+// exitWith returns the error of a real program that exits with code.
+func exitWith(t *testing.T, code uint32) error {
+	t.Helper()
+	err := exec.Command("cmd.exe", "/c", fmt.Sprintf("exit %d", int32(code))).Run()
+	if err == nil {
+		t.Fatalf("exit %#x gave no error", code)
+	}
+	return err
+}
+
+func TestShellCheckRetriesACrash(t *testing.T) {
+	crash, broken := exitWith(t, statusAccessViolation), exitWith(t, 1)
+	for _, c := range []struct {
+		name    string
+		results []error // of each start of sh; the last one repeats
+		starts  int     // after two checks
+		first   bool    // the first check passes
+		second  bool    // the second check passes
+	}{
+		{"one crash, then it runs", []error{crash, nil}, 2, true, true},
+		{"crashes until the next check", []error{crash, crash, crash, nil}, 4, false, true},
+		{"another failure is remembered", []error{broken, nil}, 1, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			run, checks := runShellCheck, shellChecks
+			t.Cleanup(func() { runShellCheck, shellChecks = run, checks })
+			shellChecks = map[string]error{}
+			starts := 0
+			runShellCheck = func([]string, string) (string, error) {
+				err := c.results[min(starts, len(c.results)-1)]
+				starts++
+				return "", err
+			}
+			if err := checkShell(nil, "sh"); (err == nil) != c.first {
+				t.Errorf("first check: %v", err)
+			}
+			if err := checkShell(nil, "sh"); (err == nil) != c.second {
+				t.Errorf("second check: %v", err)
+			}
+			if starts != c.starts {
+				t.Errorf("sh started %d times, want %d", starts, c.starts)
+			}
+		})
+	}
+}
+
 // start returns script as a sandboxed sh command.
 func (l lab) start(t *testing.T, script string) *exec.Cmd {
 	t.Helper()
